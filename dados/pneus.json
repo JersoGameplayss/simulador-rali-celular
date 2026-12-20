@@ -1,0 +1,32 @@
+{
+  "provisorio": true,
+  "nota": "Estimativas de engenharia ate a calibracao com o ACR. pico_graus = angulo de deriva do pico; pico_long = escorregamento longitudinal do pico; queda = aderencia em escorregamento alto como fracao do pico",
+  "terra_pirelli_205_65_15": {
+    "nome": "Terra (Pirelli 205/65-15)",
+    "carga_nominal_n": 3000,
+    "sensibilidade_carga": 0.15,
+    "fator_longitudinal": 1.05,
+    "relaxacao_longitudinal_m": 0.20,
+    "relaxacao_lateral_m": 0.40,
+    "superficies": {
+      "asfalto": { "mu": 0.95, "pico_graus": 8, "pico_long": 0.12, "queda": 0.80 },
+      "cascalho": { "mu": 0.80, "pico_graus": 11, "pico_long": 0.17, "queda": 0.92 },
+      "cascalho_solto": { "mu": 0.72, "pico_graus": 13, "pico_long": 0.20, "queda": 0.95 },
+      "grama": { "mu": 0.55, "pico_graus": 10, "pico_long": 0.15, "queda": 0.85 }
+    }
+  },
+  "asfalto_18": {
+    "nome": "Asfalto (18 pol.)",
+    "carga_nominal_n": 3000,
+    "sensibilidade_carga": 0.18,
+    "fator_longitudinal": 1.05,
+    "relaxacao_longitudinal_m": 0.16,
+    "relaxacao_lateral_m": 0.32,
+    "superficies": {
+      "asfalto": { "mu": 1.20, "pico_graus": 7, "pico_long": 0.10, "queda": 0.75 },
+      "cascalho": { "mu": 0.60, "pico_graus": 6, "pico_long": 0.10, "queda": 0.65 },
+      "cascalho_solto": { "mu": 0.52, "pico_graus": 6, "pico_long": 0.10, "queda": 0.62 },
+      "grama": { "mu": 0.40, "pico_graus": 6, "pico_long": 0.10, "queda": 0.60 }
+    }
+  }
+}

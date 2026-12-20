@@ -1,0 +1,10 @@
+{
+  "provisorio": true,
+  "raio_m": 0.324,
+  "largura_m": 0.205,
+  "inercia_kgm2": 1.2,
+  "massa_nao_suspensa_kg": 42,
+  "rigidez_vertical_n_m": 220000,
+  "amortecimento_vertical_ns_m": 600,
+  "pneu_padrao": "terra_pirelli_205_65_15"
+}

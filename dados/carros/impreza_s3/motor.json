@@ -1,0 +1,13 @@
+{
+  "provisorio": true,
+  "nota": "325 bhp a 5500 rpm e 440 Nm a 4000 rpm (Ultimatecarpage); forma da curva estimada",
+  "curva_torque_nm": [[800, 140], [1000, 165], [1500, 200], [2000, 255], [2500, 330], [3000, 392], [3500, 426], [4000, 440], [4500, 438], [5000, 432], [5500, 420], [6000, 392], [6500, 345], [7000, 296], [7500, 246], [8000, 200]],
+  "parte_turbo": 0.55,
+  "inercia_kgm2": 0.15,
+  "marcha_lenta_rpm": 1000,
+  "limitador_rpm": 7500,
+  "atrito_base_nm": 15,
+  "atrito_por_rpm_nm": 0.011,
+  "turbo": { "tau_enchimento_s": 0.35, "tau_alivio_s": 0.25, "anti_lag": true, "anti_lag_reserva": 0.65, "anti_lag_rpm_min": 2500 },
+  "embreagem_torque_max_nm": 650
+}

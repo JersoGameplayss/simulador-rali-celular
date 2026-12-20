@@ -1,0 +1,70 @@
+{
+  "nome": "Subaru Impreza S3 Grupo A 1993",
+  "referencia_acr": "Subaru Impreza S3",
+  "provisorio": true,
+  "fontes": [
+    "https://www.ultimatecarpage.com/spec/8213/Subaru-Impreza-Group-A.html",
+    "https://isdc.ie/forum/threads/subaru-impreza-555-group-a-technical-specifications-and-stats-impreza555-com.42273/"
+  ],
+  "massa_kg": 1230,
+  "distribuicao_frente": 0.56,
+  "cg_altura_m": 0.47,
+  "entre_eixos_m": 2.52,
+  "bitola_dianteira_m": 1.465,
+  "bitola_traseira_m": 1.455,
+  "dimensoes_m": {
+    "comprimento": 4.34,
+    "largura": 1.69,
+    "altura": 1.405
+  },
+  "inercia_kgm2": {
+    "rolagem": 450,
+    "arfagem": 1850,
+    "guinada": 1925
+  },
+  "aero": {
+    "cxa_m2": 0.85,
+    "cza_m2": 0.15,
+    "parte_frente": 0.45,
+    "densidade_ar": 1.2
+  },
+  "tracao": "4x4",
+  "diferenciais": {
+    "central": {
+      "tipo": "autoblocante",
+      "divisao_frente": 0.5,
+      "pre_carga_nm": 80,
+      "rampa_tracao": 0.45,
+      "rampa_desaceleracao": 0.25
+    },
+    "dianteiro": {
+      "tipo": "autoblocante",
+      "pre_carga_nm": 60,
+      "rampa_tracao": 0.3,
+      "rampa_desaceleracao": 0.15
+    },
+    "traseiro": {
+      "tipo": "autoblocante",
+      "pre_carga_nm": 100,
+      "rampa_tracao": 0.55,
+      "rampa_desaceleracao": 0.35
+    }
+  },
+  "freio_de_mao_abre_central": true,
+  "direcao": {
+    "angulo_max_graus": 30
+  },
+  "freios": {
+    "torque_max_total_nm": 5200,
+    "distribuicao_frente": 0.70,
+    "freio_de_mao_por_roda_nm": 2200
+  },
+  "arquivos": {
+    "marchas": "marchas.json",
+    "rodas": "rodas.json",
+    "motor": "motor.json",
+    "suspensao_dianteira": "suspensao_dianteira.json",
+    "suspensao_traseira": "suspensao_traseira.json",
+    "setup": "setup_padrao.json"
+  }
+}

@@ -1,0 +1,32 @@
+// Piloto automático simples para os testes: segue a linha central e escolhe a
+// velocidade pelas curvas à frente (só para validar a física no estágio).
+export function criarPiloto(est, opc = {}) {
+  const muAsf = opc.muAsfalto ?? 0.6, muTerra = opc.muTerra ?? 0.42, aFreio = opc.aFreio ?? 3.5;
+  const dica = { i: est.inicio };
+  return (carro) => {
+    const p = est.progresso(carro.pos.x, carro.pos.z, dica);
+    const v = Math.max(carro.velFrente, 1);
+    const la = 4 + v * 0.45;
+    const alvo = est.pontoCentral(p.s + la, 0);
+    const dx = alvo.x - carro.pos.x, dz = alvo.z - carro.pos.z;
+    const fx = carro.ex.x, fz = carro.ex.z;
+    const lat = dx * -fz + dz * fx, lon = dx * fx + dz * fz;
+    const alfa = Math.atan2(lat, lon);
+    const delta = Math.atan2(2 * 2.52 * Math.sin(alfa), la);
+    carro.entrada.direcao = Math.max(-1, Math.min(1, delta / carro.p.direcaoMax));
+    let vMax = 50;
+    const i0 = Math.floor(p.s);
+    for (let j = 0; j < 150; j += 3) {
+      const ii = Math.min(est.n - 1, i0 + j);
+      const mu = est.sup[ii] === 0 ? muAsf : muTerra;
+      const k = Math.abs(est.kap[ii]);
+      const vj = Math.sqrt(mu * 9.81 / Math.max(k, 1e-4));
+      vMax = Math.min(vMax, Math.sqrt(vj * vj + 2 * aFreio * j));
+    }
+    const err = vMax - carro.velFrente;
+    carro.entrada.acelerador = err > 0 ? Math.min(1, err * 0.35) : 0;
+    carro.entrada.freio = err < -0.3 ? Math.min(0.62, -err * 0.3) : 0;
+    carro.autoCambio();
+    return p;
+  };
+}
