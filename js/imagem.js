@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 import { clamp } from './fisica/vetor.js';
 import { ruido2 } from './estagio.js';
-import { criarImpreza, criarInterior, criarReflexo } from './modelo.js';
+import { criarImpreza, criarReflexo } from './modelo.js';
+import { criarCabine } from './cabine.js';
 import * as TX from './texturas.js';
 
 const HORIZONTE = 0xc9d8e6, ZENITE = 0x5b8ccc;
@@ -48,6 +49,10 @@ export class Imagem {
     this.cam = { pos: new THREE.Vector3(), alvo: new THREE.Vector3(), rumo: new THREE.Vector3(1, 0, 0), iniciada: false };
     this._q = new THREE.Quaternion();
     this._qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);
+    // cabine: olhar 3 graus para baixo; cabeça como massa e mola presa ao carro
+    this._qOlhar = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -3 * Math.PI / 180);
+    this._cab = { ini: false, vAnt: new THREE.Vector3(), h: new THREE.Vector3(), hv: new THREE.Vector3(), f: new THREE.Vector3(),
+      qi: new THREE.Quaternion(), qr: new THREE.Quaternion(), qt: new THREE.Quaternion(), fr: new THREE.Vector3() };
     this._v = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
     this._m = new THREE.Matrix4();
@@ -585,7 +590,9 @@ export class Imagem {
     this.rodasMesh = m.rodas;
     this.pecasFora = m.fora;
     this.luzFreio = m.luzFreio;
-    this.interior = criarInterior(carro.p);
+    this.cabine = criarCabine(carro.p);
+    this.interior = this.cabine.grupo;
+    this.interior.visible = false;
     m.grupo.add(this.interior);
     this._modoVisto = undefined;
     this.scene.add(m.grupo);
@@ -722,22 +729,64 @@ export class Imagem {
       cam.up.set(0, 1, 0);
       cam.lookAt(c.alvo);
       cam.fov = 62;
+    } else if (this.modoCamera === 2) {
+      this._cameraCabine(carro, dt);
+      this.cam.iniciada = false;
     } else {
-      // capô: sobre a frente do capô; cabine: olhos do piloto (volante à direita)
+      // capô: sobre a frente do capô
       const P = carro.p;
-      const local = this.modoCamera === 1 ? [P.lf + 0.40, 0.93 - P.hcg, 0] : [P.lf - 1.72, 1.13 - P.hcg, 0.36];
       this._q.set(carro.q.x, carro.q.y, carro.q.z, carro.q.w);
-      this._v.set(local[0], local[1], local[2]).applyQuaternion(this._q);
+      this._v.set(P.lf + 0.40, 0.93 - P.hcg, 0).applyQuaternion(this._q);
       cam.position.set(carro.pos.x + this._v.x, carro.pos.y + this._v.y, carro.pos.z + this._v.z);
       cam.quaternion.copy(this._q).multiply(this._qy);
-      cam.fov = this.modoCamera === 1 ? 70 : 75;
+      cam.fov = 70;
       this.cam.iniciada = false;
     }
+    if (this.modoCamera !== 2) { cam.near = 0.1; this._cab.ini = false; }
     cam.updateProjectionMatrix();
     this.ceu.position.copy(cam.position);
     this.chaoLonge.position.x = cam.position.x;
     this.chaoLonge.position.z = cam.position.z;
     this.renderer.render(this.scene, cam);
+  }
+
+  // Olhos do piloto: a cabeça é uma massa presa por mola ao banco (cerca de 4 cm
+  // por g para os lados e para a frente, 2 cm por g na vertical) e o olhar
+  // compensa parte da inclinação do carro, como o equilíbrio da gente faz.
+  _cameraCabine(carro, dt) {
+    const cam = this.camera, c = this._cab;
+    this.cabine.atualizar(carro, dt);
+    const q = this._q.set(carro.q.x, carro.q.y, carro.q.z, carro.q.w);
+    const v = this._v.set(carro.vel.x, carro.vel.y, carro.vel.z);
+    if (!c.ini || !(dt > 0)) { c.vAnt.copy(v); c.h.set(0, 0, 0); c.hv.set(0, 0, 0); c.ini = true; }
+    const f = c.f.copy(v).sub(c.vAnt).divideScalar(Math.max(dt, 1e-3));
+    c.vAnt.copy(v);
+    f.y += 9.81;                                   // o que o corpo sente (aceleração menos gravidade)
+    f.applyQuaternion(c.qi.copy(q).invert());
+    f.y -= 9.81;                                   // sem o peso de quando está parado
+    f.clampLength(0, 40);
+    const n = Math.min(8, Math.ceil(dt / (1 / 120))), hh = dt / Math.max(1, n);
+    const W = [15.1, 20.1, 15.1], Z = [0.7, 0.5, 0.7], E = ['x', 'y', 'z'];
+    for (let k = 0; k < n; k++) {
+      for (let i = 0; i < 3; i++) {
+        const e = E[i];
+        c.hv[e] += (-W[i] * W[i] * c.h[e] - 2 * Z[i] * W[i] * c.hv[e] - f[e]) * hh;
+        c.h[e] += c.hv[e] * hh;
+      }
+    }
+    c.h.x = clamp(c.h.x, -0.07, 0.07); c.h.y = clamp(c.h.y, -0.05, 0.05); c.h.z = clamp(c.h.z, -0.07, 0.07);
+    const o = this.cabine.olho;
+    this._v2.set(o[0] + c.h.x, o[1] + c.h.y, o[2] + c.h.z).applyQuaternion(q);
+    cam.position.set(carro.pos.x + this._v2.x, carro.pos.y + this._v2.y, carro.pos.z + this._v2.z);
+    // rumo inteiro do carro, 70% da inclinação (rolagem e arfagem)
+    const fr = c.fr.set(1, 0, 0).applyQuaternion(q);
+    c.qr.setFromAxisAngle(this._eixoY || (this._eixoY = new THREE.Vector3(0, 1, 0)), Math.atan2(-fr.z, fr.x));
+    c.qt.copy(c.qr).invert().multiply(q);
+    c.qt.slerp(this._qId || (this._qId = new THREE.Quaternion()), 0.3);
+    cam.quaternion.copy(c.qr).multiply(c.qt).multiply(this._qy).multiply(this._qOlhar);
+    // cerca de 100 graus na horizontal em qualquer formato de tela
+    cam.fov = clamp(2 * Math.atan(Math.tan(50 * Math.PI / 180) / cam.aspect) * 180 / Math.PI, 48, 70);
+    cam.near = 0.04;
   }
 
   trocarCamera() { this.modoCamera = (this.modoCamera + 1) % 3; return this.modoCamera; }

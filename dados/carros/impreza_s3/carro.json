@@ -52,7 +52,9 @@
   },
   "freio_de_mao_abre_central": true,
   "direcao": {
-    "angulo_max_graus": 30
+    "angulo_max_graus": 30,
+    "relacao_volante": 6.5,
+    "nota_relacao": "provisório: caixa rápida Prodrive 13:1 (Grupo N/RA, 2,2 voltas) com a coluna epicicloidal dos carros de Grupo A/WRC que dobra o giro (180° no volante = 360° no eixo); 30° nas rodas = 195° no volante"
   },
   "freios": {
     "torque_max_total_nm": 5200,

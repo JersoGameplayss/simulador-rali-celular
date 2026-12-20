@@ -65,7 +65,8 @@ input[type=range] { width: 100%; height: 44px; accent-color: var(--amarelo); }
 .nota-rodape { font-size: 13px; color: var(--suave); margin-top: 14px; }
 
 /* ---------- painel durante a corrida ---------- */
-#hud { position: fixed; inset: 0; pointer-events: none; z-index: 5;
+#app { position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; transform-origin: 0 0; }
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 7;
   padding: calc(8px + var(--sa-t)) calc(10px + var(--sa-r)) calc(8px + var(--sa-b)) calc(10px + var(--sa-l)); }
 #topo-esq { position: absolute; top: calc(8px + var(--sa-t)); left: calc(12px + var(--sa-l)); width: 168px;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
@@ -96,6 +97,12 @@ input[type=range] { width: 100%; height: 44px; accent-color: var(--amarelo); }
 /* barras de escorregamento ao lado do conta-giros, fora da frente do carro */
 #escorregamento { position: absolute; bottom: calc(16px + var(--sa-b)); left: calc(50% + 128px);
   display: grid; grid-template-columns: 9px 9px; gap: 7px 13px; padding: 6px 8px; border-radius: 8px; background: rgba(5, 14, 38, 0.45); }
+/* na cabine o painel do carro mostra o giro: marcha e velocidade vão para o canto, fora do volante */
+body.cabine #painel { left: calc(46px + var(--sa-l)); transform: none; width: 150px; grid-template-columns: 52px 1fr; }
+body.cabine #marcha { width: 52px; height: 52px; font-size: 32px; border-width: 2px; }
+body.cabine #velocidade b { font-size: 30px; }
+body.cabine #giro, body.cabine #giro-num { display: none; }
+body.cabine #escorregamento { left: calc(46px + var(--sa-l)); bottom: calc(84px + var(--sa-b)); }
 #escorregamento i { width: 9px; height: 20px; border-radius: 3px; background: rgba(255, 255, 255, 0.18); position: relative; overflow: hidden; }
 #escorregamento i::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--v, 0) * 100%);
   background: var(--c, #7fd36b); }
@@ -107,31 +114,33 @@ input[type=range] { width: 100%; height: 44px; accent-color: var(--amarelo); }
   border-radius: 10px; font-weight: 600; text-align: center; }
 
 /* ---------- controles de toque ---------- */
-#toque { position: fixed; inset: 0; z-index: 6; pointer-events: none; }
-#toque [data-toque] { pointer-events: auto; touch-action: none; }
-#volante { position: absolute; left: 0; bottom: 0; width: 46%; height: 62%; display: flex; flex-direction: column;
-  justify-content: flex-end; align-items: center; padding: 0 0 calc(18px + var(--sa-b)) calc(18px + var(--sa-l)); --dir: 0; }
-#volante span { font-size: 12px; color: rgba(255, 255, 255, 0.55); margin-top: 6px; text-shadow: 0 1px 2px #000; }
-#volante-trilho { width: min(260px, 80%); height: 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.22); position: relative; }
-#volante-botao { position: absolute; top: 50%; left: calc(50% + var(--dir) * 50%); width: 38px; height: 38px; margin: -19px 0 0 -19px;
-  border-radius: 50%; background: rgba(242, 194, 0, 0.85); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
-#pedais { position: absolute; right: calc(12px + var(--sa-r)); bottom: calc(12px + var(--sa-b)); display: flex; gap: 14px; align-items: flex-end; }
-#pedais .coluna { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.marchas { display: flex; gap: 10px; }
-.pedal { width: 86px; height: min(170px, 42vh); border-radius: 16px; background: rgba(255, 255, 255, 0.16);
-  border: 2px solid rgba(255, 255, 255, 0.35); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px;
-  font-size: 12px; color: rgba(255, 255, 255, 0.8); }
-.pedal.acelerador { border-color: rgba(127, 211, 107, 0.8); }
-.pedal.freio { border-color: rgba(224, 38, 43, 0.8); width: 96px; }
-.pedal.ativo, .redondo.ativo { background: rgba(242, 194, 0, 0.45); }
+/* a tela inteira é pedal: metade esquerda freia, metade direita acelera */
+#toque { position: absolute; inset: 0; z-index: 6; touch-action: none; -webkit-user-select: none; user-select: none; }
+.barra-pedal { position: absolute; top: 20%; bottom: 10%; width: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.14);
+  pointer-events: none; --v: 0; }
+.barra-pedal i { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--v) * 100%); border-radius: 4px; }
+.barra-pedal span { position: absolute; bottom: -2px; font-size: 11px; color: rgba(255, 255, 255, 0.55); text-shadow: 0 1px 2px #000;
+  white-space: nowrap; transform: translateY(100%); }
+.barra-pedal.freio { left: calc(5px + var(--sa-l)); }
+.barra-pedal.freio i { background: #e0262b; }
+.barra-pedal.freio span { left: 0; }
+.barra-pedal.acelerador { right: calc(5px + var(--sa-r)); }
+.barra-pedal.acelerador i { background: #7fd36b; }
+.barra-pedal.acelerador span { right: 0; }
+#b-fm { position: absolute; left: calc(22px + var(--sa-l)); top: 50%; transform: translateY(-50%); }
+#b-marchas { position: absolute; right: calc(22px + var(--sa-r)); top: 50%; transform: translateY(-50%); display: flex;
+  flex-direction: column; gap: 14px; }
+#toque .redondo { background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.25); }
+.redondo.ativo { background: rgba(242, 194, 0, 0.55) !important; }
 .redondo.grande { width: 58px; height: 58px; font-size: 20px; }
 .redondo.pequeno { width: 44px; height: 44px; font-size: 20px; background: var(--vidro); }
 #toque-extras { position: absolute; right: calc(66px + var(--sa-r)); top: calc(8px + var(--sa-t)); display: flex; gap: 10px; }
 
 /* ---------- avisos ---------- */
-#girar { display: none; position: fixed; inset: 0; z-index: 50; background: var(--azul); place-items: center; text-align: center;
-  font: 800 30px 'Saira Condensed', sans-serif; padding: 30px; }
-@media (orientation: portrait) and (pointer: coarse) { #girar { display: grid; } }
+#girar { display: none; position: fixed; inset: 0; z-index: 50; background: var(--azul); place-content: center; text-align: center;
+  font: 800 30px 'Saira Condensed', sans-serif; padding: 30px; gap: 14px; }
+#girar small { font: 500 15px/1.4 system-ui, sans-serif; opacity: 0.85; max-width: 420px; margin: 0 auto; }
+body.pedir-giro #girar { display: grid; }
 #erro { position: fixed; left: 10px; right: 10px; bottom: 10px; z-index: 60; background: #5a0d10; padding: 10px 14px; border-radius: 10px;
   font-size: 14px; white-space: pre-wrap; }
 @media (max-height: 430px) {

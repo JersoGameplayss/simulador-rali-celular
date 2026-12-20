@@ -1,4 +1,5 @@
-// Entrada: controle Bluetooth (mapeamento padrão do navegador), teclado e toque.
+// Entrada: controle Bluetooth (mapeamento padrão do navegador), teclado, toque
+// e o giro do celular como volante.
 // Devolve sempre os mesmos campos, já tratados (zona morta, curva, filtros).
 
 import { clamp } from './fisica/vetor.js';
@@ -21,6 +22,10 @@ export class Entrada {
     this.eventos = []; // 'subir', 'descer', 'camera', 'pausa', 'recolocar', 'telemetria'
     this.teclas = new Set();
     this.toque = { direcao: null, acelerador: 0, freio: 0, freioMao: 0 };
+    this.rotacao = 0;          // 0, 90 ou -90: tela girada pelo jogo
+    this.giro = null;          // sensor (giro.js), quando ligado
+    this.modoDirecao = 'giro'; // 'giro' ou 'arrastar' (no toque)
+    this.volanteMax = 195 * Math.PI / 180; // ângulo do volante no batente
     this.controle = null;      // nome do controle conectado
     this.fonte = 'teclado';    // última fonte usada
     this.botoesAntes = [];
@@ -47,69 +52,94 @@ export class Entrada {
     addEventListener('blur', () => this.teclas.clear());
   }
 
-  // Liga os controles de toque aos elementos da tela.
-  ligarToque(el) {
+  // Converte um ponto da tela para as coordenadas do jogo (a tela pode estar
+  // girada 90° pelo próprio jogo quando o celular trava em retrato).
+  _pontoJogo(cx, cy) {
+    const W = innerWidth, H = innerHeight;
+    if (this.rotacao === 90) return { x: cy, y: W - cx, w: H, h: W };
+    if (this.rotacao === -90) return { x: H - cy, y: cx, w: H, h: W };
+    return { x: cx, y: cy, w: W, h: H };
+  }
+
+  // Toque: metade esquerda da tela freia, metade direita acelera; quanto mais
+  // alto o dedo, mais forte (12% embaixo, 100% a um quinto do alto). Os botões
+  // (freio de mão, marchas, câmera, centro) ficam por cima das metades. Sem o
+  // giro do celular, arrastar o último dedo para os lados esterça.
+  ligarToque(el, barras = {}) {
     const t = this.toque;
-    const ativos = new Map(); // id do dedo -> papel
-    const valorPedal = (alvo, y) => {
-      const r = alvo.getBoundingClientRect();
-      // embaixo do pedal = 35%, em cima = 100%
-      return clamp(0.35 + 0.65 * (r.bottom - y) / r.height, 0.35, 1);
+    const ativos = new Map(); // id do dedo -> { papel, x0, botao, ordem }
+    let ordem = 0;
+    const valor = (p) => clamp(0.12 + 0.88 * (0.92 * p.h - p.y) / (0.72 * p.h), 0.12, 1);
+    const mostrar = () => {
+      barras.freio?.style.setProperty('--v', t.freio.toFixed(3));
+      barras.acelerador?.style.setProperty('--v', t.acelerador.toFixed(3));
+    };
+    // o valor de cada pedal é o do dedo mais recente naquela metade
+    const recalcular = () => {
+      let fr = null, ac = null, ult = null;
+      for (const a of ativos.values()) {
+        if (a.papel === 'freio' && (!fr || a.ordem > fr.ordem)) fr = a;
+        if (a.papel === 'acelerador' && (!ac || a.ordem > ac.ordem)) ac = a;
+        if ((a.papel === 'freio' || a.papel === 'acelerador') && (!ult || a.ordem > ult.ordem)) ult = a;
+      }
+      t.freio = fr ? fr.v : 0;
+      t.acelerador = ac ? ac.v : 0;
+      t.direcao = ult ? clamp(ult.dx / (0.17 * ult.w), -1, 1) : null;
+      mostrar();
     };
     const inicio = (e) => {
       for (const d of e.changedTouches) {
         const alvo = document.elementFromPoint(d.clientX, d.clientY);
-        const papel = alvo?.closest('[data-toque]')?.dataset.toque;
-        if (!papel) continue;
+        const botao = alvo?.closest('[data-toque]');
+        const papelBotao = botao && el.contains(botao) ? botao.dataset.toque : null;
         e.preventDefault();
         this.fonte = 'toque';
-        const botao = alvo.closest('[data-toque]');
-        if (papel === 'volante') {
-          ativos.set(d.identifier, { papel, x0: d.clientX, botao });
-          t.direcao = 0;
-        } else if (papel === 'acelerador' || papel === 'freio') {
-          ativos.set(d.identifier, { papel, botao });
-          t[papel] = valorPedal(botao, d.clientY);
-          botao.classList.add('ativo');
-        } else if (papel === 'freioMao') {
-          ativos.set(d.identifier, { papel, botao });
+        const p = this._pontoJogo(d.clientX, d.clientY);
+        if (papelBotao === 'freioMao') {
+          ativos.set(d.identifier, { papel: 'freioMao', botao, ordem: ++ordem });
           t.freioMao = 1; botao.classList.add('ativo');
-        } else {
-          this.eventos.push(papel);
+        } else if (papelBotao && papelBotao !== 'zona') {
+          this.eventos.push(papelBotao);
           botao.classList.add('ativo');
-          setTimeout(() => botao.classList.remove('ativo'), 120);
+          setTimeout(() => botao.classList.remove('ativo'), 140);
+        } else {
+          const papel = p.x < p.w / 2 ? 'freio' : 'acelerador';
+          ativos.set(d.identifier, { papel, x0: p.x, dx: 0, w: p.w, v: valor(p), ordem: ++ordem });
         }
       }
+      recalcular();
     };
     const mover = (e) => {
       for (const d of e.changedTouches) {
         const a = ativos.get(d.identifier);
         if (!a) continue;
         e.preventDefault();
-        if (a.papel === 'volante') {
-          const curso = Math.min(innerWidth * 0.16, 140);
-          t.direcao = clamp((d.clientX - a.x0) / curso, -1, 1);
-          a.botao.style.setProperty('--dir', t.direcao.toFixed(3));
-        } else if (a.papel === 'acelerador' || a.papel === 'freio') {
-          t[a.papel] = valorPedal(a.botao, d.clientY);
+        if (a.papel === 'freio' || a.papel === 'acelerador') {
+          const p = this._pontoJogo(d.clientX, d.clientY);
+          a.v = valor(p); a.dx = p.x - a.x0; a.w = p.w;
         }
       }
+      recalcular();
     };
     const fim = (e) => {
       for (const d of e.changedTouches) {
         const a = ativos.get(d.identifier);
         if (!a) continue;
         ativos.delete(d.identifier);
-        if (a.papel === 'volante') { t.direcao = null; a.botao.style.setProperty('--dir', '0'); }
-        else if (a.papel === 'acelerador' || a.papel === 'freio') { t[a.papel] = 0; a.botao.classList.remove('ativo'); }
-        else if (a.papel === 'freioMao') { t.freioMao = 0; a.botao.classList.remove('ativo'); }
+        if (a.papel === 'freioMao') { t.freioMao = 0; a.botao.classList.remove('ativo'); }
       }
+      recalcular();
     };
     el.addEventListener('touchstart', inicio, { passive: false });
     el.addEventListener('touchmove', mover, { passive: false });
     el.addEventListener('touchend', fim);
     el.addEventListener('touchcancel', fim);
+    this._soltarToques = () => { ativos.clear(); t.freioMao = 0; recalcular(); };
   }
+
+  soltarToques() { this._soltarToques?.(); }
+
+  get usandoGiro() { return this.modoDirecao === 'giro' && !!this.giro && this.giro.recebendo; }
 
   _curvaDirecao(v) {
     const op = this.op;
@@ -123,7 +153,9 @@ export class Entrada {
   ler(dt, vel) {
     const op = this.op, s = this.saida;
     let dir = 0, acel = 0, freio = 0, mao = 0;
-    let usouControle = false;
+    let usouControle = false, semReducao = false;
+    // com o giro do celular ligado, o celular é a fonte (mesmo antes do primeiro toque)
+    if (this.usandoGiro && this.fonte === 'teclado' && this.teclas.size === 0) this.fonte = 'toque';
 
     // Controle
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -167,16 +199,23 @@ export class Entrada {
       mao = k.has('Space') ? 1 : 0;
     } else if (!usouControle && this.fonte === 'toque') {
       const t = this.toque;
-      const alvo = t.direcao === null ? 0 : this._curvaDirecao(t.direcao);
-      const taxa = op.velocidadeVolante * 1.5 * dt;
-      this.volanteTeclado += clamp(alvo - this.volanteTeclado, -taxa, taxa);
-      dir = this.volanteTeclado;
+      if (this.usandoGiro) {
+        // volante do carro no mesmo ângulo do celular: sem zona morta, curva ou redução
+        dir = clamp(this.giro.volante / this.volanteMax, -1, 1);
+        this.volanteTeclado = dir;
+        semReducao = true;
+      } else {
+        const alvo = t.direcao === null ? 0 : this._curvaDirecao(t.direcao);
+        const taxa = op.velocidadeVolante * 1.5 * dt;
+        this.volanteTeclado += clamp(alvo - this.volanteTeclado, -taxa, taxa);
+        dir = this.volanteTeclado;
+      }
       acel = t.acelerador; freio = Math.pow(t.freio, op.curvaFreio); mao = t.freioMao;
     }
 
     // Redução do esterço com a velocidade (como a opção do ACR)
     const kmh = Math.abs(vel) * 3.6;
-    const red = 1 - op.reducaoVelocidade * clamp((kmh - 20) / 120, 0, 1);
+    const red = semReducao ? 1 : 1 - op.reducaoVelocidade * clamp((kmh - 20) / 120, 0, 1);
     s.direcao = clamp(dir, -1, 1) * red;
     s.acelerador = clamp(acel, 0, 1);
     s.freio = clamp(freio, 0, 1);

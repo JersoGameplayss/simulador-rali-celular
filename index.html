@@ -13,6 +13,7 @@
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
 </head>
 <body>
+<div id="app">
 <canvas id="tela"></canvas>
 
 <div id="hud" hidden>
@@ -38,21 +39,15 @@
 </div>
 
 <div id="toque" hidden>
-  <div id="volante" data-toque="volante"><div id="volante-trilho"><div id="volante-botao"></div></div><span>arraste para esterçar</span></div>
-  <div id="pedais">
-    <div class="coluna">
-      <button data-toque="freioMao" class="redondo grande">FM</button>
-      <div data-toque="freio" class="pedal freio"><span>freio</span></div>
-    </div>
-    <div class="coluna">
-      <div class="marchas">
-        <button data-toque="descer" class="redondo">−</button>
-        <button data-toque="subir" class="redondo">+</button>
-      </div>
-      <div data-toque="acelerador" class="pedal acelerador"><span>acelerador</span></div>
-    </div>
+  <div id="barra-freio" class="barra-pedal freio"><i></i><span>freio</span></div>
+  <div id="barra-acel" class="barra-pedal acelerador"><i></i><span>acelerador</span></div>
+  <button data-toque="freioMao" id="b-fm" class="redondo grande" aria-label="Freio de mão">FM</button>
+  <div id="b-marchas">
+    <button data-toque="subir" class="redondo grande" aria-label="Subir marcha">+</button>
+    <button data-toque="descer" class="redondo grande" aria-label="Descer marcha">−</button>
   </div>
   <div id="toque-extras">
+    <button data-toque="centro" id="b-centro" class="redondo pequeno" aria-label="Centralizar o volante">⊙</button>
     <button data-toque="camera" class="redondo pequeno" aria-label="Trocar câmera">◎</button>
     <button data-toque="recolocar" class="redondo pequeno" aria-label="Voltar à estrada">↺</button>
   </div>
@@ -79,6 +74,8 @@
     <details id="ajustes">
       <summary>Ajustes</summary>
       <div class="grade">
+        <label for="op-direcao">Direção no celular</label>
+        <select id="op-direcao"><option value="giro">Girar o celular (ângulo real do volante)</option><option value="arrastar">Arrastar o dedo para os lados</option></select>
         <label for="op-cambio">Câmbio</label>
         <select id="op-cambio"><option value="manual">Manual (sequencial)</option><option value="auto">Automático</option></select>
         <label for="op-camera">Câmera</label>
@@ -107,11 +104,12 @@
       <summary>Comandos</summary>
       <table class="comandos">
         <tr><th></th><th>Controle</th><th>Toque</th><th>Teclado</th></tr>
-        <tr><td>Direção</td><td>analógico esquerdo</td><td>arrastar à esquerda</td><td>← → ou A D</td></tr>
-        <tr><td>Acelerador</td><td>RT / R2</td><td>pedal direito (mais alto, mais força)</td><td>↑ ou W</td></tr>
-        <tr><td>Freio</td><td>LT / L2</td><td>pedal esquerdo</td><td>↓ ou S</td></tr>
+        <tr><td>Direção</td><td>analógico esquerdo</td><td>girar o celular como volante (1 para 1: 195° até o batente) ou arrastar o dedo</td><td>← → ou A D</td></tr>
+        <tr><td>Acelerador</td><td>RT / R2</td><td>dedo na metade direita (mais alto, mais forte)</td><td>↑ ou W</td></tr>
+        <tr><td>Freio</td><td>LT / L2</td><td>dedo na metade esquerda (mais alto, mais forte)</td><td>↓ ou S</td></tr>
         <tr><td>Freio de mão</td><td>A / ✕</td><td>FM</td><td>espaço</td></tr>
         <tr><td>Marchas</td><td>RB / LB</td><td>+ e −</td><td>E e Q</td></tr>
+        <tr><td>Centralizar o volante</td><td></td><td>⊙ (o centro também é marcado na contagem)</td><td></td></tr>
         <tr><td>Câmera</td><td>Y / △</td><td>◎</td><td>C</td></tr>
         <tr><td>Voltar à estrada</td><td>View / Share</td><td>↺</td><td>R</td></tr>
         <tr><td>Telemetria</td><td>direcional ↑</td><td>nos ajustes</td><td>T</td></tr>
@@ -146,8 +144,9 @@
   </div>
 </section>
 
-<div id="girar">Gire o celular para a horizontal</div>
+<div id="girar">Gire o celular para a horizontal<small>Para usar o celular como volante, trave a rotação da tela em retrato (Central de Controle) e toque aqui uma vez para liberar o sensor: o jogo se vira sozinho e a imagem não gira quando você esterça.</small></div>
 <div id="erro" hidden></div>
+</div>
 
 <script type="module" src="js/main.js"></script>
 </body>

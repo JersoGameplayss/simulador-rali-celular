@@ -232,20 +232,12 @@ export function criarImpreza(P, envMap = null) {
   caixa(0.05, 0.10, 1.0, bx(0.89), by(0.32), 0, PRETO);                       // entrada de ar do para-choque
   for (const z of [-0.47, 0.47]) cil(0.075, 0.05, bx(0.895), by(0.42), z, 0xfff3c4, 0, 0, Math.PI / 2); // faróis de neblina
   caixa(0.02, 0.11, 0.48, bx(0.905), by(0.50), 0, 0xf2f2f2);                  // placa da frente
-  // espelhos com haste
-  for (const s of [-1, 1]) {
-    caixa(0.11, 0.09, 0.15, bx(-0.72), by(0.99), s * 0.95, AZUL);
-    caixa(0.05, 0.03, 0.10, bx(-0.70), by(0.96), s * 0.87, PRETO);
-  }
   // colunas: A na cor do carro, B preta
   for (const s of [-1, 1]) {
     barra([bx(-0.62), by(0.887), s * 0.805], [bx(-1.38), by(1.357), s * 0.635], 0.05, 0.07, AZUL);
     barra([bx(-1.78), by(0.94), s * 0.843], [bx(-1.78), by(1.352), s * 0.637], 0.07, 0.015, PRETO);
     barra([bx(-0.66), by(0.888), s * 0.846], [bx(-2.40), by(0.957), s * 0.842], 0.025, 0.02, PRETO); // friso da janela
   }
-  // capô: tomada de ar do intercooler
-  caixa(0.42, 0.06, 0.46, bx(-0.24), by(0.85), 0, AZUL, 0, 0, -0.09);
-  caixa(0.04, 0.04, 0.38, bx(-0.035), by(0.857), 0, PRETO, 0, 0, -0.09);
   caixa(0.22, 0.04, 0.22, bx(-1.9), by(1.40), 0, PRETO);                      // respiro do teto
   // aerofólio com suportes
   caixa(0.32, 0.03, 1.44, bx(-3.30), by(1.17), 0, AZUL, 0, 0, 0.06);
@@ -258,6 +250,18 @@ export function criarImpreza(P, envMap = null) {
   const matDet = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.25, roughness: 0.45, envMap, envMapIntensity: 0.9 });
   const det = new THREE.Mesh(juntar(pecas), matDet);
   grupo.add(det); fora.push(det);
+  // o que também se vê de dentro: espelhos (com haste) e a tomada de ar do capô
+  const sempre = [];
+  const caixaS = (w, hh, d, x, y, z, cor, rx = 0, ry = 0, rz = 0) =>
+    sempre.push({ geo: new THREE.BoxGeometry(w, hh, d), matriz: M(x, y, z, rx, ry, rz), cor });
+  for (const s of [-1, 1]) {
+    caixaS(0.11, 0.09, 0.15, bx(-0.72), by(0.99), s * 0.95, AZUL);
+    caixaS(0.05, 0.03, 0.10, bx(-0.70), by(0.96), s * 0.87, PRETO);
+    caixaS(0.012, 0.075, 0.13, bx(-0.775), by(0.99), s * 0.955, 0x4d5d6c);  // vidro do espelho
+  }
+  caixaS(0.42, 0.06, 0.46, bx(-0.24), by(0.85), 0, AZUL, 0, 0, -0.09);
+  caixaS(0.04, 0.04, 0.38, bx(-0.035), by(0.857), 0, PRETO, 0, 0, -0.09);
+  grupo.add(new THREE.Mesh(juntar(sempre), matDet));
 
   // ---------- lanternas (acendem ao frear) ----------
   const lant = [];
@@ -300,7 +304,7 @@ export function criarImpreza(P, envMap = null) {
     metalness: 0.1, roughness: 0.4, envMap, envMapIntensity: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const dec = new THREE.Mesh(gD, matDec);
   dec.renderOrder = 2;
-  grupo.add(dec); fora.push(dec);
+  grupo.add(dec);
 
   // ---------- rodas: pneu (banda e flancos numa malha) e face do aro com textura ----------
   const rAro = 0.195, larg = 0.205, R = P.R;
@@ -327,46 +331,4 @@ export function criarImpreza(P, envMap = null) {
   });
 
   return { grupo, rodas, fora, luzFreio, corpo };
-}
-
-/**
- * Interior visto da câmera de cabine (volante à direita, como o carro de fábrica
- * de rali): painel, colunas, teto, forro das portas, retrovisor e volante.
- * Uma malha só, só aparece nessa câmera.
- */
-export function criarInterior(P) {
-  const lf = P.lf, h = P.hcg;
-  const bx = (X) => lf + X, by = (Y) => Y - h;
-  const pecas = [];
-  const caixa = (w, hh, d, x, y, z, cor, rx = 0, ry = 0, rz = 0) =>
-    pecas.push({ geo: new THREE.BoxGeometry(w, hh, d), matriz: M(x, y, z, rx, ry, rz), cor });
-  const barra = (p0, p1, esp, cor) => {
-    const a = new THREE.Vector3(...p0), b = new THREE.Vector3(...p1), d = b.clone().sub(a);
-    const m = new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5),
-      new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), d.clone().normalize()), _um);
-    pecas.push({ geo: new THREE.BoxGeometry(d.length(), esp, esp), matriz: m, cor });
-  };
-  const PAINEL = 0x2a2c30, FORRO = 0x404247;
-  caixa(0.40, 0.16, 1.56, bx(-0.98), by(0.89), 0, PAINEL);                    // painel
-  caixa(0.14, 0.05, 0.36, bx(-1.12), by(0.975), 0.36, 0x18191c, 0, 0, 0.25);  // capelinha dos instrumentos
-  caixa(0.10, 0.02, 0.30, bx(-1.07), by(1.04), -0.30, 0x2b2d31);              // tampa do porta-luvas
-  for (const s of [-1, 1]) {
-    barra([bx(-0.64), by(0.90), s * 0.79], [bx(-1.40), by(1.36), s * 0.62], 0.075, FORRO);  // colunas A
-    caixa(1.75, 0.46, 0.03, bx(-1.52), by(0.70), s * 0.80, FORRO);              // forro das portas
-    caixa(1.75, 0.05, 0.09, bx(-1.52), by(0.92), s * 0.77, PAINEL);              // apoio na base da janela
-  }
-  caixa(0.10, 0.06, 1.26, bx(-1.42), by(1.34), 0, FORRO);                      // borda do teto
-  caixa(1.0, 0.02, 1.26, bx(-1.92), by(1.35), 0, 0x4a4a4c);                     // forro do teto
-  caixa(0.02, 0.05, 0.17, bx(-1.22), by(1.255), 0.02, 0x1a1a1a);               // retrovisor
-  // volante (aro, cubo e raios), virado para o piloto
-  const giro = new THREE.Matrix4().compose(new THREE.Vector3(bx(-1.36), by(0.885), 0.36),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0.38, 'YZX')), _um);
-  pecas.push({ geo: new THREE.TorusGeometry(0.18, 0.02, 6, 22), matriz: giro, cor: 0x151617 });
-  pecas.push({ geo: new THREE.BoxGeometry(0.34, 0.03, 0.02), matriz: giro, cor: 0x202124 });
-  pecas.push({ geo: new THREE.CylinderGeometry(0.035, 0.035, 0.30, 8), matriz: new THREE.Matrix4().compose(
-    new THREE.Vector3(bx(-1.22), by(0.84), 0.36), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2 + 0.38)), _um), cor: 0x101113 });
-  const g = juntar(pecas);
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-  m.visible = false;
-  return m;
 }

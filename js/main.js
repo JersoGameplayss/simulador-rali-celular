@@ -10,13 +10,14 @@ import { Entrada } from './entrada.js';
 import { Som } from './som.js';
 import { Telemetria } from './telemetria.js';
 import { gerarNotas, Copiloto } from './copiloto.js';
+import { Giro } from './giro.js';
 
 {
   const $ = (id) => document.getElementById(id);
   const DT = 0.001;
   const CHAVE = 'rali-ajustes-v1';
   const PADRAO = {
-    cambio: 'manual', camera: 0, voz: 1, antecedencia: 4.5, zona: 0.06, linear: 1.4, reducao: 0.45,
+    cambio: 'manual', direcao: 'giro', camera: 0, voz: 1, antecedencia: 4.5, zona: 0.06, linear: 1.4, reducao: 0.45,
     escorregamento: 1, telemetria: 0, qualidade: 1.5, volume: 0.8, semente: 1,
   };
   const temToque = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
@@ -24,6 +25,8 @@ import { gerarNotas, Copiloto } from './copiloto.js';
   let aj = { ...PADRAO };
   let dados = null, params = null, imagem = null, downloads = null;
   const entrada = new Entrada();
+  const giro = new Giro();
+  entrada.giro = giro;
   const som = new Som();
   const telemetria = new Telemetria();
   const jogo = {
@@ -47,7 +50,7 @@ import { gerarNotas, Copiloto } from './copiloto.js';
     aj = { ...PADRAO, ...guardado, ...(hot?.aj || {}) };
   }
   const CAMPOS_AJ = {
-    'op-cambio': ['cambio', String], 'op-camera': ['camera', Number], 'op-voz': ['voz', Number],
+    'op-cambio': ['cambio', String], 'op-direcao': ['direcao', String], 'op-camera': ['camera', Number], 'op-voz': ['voz', Number],
     'op-antecedencia': ['antecedencia', Number], 'op-zona': ['zona', Number], 'op-linear': ['linear', Number],
     'op-reducao': ['reducao', Number], 'op-escorregamento': ['escorregamento', Number],
     'op-telemetria': ['telemetria', Number], 'op-qualidade': ['qualidade', Number], 'op-volume': ['volume', Number],
@@ -60,8 +63,12 @@ import { gerarNotas, Copiloto } from './copiloto.js';
     entrada.op.zonaMorta = aj.zona;
     entrada.op.linearidade = aj.linear;
     entrada.op.reducaoVelocidade = aj.reducao;
+    entrada.modoDirecao = aj.direcao;
+    $('b-marchas').hidden = aj.cambio === 'auto';
+    $('b-centro').hidden = aj.direcao !== 'giro';
     som.definirVolume(aj.volume);
     if (imagem) { imagem.modoCamera = aj.camera; imagem.definirQualidade(aj.qualidade); }
+    document.body.classList.toggle('cabine', aj.camera === 2);
     if (jogo.copiloto) { jogo.copiloto.voz = !!aj.voz; jogo.copiloto.antecedencia = aj.antecedencia; }
     $('escorregamento').hidden = !aj.escorregamento;
     $('telemetria-tela').hidden = !aj.telemetria;
@@ -105,7 +112,20 @@ import { gerarNotas, Copiloto } from './copiloto.js';
   }
 
   // ---------- corrida ----------
+  let avisoGiro = false;
+  function ligarGiro() {
+    if (!temToque || aj.direcao !== 'giro') return;
+    giro.ligar();
+    // sem dados do sensor (o visualizador do Claude bloqueia o movimento): arrastar
+    setTimeout(() => {
+      if (!giro.recebendo && !avisoGiro && aj.direcao === 'giro') {
+        avisoGiro = true;
+        aviso('O giro do celular não chega aqui (o visualizador bloqueia o sensor). Arraste o dedo para os lados para esterçar.', 5);
+      }
+    }, 1500);
+  }
   function largar() {
+    ligarGiro();
     som.iniciar();
     som.pausar(false);
     if (jogo.copiloto && 'speechSynthesis' in window && aj.voz) {
@@ -211,7 +231,8 @@ import { gerarNotas, Copiloto } from './copiloto.js';
     for (const ev of lista) {
       const c = jogo.carro;
       if (ev === 'pausa') { if (jogo.estado === 'pausa') continuar(); else pausar(); }
-      else if (ev === 'camera') { aj.camera = imagem.trocarCamera(); $('op-camera').value = String(aj.camera); salvar(); if (jogo.estado !== 'menu') aviso('Câmera: ' + NOMES_CAMERA[aj.camera], 1); }
+      else if (ev === 'camera') { aj.camera = imagem.trocarCamera(); $('op-camera').value = String(aj.camera); salvar(); document.body.classList.toggle('cabine', aj.camera === 2); if (jogo.estado !== 'menu') aviso('Câmera: ' + NOMES_CAMERA[aj.camera], 1); }
+      else if (ev === 'centro') { giro.calibrar(); aviso('Volante centralizado', 1); }
       else if (ev === 'telemetria') { aj.telemetria = aj.telemetria ? 0 : 1; $('op-telemetria').value = String(aj.telemetria); aplicarAjustes(); salvar(); }
       else if (jogo.estado === 'correndo' || jogo.estado === 'contagem' || jogo.estado === 'chegada') {
         if (ev === 'subir') c.subirMarcha();
@@ -341,6 +362,7 @@ import { gerarNotas, Copiloto } from './copiloto.js';
     jogo.msFisica += (performance.now() - t0 - jogo.msFisica) * 0.05;
 
     if (jogo.estado === 'contagem') {
+      giro.calibrar();   // a posição em que o celular está na contagem é o volante reto
       jogo.contagem -= dt;
       if (jogo.contagem <= 0) { jogo.estado = 'correndo'; jogo.tempo = 0; }
     } else if (jogo.estado === 'correndo') {
@@ -353,11 +375,36 @@ import { gerarNotas, Copiloto } from './copiloto.js';
       jogo.chegadaT += dt;
       if (jogo.chegadaT > 1.2 && $('chegada').hidden) { mostrarTela('chegada'); $('c-repetir').focus(); }
     }
+    orientar();
     imagem.desenhar(c, dt);
     if (jogo.estado !== 'pausa' && jogo.estado !== 'menu') som.atualizar(c);
     if (jogo.estado !== 'menu') atualizarHud(dt);
     if (jogo.estado === 'menu') statusControle(dt);
   }
+  // ---------- tela travada em retrato ----------
+  // Com a rotação da tela travada, o celular fica deitado mas a página continua
+  // em pé: o jogo se gira 90° sozinho. Durante o estágio o lado fica fixo, para
+  // a imagem não virar quando o celular é girado como volante.
+  let rotacao = 0, lado = 0, larguraAntes = 0, alturaAntes = 0;
+  function orientar() {
+    const retrato = innerHeight > innerWidth;
+    const emEstagio = jogo.estado === 'contagem' || jogo.estado === 'correndo' || jogo.estado === 'pausa' || jogo.estado === 'chegada';
+    if (!emEstagio || lado === 0) lado = giro.ladoPaisagem(lado);
+    const nova = retrato && lado !== 0 ? (lado > 0 ? 90 : -90) : 0;
+    if (nova === rotacao && innerWidth === larguraAntes && innerHeight === alturaAntes) return;
+    rotacao = nova; larguraAntes = innerWidth; alturaAntes = innerHeight;
+    const app = $('app'), W = innerWidth, H = innerHeight;
+    if (rotacao === 0) { app.style.width = '100%'; app.style.height = '100%'; app.style.transform = 'translate(0, 0)'; }
+    else {
+      app.style.width = H + 'px'; app.style.height = W + 'px';
+      app.style.transform = rotacao === 90 ? `translateX(${W}px) rotate(90deg)` : `translateY(${H}px) rotate(-90deg)`;
+    }
+    entrada.rotacao = rotacao;
+    entrada.soltarToques();
+    document.body.classList.toggle('pedir-giro', temToque && retrato && rotacao === 0);
+    imagem?.redimensionar();
+  }
+
   let statusT = 0;
   function statusControle(dt) {
     statusT += dt;
@@ -365,7 +412,9 @@ import { gerarNotas, Copiloto } from './copiloto.js';
     statusT = 0;
     $('status-controle').textContent = entrada.controle
       ? `Controle: ${entrada.controle.replace(/\s*\(.*\)$/, '')}. Pronto para usar.`
-      : (temToque ? 'Controle: não encontrado. Ligue o controle Bluetooth e aperte um botão; sem ele, use os pedais na tela.'
+      : (temToque ? (aj.direcao === 'giro'
+        ? `Sem controle: metade direita da tela acelera, a esquerda freia; gire o celular para esterçar${giro.recebendo ? ' (sensor ok)' : ''}.`
+        : 'Sem controle: metade direita da tela acelera, a esquerda freia; arraste o dedo para os lados para esterçar.')
         : 'Controle: não encontrado. Ligue o controle e aperte um botão; sem ele, use o teclado.');
   }
 
@@ -385,7 +434,7 @@ import { gerarNotas, Copiloto } from './copiloto.js';
   $('c-menu').addEventListener('click', irMenu);
   $('p-telemetria').addEventListener('click', () => baixarTelemetria({ set textContent(t) { aviso(t); } }));
   $('c-telemetria').addEventListener('click', () => baixarTelemetria($('c-aviso')));
-  addEventListener('resize', () => imagem?.redimensionar());
+  addEventListener('resize', () => { larguraAntes = 0; orientar(); imagem?.redimensionar(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
 
   // ---------- início ----------
@@ -395,10 +444,17 @@ import { gerarNotas, Copiloto } from './copiloto.js';
     window.claude?.hot?.snapshot?.(() => ({ aj }));
     imagem = new Imagem($('tela'), aj.qualidade);
     if (window.__rali) window.__rali.imagem = imagem;
-    entrada.ligarToque($('toque'));
+    entrada.ligarToque($('toque'), { freio: $('barra-freio'), acelerador: $('barra-acel') });
+    // o sensor de movimento só pode ser pedido dentro de um toque (iOS e Chrome
+    // novos): pede no primeiro toque em qualquer lugar; onde não precisa, já liga
+    const pedirSensor = () => { if (temToque && aj.direcao === 'giro') giro.ligar(); };
+    document.addEventListener('touchend', pedirSensor, { passive: true });
+    document.addEventListener('click', pedirSensor);
+    if (temToque && aj.direcao === 'giro' && typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission !== 'function') giro.ligar();
     const ler = async (p) => { const r = await fetch(p); if (!r.ok) throw new Error(`não achei ${p}`); return r.json(); };
     dados = await carregarTudo(ler);
     params = montarParametros(dados.arq, dados.pneus, dados.superficies);
+    entrada.volanteMax = params.relacaoVolante * params.direcaoMax;  // 6,5 x 30° = 195° no batente
     jogo.carro = new Carro(params);
     imagem.montarCarro(jogo.carro);
     montarEstagio(aj.semente);
@@ -411,7 +467,7 @@ import { gerarNotas, Copiloto } from './copiloto.js';
       mostrarBotoesBaixar(!!downloads);
     } else mostrarBotoesBaixar(true);
   }
-  window.__rali = { jogo, telemetria };
+  window.__rali = { jogo, telemetria, giro, entrada };
   const hot = window.claude?.hot;
   if (hot?.ready) hot.ready((d) => iniciar(d)); else iniciar(hot?.data ?? {});
 }

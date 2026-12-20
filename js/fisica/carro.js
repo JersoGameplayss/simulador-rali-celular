@@ -63,6 +63,7 @@ export function montarParametros(arq, pneus, superficies, nomePneu) {
     pneu: prepararPneu(pneus[nomePneu || rd.pneu_padrao]),
     superficies,
     direcaoMax: c.direcao.angulo_max_graus * Math.PI / 180,
+    relacaoVolante: c.direcao.relacao_volante || 6.5,
     freios: {
       total: c.freios.torque_max_total_nm,
       frente: c.freios.distribuicao_frente,
