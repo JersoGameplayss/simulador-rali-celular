@@ -37,9 +37,10 @@ export class Imagem {
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     const T = this.tex = {
       asfalto: TX.texAsfalto(), cascalho: TX.texCascalho(), grama: TX.texGrama(), terra: TX.texTerra(),
-      pinheiro: [TX.texPinheiro(0), TX.texPinheiro(1)], arbusto: TX.texArbusto(), sombra: TX.texSombra(),
+      arvores: TX.texArvores(), capim: TX.texCapim(), sombra: TX.texSombra(), macro: TX.texMacro(), rocha: TX.texRocha(),
+      poeira: TX.texPoeira(),
     };
-    for (const t of [T.asfalto, T.cascalho, T.grama, T.terra]) t.anisotropy = aniso;
+    for (const t of [T.asfalto, T.cascalho, T.grama, T.terra, T.asfalto.normal, T.cascalho.normal]) t.anisotropy = aniso;
     this.env = criarReflexo(this.renderer, DIR_SOL);
     this.mat = this._materiais();
 
@@ -78,25 +79,37 @@ export class Imagem {
     const terreno = new THREE.MeshLambertMaterial({ map: T.grama, vertexColors: true });
     terreno.onBeforeCompile = (sh) => {
       sh.uniforms.mapaTerra = { value: T.terra };
+      sh.uniforms.mapaMacro = { value: T.macro };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float mistura;\nvarying float vMistura;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMistura = mistura;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D mapaTerra;\nvarying float vMistura;')
+        .replace('#include <common>', '#include <common>\nuniform sampler2D mapaTerra;\nuniform sampler2D mapaMacro;\nvarying float vMistura;')
         .replace('#include <map_fragment>', `#ifdef USE_MAP
-          vec4 corGrama = texture2D( map, vMapUv );
+          // variação em duas escalas grandes (122 m e 634 m): tom, partes secas e
+          // mistura de duas escalas da grama, para a repetição não aparecer
+          vec3 mac = texture2D( mapaMacro, vMapUv * 0.037 ).rgb;
+          vec3 mac2 = texture2D( mapaMacro, vMapUv * 0.0071 + vec2( 0.31, 0.57 ) ).rgb;
+          vec4 corGrama = mix( texture2D( map, vMapUv ), texture2D( map, vMapUv * 0.37 + vec2( 0.13, 0.71 ) ), smoothstep( 0.35, 0.65, mac.b ) );
+          float seco = smoothstep( 0.5, 0.8, mac2.b * 0.7 + mac.g * 0.3 );
+          corGrama.rgb *= mix( vec3( 1.0 ), vec3( 1.18, 1.07, 0.7 ), seco );
           vec4 corTerra = texture2D( mapaTerra, vMapUv * 0.8 );
-          diffuseColor *= mix( corGrama, corTerra, clamp( vMistura, 0.0, 1.0 ) );
+          float brilho = mix( 0.84, 1.12, mac.r * 0.6 + mac2.g * 0.4 );
+          diffuseColor *= mix( corGrama, corTerra, clamp( vMistura, 0.0, 1.0 ) ) * brilho;
         #endif`);
     };
     terreno.customProgramCacheKey = () => 'terreno-mistura';
     return {
       terreno,
-      asfalto: new THREE.MeshLambertMaterial({ map: T.asfalto, vertexColors: true }),
-      cascalho: new THREE.MeshLambertMaterial({ map: T.cascalho, vertexColors: true }),
-      pinheiro: T.pinheiro.map((map) => new THREE.MeshBasicMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide, color: 0xd6d6d6 })),
-      arbusto: new THREE.MeshBasicMaterial({ map: T.arbusto, alphaTest: 0.35, side: THREE.DoubleSide, color: 0xb8b8b8 }),
-      pedra: new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }),
+      asfalto: new THREE.MeshLambertMaterial({ map: T.asfalto, normalMap: T.asfalto.normal, normalScale: new THREE.Vector2(0.9, 0.9), vertexColors: true }),
+      cascalho: new THREE.MeshLambertMaterial({ map: T.cascalho, normalMap: T.cascalho.normal, normalScale: new THREE.Vector2(1.1, 1.1), vertexColors: true }),
+      // árvores e capim com luz de verdade (normais de cone nas árvores), as duas
+      // faces na própria malha para a normal não virar do avesso atrás
+      arvore: new THREE.MeshLambertMaterial({ map: T.arvores, alphaTest: 0.42 }),
+      capim: new THREE.MeshLambertMaterial({ map: T.capim, alphaTest: 0.4 }),
+      pedra: new THREE.MeshLambertMaterial({ map: T.rocha, vertexColors: true }),
+      sombraPe: new THREE.MeshBasicMaterial({ map: T.poeira, color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     };
   }
 
@@ -370,7 +383,7 @@ export class Imagem {
   // Pinheiros (dois desenhos), capim na beira e pedras, tudo instanciado: 4 chamadas de desenho
   _vegetacao(est) {
     const r = sorteio(est.semente * 31 + 7);
-    const arvores = [[], []], capim = [], pedras = [];
+    const arvores = [[], [], [], []], capim = [], pedras = [];
     const hVis = (s, d) => {
       const i0 = Math.floor(s / PASSO) * PASSO, i1 = Math.min(i0 + PASSO, est.n - 2);
       const h0 = this._alturaVisual(est, i0, d), h1 = this._alturaVisual(est, i1, d);
@@ -401,8 +414,18 @@ export class Imagem {
           if (d > limite) continue;
           const p = ponto(s + r() * 2, lado * d);
           if (!p) continue;
-          const alt = (longe ? 10 : 7.5) + r() * 5;
-          arvores[r() < 0.55 ? 0 : 1].push([p[0], p[1] - 0.35, p[2], alt, r() * Math.PI]);
+          // espécie (0 abeto, 1 pinheiro, 2 bétula): perto da estrada mais variado,
+          // ao fundo quase só conífera; alturas de árvore adulta
+          const q = r();
+          const esp = longe ? (q < 0.58 ? 0 : q < 0.92 ? 1 : 2) : (q < 0.45 ? 0 : q < 0.68 ? 1 : 2);
+          const alt = [11, 13, 8][esp] + r() * [8, 7, 5][esp];
+          arvores[esp].push([p[0], p[1] - 0.3, p[2], alt, r() * Math.PI, r(), longe ? 0 : 1]);
+        }
+        // abetos jovens na beira da mata
+        if (r() < 0.25) {
+          const d = b + 1.2 + r() * 4;
+          const p = d < limite ? ponto(s + r() * 2, lado * d) : null;
+          if (p) arvores[3].push([p[0], p[1] - 0.12, p[2], 2.2 + r() * 2.8, r() * Math.PI, r(), 1]);
         }
         // capim: da valeta até o barranco
         if (r() < 0.75) {
@@ -427,49 +450,100 @@ export class Imagem {
       }
     }
     const malhas = [];
-    const o = new THREE.Object3D();
-    // dois planos cruzados, com a base em y = 0
-    const cruzado = (w, h) => {
-      const a = new THREE.PlaneGeometry(w, h); a.translate(0, h / 2, 0);
-      const b = a.clone(); b.rotateY(Math.PI / 2);
-      const na = a.toNonIndexed(), nb = b.toNonIndexed();
+    const o = new THREE.Object3D(), cor = new THREE.Color();
+    // Dois planos cruzados, base em y = 0, com as duas faces na malha. Normais "de
+    // cone" (para fora do tronco e para cima: o lado do sol fica mais claro e a
+    // árvore ganha volume) ou todas para cima (capim, com a mesma luz do chão).
+    const cruzado = (w, h, u0, u1, cone) => {
+      const pos = [], nor = [], uv = [];
+      for (const giro of [0, Math.PI / 2]) {
+        const c = Math.cos(giro), sn = Math.sin(giro);
+        const N = (x, y) => {
+          if (!cone) return [0, 1, 0];
+          const nx = x * c * 1.8 / w, nz = -x * sn * 1.8 / w, ny = 0.5 + 0.35 * y / h, l = Math.hypot(nx, ny, nz);
+          return [nx / l, ny / l, nz / l];
+        };
+        const v = [[-w / 2, 0, u0, 0], [w / 2, 0, u1, 0], [w / 2, h, u1, 1], [-w / 2, h, u0, 1]];
+        for (const k of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) {
+          const [x, y, uu, vv] = v[k];
+          pos.push(x * c, y, -x * sn); nor.push(...N(x, y)); uv.push(uu, vv);
+        }
+      }
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute([...na.attributes.position.array, ...nb.attributes.position.array], 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute([...na.attributes.uv.array, ...nb.attributes.uv.array], 2));
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       return geo;
     };
-    arvores.forEach((lista, v) => {
+    const pes = [];
+    arvores.forEach((lista, esp) => {
       if (!lista.length) return;
-      const m = new THREE.InstancedMesh(cruzado(0.5, 1), this.mat.pinheiro[v], lista.length);
-      lista.forEach(([x, y, z, alt, rot], k) => {
-        o.position.set(x, y, z); o.rotation.set(0, rot, 0); o.scale.set(alt, alt, alt); o.updateMatrix();
+      const m = new THREE.InstancedMesh(cruzado(0.5, 1, esp / 4 + 0.001, (esp + 1) / 4 - 0.001, true), this.mat.arvore, lista.length);
+      lista.forEach(([x, y, z, alt, giro, q, perto], k) => {
+        o.position.set(x, y, z); o.rotation.set(0, giro, 0); o.scale.set(alt, alt, alt); o.updateMatrix();
         m.setMatrixAt(k, o.matrix);
+        // cada árvore com um tom um pouco diferente
+        const b = 0.84 + q * 0.3;
+        m.setColorAt(k, cor.setRGB(b * (0.94 + q * 0.12), b, b * (1.05 - q * 0.14)));
+        if (perto) pes.push([x, y + 0.3, z, alt * (esp === 2 ? 0.36 : 0.3)]);
       });
       malhas.push(m);
     });
+    // sombra macia no pé das árvores perto da estrada (prende a árvore no chão)
+    if (pes.length) {
+      const g = new THREE.PlaneGeometry(2, 2); g.rotateX(-Math.PI / 2);
+      const m = new THREE.InstancedMesh(g, this.mat.sombraPe, pes.length);
+      pes.forEach(([x, y, z, raio], k) => {
+        o.position.set(x, y + 0.06, z); o.rotation.set(0, 0, 0); o.scale.set(raio, 1, raio); o.updateMatrix();
+        m.setMatrixAt(k, o.matrix);
+      });
+      m.renderOrder = 1;
+      malhas.push(m);
+    }
     if (capim.length) {
-      const m = new THREE.InstancedMesh(cruzado(1, 0.5), this.mat.arbusto, capim.length);
-      capim.forEach(([x, y, z, e, rot], k) => {
-        o.position.set(x, y, z); o.rotation.set(0, rot, 0); o.scale.set(e * 1.4, e, e * 1.4); o.updateMatrix();
+      const m = new THREE.InstancedMesh(cruzado(1, 0.5, 0, 1, false), this.mat.capim, capim.length);
+      capim.forEach(([x, y, z, e, giro], k) => {
+        o.position.set(x, y, z); o.rotation.set(0, giro, 0); o.scale.set(e * 1.4, e, e * 1.4); o.updateMatrix();
         m.setMatrixAt(k, o.matrix);
       });
       malhas.push(m);
     }
     if (pedras.length) {
-      const m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), this.mat.pedra, pedras.length);
-      const c = new THREE.Color();
+      const m = new THREE.InstancedMesh(this._geoPedra(), this.mat.pedra, pedras.length);
       pedras.forEach(([x, y, z, e, q], k) => {
-        o.position.set(x, y - e * 0.35, z);
-        o.rotation.set(q * 6.1, q * 17.3, q * 3.7);
-        o.scale.set(e * (1 + q * 0.6), e * (0.55 + q * 0.3), e * (1.2 - q * 0.3));
+        o.position.set(x, y - e * 0.3, z);
+        o.rotation.set((q - 0.5) * 0.6, q * 17.3, (q - 0.5) * 0.5);
+        o.scale.set(e * (1 + q * 0.6), e * (0.6 + q * 0.3), e * (1.2 - q * 0.3));
         o.updateMatrix();
         m.setMatrixAt(k, o.matrix);
-        const tom = 0.42 + q * 0.22;
-        m.setColorAt(k, c.setRGB(tom * 1.05, tom, tom * 0.9));
+        const tom = 0.82 + q * 0.3;
+        m.setColorAt(k, cor.setRGB(tom * 1.03, tom, tom * 0.93));
       });
       malhas.push(m);
     }
     return malhas;
+  }
+
+  // Pedra angulosa: icosaedro subdividido e deformado por ruído, facetado, mais
+  // escuro embaixo e com musgo em cima (cores por vértice) e textura de rocha
+  _geoPedra() {
+    const g = new THREE.IcosahedronGeometry(1, 1);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const n = 1 + 0.2 * Math.sin(x * 3.1 + y * 1.7) * Math.cos(z * 2.3 - x) + 0.1 * Math.sin(y * 5.3 + z * 4.1 + x * 2.2);
+      p.setXYZ(i, x * n, y * n * 0.85, z * n);
+    }
+    g.computeVertexNormals();
+    const nrm = g.attributes.normal, cores = [];
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i), ny = nrm.getY(i);
+      const ao = 0.62 + 0.38 * Math.min(1, Math.max(0, (y + 0.7) / 1.4));
+      const musgo = Math.max(0, (ny - 0.72) * 3.5);
+      cores.push(ao * (1 - musgo * 0.45) + 0.42 * musgo * 0.45, ao * (1 - musgo * 0.45) + 0.55 * musgo * 0.45, ao * (1 - musgo * 0.45) + 0.25 * musgo * 0.45);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cores, 3));
+    return g;
   }
 
   _portico(est, s, cor, texto) {

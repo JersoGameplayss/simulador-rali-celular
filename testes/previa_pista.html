@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Prévia da pista</title>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
+<style>body{margin:0;background:#555;font:12px sans-serif;color:#fff} canvas{display:block}
+.mapas{display:flex;gap:4px;padding:4px;flex-wrap:wrap}</style>
+</head><body>
+<canvas id="c3d" width="1200" height="420"></canvas>
+<div class="mapas" id="mapas"></div>
+<script type="module">
+// Prévia: asfalto e cascalho com cor e relevo, vistos da altura do piloto com
+// sol baixo (o relevo aparece mais), e os mapas lado a lado em tamanho real.
+import * as THREE from 'three';
+import * as T from '../js/texturas.js';
+const t0 = performance.now();
+const asf = T.texAsfalto(), cas = T.texCascalho();
+const ms = performance.now() - t0;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c3d'), antialias: true });
+renderer.setSize(1200, 420, false);
+const cena = new THREE.Scene(); cena.background = new THREE.Color(0xc9d8e6);
+cena.add(new THREE.HemisphereLight(0xdfe8f2, 0x4a4030, 1.25));
+const sol = new THREE.DirectionalLight(0xfff2dd, 1.6); sol.position.set(0.4, 1, 0.3); cena.add(sol);
+const faixa = (tex, x0) => {
+  const g = new THREE.PlaneGeometry(7.5, 70, 1, 10); g.rotateX(-Math.PI / 2);
+  const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 70 / 7);
+  tex.anisotropy = 8; tex.normal.anisotropy = 8;
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex, normalMap: tex.normal }));
+  m.position.set(x0, 0, -30); cena.add(m);
+};
+faixa(asf, -4); faixa(cas, 4);
+const cam = new THREE.PerspectiveCamera(62, 1200 / 420, 0.05, 200);
+cam.position.set(0, 1.25, 4); cam.lookAt(0, 0, -12);
+renderer.render(cena, cam);
+for (const [nome, t] of [['asfalto', asf], ['relevo', asf.normal], ['cascalho', cas], ['relevo', cas.normal]]) {
+  const d = document.createElement('div');
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  c.getContext('2d').drawImage(t.image, 0, 0);
+  d.append(c, nome); document.getElementById('mapas').append(d);
+}
+document.title = 'pronto ' + ms.toFixed(0) + ' ms';
+</script></body></html>

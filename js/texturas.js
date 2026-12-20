@@ -88,95 +88,274 @@ function textura(canvas, repete = true, srgb = true) {
 
 // ---------- pista ----------
 // u (x da imagem) atravessa a pista de uma borda à outra; v (y) segue a estrada.
-export function texAsfalto(tam = 512) {
-  const [c, ctx] = tela(tam, tam);
-  const r = rngDe(11);
-  const n1 = fbm(tam, tam, r, 4, 5), n2 = fbm(tam, tam, r, 16, 3), riscos = fbm(tam, tam, r, 64, 2, 8);
-  pintar(ctx, tam, tam, (x, y) => {
-    const u = x / tam;
-    let v = 0.33 + (n1(x, y) - 0.5) * 0.10 + (n2(x, y) - 0.5) * 0.05 + (riscos(x, y) - 0.5) * 0.025;
-    // faixas mais lisas e escuras onde os carros passam
-    const trilha = Math.exp(-(((u - 0.27) / 0.07) ** 2)) + Math.exp(-(((u - 0.73) / 0.07) ** 2));
-    v -= 0.035 * trilha;
-    // borda gasta, com terra
-    const borda = Math.max(0, 1 - Math.min(u, 1 - u) / 0.035);
-    const g = v * 255;
-    return [g + borda * 28 + 2, g + borda * 20 + 1, g + borda * 6 - 1];
-  });
-  // brita aparente
-  for (let i = 0; i < tam * tam / 22; i++) {
-    const claro = r() < 0.55;
-    const tom = claro ? 120 + r() * 60 : 25 + r() * 25;
-    ctx.fillStyle = `rgba(${tom},${tom},${tom - 4},${0.35 + r() * 0.5})`;
-    const rad = 0.4 + r() * r() * 1.4;
-    circulo(ctx, tam, tam, r() * tam, r() * tam, rad, rad * (0.7 + r() * 0.3), r() * 3);
-  }
-  // remendos e trincas
-  for (let i = 0; i < 2; i++) {
-    ctx.fillStyle = `rgba(20,20,22,${0.07 + r() * 0.05})`;
-    const x = (0.2 + r() * 0.6) * tam, y = r() * tam, w = (0.06 + r() * 0.1) * tam, h = (0.08 + r() * 0.2) * tam;
-    ctx.beginPath();
-    for (let k = 0; k < 10; k++) {
-      const a = k / 10 * Math.PI * 2;
-      const px = x + Math.cos(a) * w * (0.8 + r() * 0.3), py = y + Math.sin(a) * h * (0.8 + r() * 0.3);
-      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-    }
-    ctx.closePath(); ctx.fill();
-  }
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 9; i++) {
-    let x = r() * tam, y = r() * tam;
-    ctx.strokeStyle = `rgba(12,12,12,${0.35 + r() * 0.3})`;
-    ctx.lineWidth = 0.6 + r() * 0.8;
-    ctx.beginPath(); ctx.moveTo(x, y);
-    let ang = r() < 0.6 ? Math.PI / 2 : r() * Math.PI * 2;
-    for (let k = 0; k < 30; k++) {
-      ang += (r() - 0.5) * 0.9; x += Math.cos(ang) * 4; y += Math.sin(ang) * 4;
-      ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-  // faixas brancas das bordas, gastas
-  for (const u of [0.045, 0.955]) {
-    for (let y = 0; y < tam; y += 2) {
-      const a = 0.55 + 0.35 * Math.sin(y * 0.05 + u * 40) * r();
-      ctx.fillStyle = `rgba(225,222,210,${a})`;
-      ctx.fillRect(u * tam - tam * 0.008, y, tam * 0.016, 2);
+// Cada pista tem cor e relevo (mapa de normais): as pedras, os sulcos das trilhas,
+// as trincas e os remendos pegam a luz do sol, o que tira o aspecto de foto colada.
+
+const suave = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// Pedras espalhadas por células: cada célula tem no máximo uma pedra, com tamanho,
+// formato, giro e tom próprios; cada pedra é um domo desenhado só onde ela cobre
+// (bem mais rápido que procurar vizinhos em todo pixel). Periódico em w x h.
+// escalaDe(u, v) dá o tamanho conforme o lugar (0 = nenhuma pedra ali).
+// Guarda em A (altura) e T (tom) a pedra mais alta de cada pixel.
+function espalharPedras(A, T, w, h, tam, r, prob, escalaDe, peso = 1) {
+  const nx = Math.max(1, Math.round(w / tam)), ny = Math.max(1, Math.round(h / tam));
+  const cx = w / nx, cy = h / ny;
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const px = r(), py = r(), rad = r(), tom = r(), ang = r() * Math.PI, asp = 1 + r() * 0.8;
+      if (r() >= prob) continue;
+      const x0 = (i + px) * cx, y0 = (j + py) * cy;
+      const esc = escalaDe(x0 / w, y0 / h);
+      if (esc <= 0) continue;
+      const rr = (0.32 + 0.5 * rad) * esc * cx, inv = 1 / (rr * rr);
+      const cs = Math.cos(ang), sn = Math.sin(ang), R = Math.ceil(rr) + 1;
+      const xa = Math.floor(x0 - R), xb = Math.floor(x0 + R), ya = Math.floor(y0 - R), yb = Math.floor(y0 + R);
+      for (let yi = ya; yi <= yb; yi++) {
+        const ddy = yi + 0.5 - y0, linha = (((yi % h) + h) % h) * w;
+        for (let xi = xa; xi <= xb; xi++) {
+          const ddx = xi + 0.5 - x0;
+          const a = ddx * cs + ddy * sn, b = (ddy * cs - ddx * sn) * asp;
+          const d2 = (a * a + b * b) * inv;
+          if (d2 >= 1) continue;
+          const hh = Math.sqrt(1 - d2) * peso, k = linha + (((xi % w) + w) % w);
+          if (hh > A[k]) { A[k] = hh; T[k] = tom; }
+        }
+      }
     }
   }
+}
+
+// Rede de trincas tipo couro de jacaré (bordas de Voronoi) numa elipse
+function couroDeJacare(M, w, h, r, cx, cy, rx, ry, tam) {
+  const pts = [];
+  for (let k = 0; k < (rx * ry * 4) / (tam * tam); k++) pts.push([cx + (r() * 2 - 1) * rx * 1.2, cy + (r() * 2 - 1) * ry * 1.2]);
+  for (let y = Math.floor(cy - ry); y <= cy + ry; y++) {
+    for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+      const e = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+      if (e > 1) continue;
+      let d1 = 1e9, d2 = 1e9;
+      for (const [px, py] of pts) {
+        const d = (x - px) ** 2 + (y - py) ** 2;
+        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+      }
+      const borda = Math.sqrt(d2) - Math.sqrt(d1);
+      const v = Math.max(0, 1 - borda / 1.3) * (1 - e * e);
+      const k = (((y % h) + h) % h) * w + (((x % w) + w) % w);
+      M[k] = Math.max(M[k], v);
+    }
+  }
+}
+
+// Borrão de caixa periódico (separável), para a oclusão nas frestas
+function borrar(src, w, h, raio) {
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h), n = 2 * raio + 1;
+  for (let y = 0; y < h; y++) {
+    let s = 0;
+    for (let k = -raio; k <= raio; k++) s += src[y * w + ((k + w) % w)];
+    for (let x = 0; x < w; x++) {
+      tmp[y * w + x] = s / n;
+      s += src[y * w + ((x + raio + 1) % w)] - src[y * w + ((x - raio + w) % w)];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let s = 0;
+    for (let k = -raio; k <= raio; k++) s += tmp[((k + h) % h) * w + x];
+    for (let y = 0; y < h; y++) {
+      out[y * w + x] = s / n;
+      s += tmp[((y + raio + 1) % h) * w + x] - tmp[((y - raio + h) % h) * w + x];
+    }
+  }
+  return out;
+}
+
+// Altura (0 a 1, em cada pixel) -> mapa de normais no espaço tangente do three.js
+// (+x segue u, +y segue v). O canvas tem y para baixo e sobe virado, então dh/dv = -dh/dy.
+function normaisDeAltura(alt, w, h, forca) {
+  const [c, ctx] = tela(w, h);
+  const img = ctx.createImageData(w, h), d = img.data;
+  for (let y = 0; y < h; y++) {
+    const ya = ((y - 1 + h) % h) * w, yb = ((y + 1) % h) * w, yy = y * w;
+    for (let x = 0; x < w; x++) {
+      const nx = -(alt[yy + (x + 1) % w] - alt[yy + (x - 1 + w) % w]) * forca;
+      const ny = (alt[yb + x] - alt[ya + x]) * forca;
+      const l = 1 / Math.sqrt(nx * nx + ny * ny + 1), k = (yy + x) * 4;
+      d[k] = (nx * l * 0.5 + 0.5) * 255; d[k + 1] = (ny * l * 0.5 + 0.5) * 255;
+      d[k + 2] = (l * 0.5 + 0.5) * 255; d[k + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return textura(c, true, false);
+}
+
+// Grava cor (Float32 RGB 0-255) com oclusão nas frestas: onde a altura fica abaixo
+// da média em volta, escurece (fundo entre pedras, trincas, sulcos).
+function gravarCor(rgb, alt, w, h, oclusao, raio) {
+  const media = borrar(alt, w, h, raio);
+  const [c, ctx] = tela(w, h);
+  const img = ctx.createImageData(w, h), d = img.data;
+  for (let i = 0; i < w * h; i++) {
+    const ao = Math.max(0.55, Math.min(1.12, 1 + (alt[i] - media[i]) * oclusao));
+    d[i * 4] = rgb[i * 3] * ao; d[i * 4 + 1] = rgb[i * 3 + 1] * ao; d[i * 4 + 2] = rgb[i * 3 + 2] * ao; d[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
   return textura(c);
 }
 
-export function texCascalho(tam = 512) {
-  const [c, ctx] = tela(tam, tam);
-  const r = rngDe(23);
-  const n1 = fbm(tam, tam, r, 4, 5), n2 = fbm(tam, tam, r, 32, 2);
-  const trilhaDe = (u) => Math.exp(-(((u - 0.30) / 0.075) ** 2)) + Math.exp(-(((u - 0.70) / 0.075) ** 2));
-  pintar(ctx, tam, tam, (x, y) => {
-    const u = x / tam;
-    const t = trilhaDe(u);
-    const k = (n1(x, y) - 0.5) * 0.12 + (n2(x, y) - 0.5) * 0.06;
-    // trilhas compactadas: mais lisas e acinzentadas
-    const R = 150 + k * 255 - 18 * t, G = 132 + k * 230 - 14 * t, B = 104 + k * 200 - 6 * t;
-    return [R, G, B];
-  });
-  // pedras: mais soltas no meio e nas bordas, poucas nas trilhas
-  const cores = [[178, 166, 146], [128, 116, 98], [92, 84, 72], [196, 188, 172], [150, 128, 100]];
-  for (let i = 0; i < tam * tam / 9; i++) {
-    const x = r() * tam, y = r() * tam, u = x / tam;
-    const borda = Math.max(0, 1 - Math.min(u, 1 - u) / 0.14);
-    if (r() < trilhaDe(u) * 0.8 - borda * 0.5) continue;
-    const [R, G, B] = cores[Math.floor(r() * cores.length)];
-    const rad = 0.6 + r() * r() * (2.2 + borda * 1.6);
-    const rot = r() * 3, ry = rad * (0.6 + r() * 0.4);
-    ctx.fillStyle = `rgba(30,24,18,0.35)`; // sombra
-    circulo(ctx, tam, tam, x + 0.7, y + 0.8, rad, ry, rot);
-    const v = 0.85 + r() * 0.3;
-    ctx.fillStyle = `rgb(${R * v | 0},${G * v | 0},${B * v | 0})`;
-    circulo(ctx, tam, tam, x, y, rad, ry, rot);
-    if (rad > 1.2) { ctx.fillStyle = 'rgba(255,250,235,0.25)'; circulo(ctx, tam, tam, x - rad * 0.3, y - rad * 0.3, rad * 0.4, ry * 0.4, rot); }
+// Máscaras desenhadas com o canvas (trincas, remendos, piche) lidas de volta por canal
+function lerMascara(ctx, w, h) {
+  const s = ctx.getImageData(0, 0, w, h).data;
+  const R = new Float32Array(w * h), G = new Float32Array(w * h), B = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) { R[i] = s[i * 4] / 255; G[i] = s[i * 4 + 1] / 255; B[i] = s[i * 4 + 2] / 255; }
+  return [R, G, B];
+}
+
+// Trinca que dá a volta nas bordas: passeio aleatório com direção preferida
+function trinca(ctx, w, h, r, x, y, ang, passos, desvio, largura) {
+  ctx.lineWidth = largura;
+  for (const dx of [0, -w, w]) for (const dy of [0, -h, h]) {
+    const rr = rngDe(Math.floor(x * 7919 + y * 104729));
+    let px = x + dx, py = y + dy, a = ang;
+    ctx.beginPath(); ctx.moveTo(px, py);
+    for (let k = 0; k < passos; k++) {
+      a += (rr() - 0.5) * desvio; px += Math.cos(a) * 3; py += Math.sin(a) * 3;
+      ctx.lineTo(px, py);
+    }
+    ctx.stroke();
   }
-  return textura(c);
+}
+
+export function texAsfalto(tam = 512) {
+  const w = tam, h = tam, r = rngDe(11);
+  const n1 = fbm(w, h, r, 4, 5), n2 = fbm(w, h, r, 16, 3), polido = fbm(w, h, r, 8, 3, 6), gasto = fbm(w, h, r, 24, 2, 4);
+  // brita exposta: grãos miúdos e algumas pedras maiores, mais gastas nas trilhas
+  const trilhaDe = (u) => Math.exp(-(((u - 0.26) / 0.07) ** 2)) + Math.exp(-(((u - 0.74) / 0.07) ** 2));
+  const Ag = new Float32Array(w * h), Tg = new Float32Array(w * h);
+  espalharPedras(Ag, Tg, w, h, 3.2, r, 0.55, () => 0.72, 0.6);
+  espalharPedras(Ag, Tg, w, h, 7, r, 0.3, () => 0.55, 1);
+  // máscaras: R trincas, G remendos, B piche nas trincas seladas
+  const [cm, mx] = tela(w, h);
+  mx.fillStyle = '#000'; mx.fillRect(0, 0, w, h);
+  mx.globalCompositeOperation = 'lighter';
+  mx.lineCap = 'round'; mx.lineJoin = 'round';
+  mx.fillStyle = 'rgb(0,255,0)';
+  const remendos = [[0.18, 0.12, 0.32, 0.2], [0.55, 0.55, 0.4, 0.13], [0.03, 0.82, 0.97, 0.06]];
+  for (const [u0, v0, du, dv] of remendos) {
+    mx.beginPath();
+    const p = [[u0, v0], [u0 + du, v0 + (r() - 0.5) * 0.01], [u0 + du + (r() - 0.5) * 0.01, v0 + dv], [u0, v0 + dv + (r() - 0.5) * 0.01]];
+    p.forEach(([u, v], k) => (k ? mx.lineTo(u * w, v * h) : mx.moveTo(u * w, v * h)));
+    mx.closePath(); mx.fill();
+  }
+  mx.strokeStyle = 'rgb(255,0,0)';
+  for (let i = 0; i < 6; i++) trinca(mx, w, h, r, (i % 3 === 0 ? 0.12 : i % 3 === 1 ? 0.88 : 0.5 + (r() - 0.5) * 0.1) * w, r() * h, Math.PI / 2, 40 + r() * 60, 0.5, 0.7 + r() * 0.5);
+  for (let i = 0; i < 4; i++) trinca(mx, w, h, r, r() * w * 0.3, r() * h, (r() - 0.5) * 0.4, 20 + r() * 30, 0.6, 0.6 + r() * 0.4);
+  mx.strokeStyle = 'rgb(0,0,255)';
+  for (let i = 0; i < 2; i++) trinca(mx, w, h, r, (0.3 + r() * 0.4) * w, r() * h, Math.PI / 2 + (r() - 0.5) * 0.6, 50 + r() * 40, 0.35, 2.2 + r() * 1.2);
+  const [mTr, mRe, mPi] = lerMascara(mx, w, h);
+  couroDeJacare(mTr, w, h, r, 0.8 * w, 0.32 * h, 48, 80, 13);
+
+  const rgb = new Float32Array(w * h * 3), alt = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x, u = x / w;
+      const borda = Math.min(u, 1 - u), pol = polido(x, y), b2 = n2(x, y), ga = gasto(x, y);
+      const trilha = trilhaDe(u);
+      const oleo = Math.exp(-(((u - 0.5) / 0.05) ** 2)) * (0.6 + 0.4 * pol);
+      let g = 0.35 + (n1(x, y) - 0.5) * 0.08 + (b2 - 0.5) * 0.045;
+      g -= 0.028 * trilha * (0.7 + 0.6 * pol) + 0.03 * oleo;
+      let R = g * 255, G = R, B = R * 1.02;
+      let H = 0.5 + (b2 - 0.5) * 0.04;
+      // grãos: uns claros (quartzo), a maioria cinza escuro/médio
+      const hp = Ag[i];
+      if (hp > 0) {
+        const tp = Tg[i], t = tp < 0.2 ? 0.48 + tp * 0.5 : 0.25 + (tp - 0.2) * 0.2;
+        const m = Math.min(1, hp * 1.6) * (1 - 0.35 * trilha);
+        const v = 255 * t;
+        R = R * (1 - m) + v * m; G = G * (1 - m) + v * m; B = B * (1 - m) + v * 1.01 * m;
+        H += hp * 0.05 * (1 - 0.55 * trilha);
+      }
+      // remendo: mais escuro e liso, com degrau na borda
+      const re = mRe[i];
+      if (re > 0) { const k = re * 0.32; R = R * (1 - k) + 60 * k; G = G * (1 - k) + 60 * k; B = B * (1 - k) + 64 * k; H += re * 0.05; }
+      // borda quebrada: o asfalto acaba de forma irregular e aparece terra com pedrisco
+      const quebra = suave(0.045, 0.012, borda + (ga - 0.5) * 0.045);
+      if (quebra > 0) {
+        R = R * (1 - quebra) + 118 * quebra; G = G * (1 - quebra) + 101 * quebra; B = B * (1 - quebra) + 78 * quebra;
+        H -= 0.08 * quebra;
+      }
+      // faixas brancas das bordas, gastas
+      const f = Math.min(Math.abs(u - 0.06), Math.abs(u - 0.94));
+      const faixa = suave(0.011, 0.007, f) * Math.max(0, Math.min(1, (ga - 0.3) * 2.2)) * (1 - quebra);
+      if (faixa > 0) { R = R * (1 - faixa) + 214 * faixa; G = G * (1 - faixa) + 210 * faixa; B = B * (1 - faixa) + 196 * faixa; H += 0.01 * faixa; }
+      // trinca (sulco escuro) e piche (escuro, mais liso, por cima)
+      const pi = mPi[i], tr = Math.min(1, mTr[i]) * (1 - pi);
+      if (tr > 0) { R *= 1 - 0.55 * tr; G *= 1 - 0.55 * tr; B *= 1 - 0.55 * tr; H -= 0.12 * tr; }
+      if (pi > 0) { const k = pi * 0.6; R = R * (1 - k) + 34 * k; G = G * (1 - k) + 34 * k; B = B * (1 - k) + 37 * k; H = H * (1 - pi) + 0.51 * pi; }
+      rgb[i * 3] = R; rgb[i * 3 + 1] = G; rgb[i * 3 + 2] = B; alt[i] = H;
+    }
+  }
+  const cor = gravarCor(rgb, alt, w, h, 2.2, 2);
+  cor.normal = normaisDeAltura(alt, w, h, 6);
+  return cor;
+}
+
+export function texCascalho(tam = 512) {
+  const w = tam, h = tam, r = rngDe(23);
+  const n1 = fbm(w, h, r, 4, 5), n2 = fbm(w, h, r, 32, 2), estria = fbm(w, h, r, 40, 2, 10), sulco = fbm(w, h, r, 6, 3, 4);
+  const areia = fbm(w, h, r, 128, 1);
+  // cores das pedras: quase todas acinzentadas/beges, pouca pedra branca
+  const cores = [[170, 158, 138], [132, 120, 102], [104, 96, 84], [150, 140, 124], [156, 134, 106], [120, 112, 104], [186, 178, 162], [140, 126, 110]];
+  // trilhas (as rodas tiram as pedras e afundam), crista solta no meio e cordão de
+  // pedras nas bordas; o desenho das trilhas ondula um pouco ao longo da estrada
+  const ondulaDe = (x, y) => (sulco(x, y) - 0.5) * 0.035;
+  const trilhaDe = (u, o) => Math.exp(-(((u - 0.29 - o) / 0.065) ** 2)) + Math.exp(-(((u - 0.71 - o) / 0.065) ** 2));
+  const bordaDe = (u) => suave(0.13, 0.015, Math.min(u, 1 - u));
+  const soltoDe = (u, v) => { const o = ondulaDe(u * w, v * h); return Math.max(0, Math.min(1, 1 - trilhaDe(u, o) * 1.1 + bordaDe(u) * 0.4)); };
+  const A = new Float32Array(w * h), T = new Float32Array(w * h);
+  espalharPedras(A, T, w, h, 3.4, r, 0.9, (u, v) => 0.55 + 0.3 * soltoDe(u, v), 0.5);
+  espalharPedras(A, T, w, h, 6.5, r, 0.75, (u, v) => 0.2 + 0.75 * soltoDe(u, v), 0.78);
+  espalharPedras(A, T, w, h, 12, r, 0.5, (u, v) => { const s = soltoDe(u, v); return s < 0.35 ? 0 : 0.15 + 0.6 * s + 0.35 * bordaDe(u); }, 1);
+  // buracos rasos e irregulares nas trilhas
+  const buracos = [];
+  for (let k = 0; k < 3; k++) buracos.push([(r() < 0.5 ? 0.29 : 0.71) * w + (r() - 0.5) * 20, r() * h, 12 + r() * 10, 8 + r() * 6, r() * 10]);
+  const rgb = new Float32Array(w * h * 3), alt = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x, u = x / w;
+      const o = ondulaDe(x, y), trilha = trilhaDe(u, o);
+      const crista = Math.exp(-(((u - 0.5 - o) / 0.06) ** 2)), borda = bordaDe(u), b2 = n2(x, y);
+      const k = (n1(x, y) - 0.5) * 0.12 + (b2 - 0.5) * 0.06;
+      // fundo: finos de terra (com grão de areia), um pouco mais escuros e
+      // acinzentados nas trilhas, com marcas de pneu ao longo da estrada
+      const e = estria(x, y) - 0.5, ar = (areia(x, y) - 0.5) * 18;
+      let R = 150 + k * 255 - trilha * (12 + e * 30) + ar;
+      let G = 132 + k * 230 - trilha * (10 + e * 26) + ar * 0.9;
+      let B = 104 + k * 200 - trilha * (5 + e * 18) + ar * 0.7;
+      let H = 0.5 - 0.08 * trilha + 0.05 * crista + 0.08 * borda + (b2 - 0.5) * 0.03 + e * 0.02 * trilha + ar * 0.0008;
+      const hp = A[i];
+      if (hp > 0) {
+        const tp = T[i], c = cores[Math.floor(tp * cores.length) % cores.length];
+        const v = (0.82 + 0.22 * ((tp * 7.3) % 1)) * (0.84 + 0.22 * hp), m = Math.min(1, hp * 3);
+        R = R * (1 - m) + c[0] * v * m; G = G * (1 - m) + c[1] * v * m; B = B * (1 - m) + c[2] * v * m;
+        H += hp * 0.13;
+      }
+      for (const [bx, by, rx, ry, fase] of buracos) {
+        let dy = y - by;
+        if (dy > h / 2) dy -= h; else if (dy < -h / 2) dy += h;
+        const dx = x - bx, ang = Math.atan2(dy, dx);
+        const raio = 1 + 0.25 * Math.sin(ang * 3 + fase) + 0.15 * Math.sin(ang * 5 + fase * 2);
+        const d2 = ((dx / rx) ** 2 + (dy / ry) ** 2) / (raio * raio);
+        if (d2 < 1.5) {
+          const fundo = Math.max(0, 1 - d2) ** 1.5;
+          H -= fundo * 0.12; R -= fundo * 22; G -= fundo * 20; B -= fundo * 14;
+        }
+      }
+      rgb[i * 3] = R; rgb[i * 3 + 1] = G; rgb[i * 3 + 2] = B; alt[i] = H;
+    }
+  }
+  const cor = gravarCor(rgb, alt, w, h, 3.0, 3);
+  cor.normal = normaisDeAltura(alt, w, h, 7);
+  return cor;
 }
 
 // ---------- terreno ----------
@@ -233,63 +412,184 @@ export function texTerra(tam = 512) {
 }
 
 // ---------- vegetação (com transparência) ----------
-// Pinheiro: silhueta escura irregular por trás e milhares de tufos de agulhas
-// por cima, mais claros do lado do sol (esquerda) e nas pontas dos galhos.
-export function texPinheiro(variante = 0, w = 256, h = 512) {
-  const [c, ctx] = tela(w, h);
-  const r = rngDe(101 + variante * 17);
-  const cx = w / 2, base = h * 0.985, topo = h * 0.02, copaBase = h * (variante === 0 ? 0.86 : 0.8);
-  const larg = (t) => w * (variante === 0 ? 0.47 : 0.38) * Math.pow(1 - t, variante === 0 ? 0.9 : 1.15) + w * 0.02;
-  // tronco
-  ctx.fillStyle = '#3f2d1e';
-  ctx.beginPath(); ctx.moveTo(cx - w * 0.03, base); ctx.lineTo(cx + w * 0.03, base);
-  ctx.lineTo(cx + w * 0.012, topo + h * 0.1); ctx.lineTo(cx - w * 0.012, topo + h * 0.1); ctx.closePath(); ctx.fill();
-  // silhueta (contorno serrilhado, sem buracos grandes)
-  ctx.fillStyle = 'rgb(16,34,21)';
-  ctx.beginPath(); ctx.moveTo(cx, topo);
-  const passos = 46;
+// Quatro espécies num atlas de 1024 x 512 (uma coluna de 256 px para cada):
+// 0 abeto (galhos em camadas caídas nas pontas), 1 pinheiro silvestre (tronco alto
+// alaranjado, copa em tufos no alto), 2 bétula (tronco branco, copa leve e vazada),
+// 3 abeto jovem (cone denso, para perto da estrada). A luz vem da esquerda e de cima;
+// no jogo os planos recebem normais "de cone", então o lado do sol fica mais claro.
+
+function corRGBA(r, g, b, a = 1) { return `rgba(${Math.max(0, Math.min(255, r)) | 0},${Math.max(0, Math.min(255, g)) | 0},${Math.max(0, Math.min(255, b)) | 0},${a})`; }
+
+function tronco(ctx, cx, yBase, yTopo, larg0, larg1, cor) {
+  ctx.fillStyle = cor;
+  ctx.beginPath();
+  ctx.moveTo(cx - larg0, yBase); ctx.lineTo(cx + larg0, yBase);
+  ctx.lineTo(cx + larg1, yTopo); ctx.lineTo(cx - larg1, yTopo);
+  ctx.closePath(); ctx.fill();
+}
+
+function abeto(ctx, x0, w, h, r, jovem) {
+  const cx = x0 + w / 2, topo = h * 0.015, baseCopa = h * (jovem ? 0.985 : 0.9);
+  const larg = (t) => w * 0.47 * (0.05 + 0.95 * Math.pow(t, 0.85));
+  tronco(ctx, cx, h, topo + h * 0.05, w * 0.03, w * 0.006, '#3b2e24');
+  // miolo escuro e irregular: a copa não fica vazada por dentro (só um pouco embaixo)
+  ctx.fillStyle = 'rgb(14,28,18)';
+  ctx.beginPath(); ctx.moveTo(cx, topo + h * 0.01);
+  const P = 30;
   for (const lado of [1, -1]) {
-    for (let k = 0; k <= passos; k++) {
-      const kk = lado > 0 ? k : passos - k;
-      const t = 1 - kk / passos;
-      const y = topo + (copaBase - topo) * (1 - t);
-      const serra = (kk % 2 ? 0.55 : 1) * (0.8 + r() * 0.35);
-      ctx.lineTo(cx + lado * larg(t) * serra, y + (kk % 2 ? -h * 0.012 : h * 0.006));
+    for (let k = 0; k <= P; k++) {
+      const kk = lado > 0 ? k : P - k, t = kk / P;
+      const y = topo + (baseCopa - topo) * t;
+      ctx.lineTo(cx + lado * larg(t) * (jovem ? 0.42 + r() * 0.16 : 0.5 + r() * 0.25), y);
     }
   }
   ctx.closePath(); ctx.fill();
-  // tufos de agulhas
-  const n = variante === 0 ? 2600 : 2100;
-  for (let i = 0; i < n; i++) {
-    const t = Math.pow(r(), 0.85);               // altura relativa (0 embaixo)
-    const y = copaBase - (copaBase - topo) * t;
-    const L = larg(t);
-    const rel = (r() * 2 - 1) * Math.pow(r(), 0.35); // mais tufos perto da borda
-    const x = cx + rel * L;
-    const borda = Math.abs(rel);
-    const sol = 1 + (cx - x) / w * 0.9;          // esquerda mais clara
-    const v = (0.55 + borda * 0.55 + r() * 0.25) * sol;
-    ctx.fillStyle = `rgba(${Math.min(255, 30 * v) | 0},${Math.min(255, 64 * v) | 0},${Math.min(255, 36 * v) | 0},0.92)`;
-    const rx = 2 + r() * 4.5, ry = 1.2 + r() * 2.2;
-    ctx.beginPath(); ctx.ellipse(x, y + borda * h * 0.01, rx, ry, (rel > 0 ? 0.35 : -0.35) + (r() - 0.5) * 0.5, 0, Math.PI * 2); ctx.fill();
+  const n = jovem ? 40 : 44;
+  for (let k = 0; k < n; k++) {
+    const t = Math.min(1, Math.max(0, (k + (r() - 0.5) * 0.8) / (n - 1)));
+    const y = topo + (baseCopa - topo) * Math.pow(t, 0.92);
+    for (const lado of [-1, 1]) {
+      if (r() < 0.1 && t > 0.15) continue; // galho que falta
+      const comp = larg(t) * (jovem ? 0.75 + r() * 0.4 : 0.62 + r() * 0.5), queda = comp * (0.18 + r() * 0.2);
+      ctx.strokeStyle = 'rgba(36,30,22,0.9)'; ctx.lineWidth = 0.8 + t * 1.2;
+      ctx.beginPath(); ctx.moveTo(cx, y);
+      ctx.quadraticCurveTo(cx + lado * comp * 0.6, y + queda * 0.1, cx + lado * comp, y + queda); ctx.stroke();
+      // raminhos laterais caídos que enchem o espaço entre as camadas
+      const ram = [];
+      for (let j = 0; j < 3; j++) { const s = 0.3 + r() * 0.6; ram.push([cx + lado * comp * s, y + queda * s * s, lado * (0.6 + r() * 0.8), 4 + r() * comp * 0.25]); }
+      const m = Math.max(7, Math.round(comp / 1.8));
+      for (let j = 0; j < m; j++) {
+        const s = j / (m - 1), px = cx + lado * comp * s, py = y + queda * s * s + (r() - 0.5) * 4;
+        const luz = (0.42 + 0.58 * s) * (lado < 0 ? 1.15 : 0.86) * (0.85 + 0.3 * r()) * (0.9 + 0.2 * (1 - t));
+        const nova = s > 0.88 ? 1.2 : 1; // ponta de crescimento novo, mais clara
+        for (let q = 0; q < 3; q++) {
+          ctx.fillStyle = corRGBA(25 * luz * nova, 52 * luz * nova, 31 * luz, 0.95);
+          ctx.beginPath();
+          ctx.ellipse(px + (r() - 0.5) * 3, py + (r() - 0.25) * 5, 2.2 + r() * 2.8, 1.4 + r() * 2, lado * (0.3 + s * 0.4) + (r() - 0.5) * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      for (const [rx, ry, dir, l] of ram) {
+        for (let q = 0; q < 5; q++) {
+          const s = q / 4, px = rx + dir * l * 0.5 * s, py = ry + l * s;
+          const luz = (0.6 + 0.3 * s) * (lado < 0 ? 1.1 : 0.85) * (0.8 + 0.3 * r());
+          ctx.fillStyle = corRGBA(23 * luz, 48 * luz, 29 * luz, 0.95);
+          ctx.beginPath(); ctx.ellipse(px, py, 2 + r() * 2, 1.4 + r() * 1.6, dir * 0.8, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
   }
-  return textura(c, false);
 }
 
-export function texArbusto(w = 256, h = 128) {
+function pinheiro(ctx, x0, w, h, r) {
+  const cx = x0 + w / 2 + (r() - 0.5) * 6;
+  // tronco alto: cinza-marrom embaixo e alaranjado em cima, com casca riscada
+  const g = ctx.createLinearGradient(0, h, 0, h * 0.2);
+  g.addColorStop(0, '#4a3a2e'); g.addColorStop(0.45, '#7a4e32'); g.addColorStop(1, '#b8693c');
+  tronco(ctx, cx, h, h * 0.12, w * 0.032, w * 0.012, g);
+  ctx.strokeStyle = 'rgba(40,28,20,0.5)'; ctx.lineWidth = 1;
+  for (let k = 0; k < 40; k++) {
+    const y = h * (0.35 + r() * 0.63), lw = w * 0.03 * (y / h);
+    ctx.beginPath(); ctx.moveTo(cx - lw * r(), y); ctx.lineTo(cx + lw * r(), y + 2); ctx.stroke();
+  }
+  // braços tortos subindo até os tufos da copa
+  const tufos = [];
+  const nT = 6 + Math.floor(r() * 3);
+  for (let k = 0; k < nT; k++) {
+    const yb = h * (0.16 + 0.32 * (k / nT)) + (r() - 0.5) * h * 0.03;
+    const lado = k % 2 ? 1 : -1, alcance = w * (0.12 + r() * 0.26) * (k === 0 ? 0.3 : 1);
+    const ex = cx + lado * alcance, ey = yb - h * (0.02 + r() * 0.05);
+    ctx.strokeStyle = '#5a3a26'; ctx.lineWidth = 2.2 - k * 0.15;
+    ctx.beginPath(); ctx.moveTo(cx, yb + h * 0.03);
+    ctx.quadraticCurveTo(cx + lado * alcance * 0.4, yb, ex, ey); ctx.stroke();
+    tufos.push([ex, ey, w * (0.1 + r() * 0.08), h * (0.04 + r() * 0.025)]);
+  }
+  tufos.push([cx, h * 0.06, w * 0.13, h * 0.035]); // topo
+  // cada tufo é uma nuvem achatada de agulhas, feita de 3 a 4 bolos que se sobrepõem;
+  // embaixo mais escuro (sombra), em cima e à esquerda mais claro
+  for (const [tx, ty, rx0, ry0] of tufos) {
+    const bolos = 3 + Math.floor(r() * 2);
+    for (let b = 0; b < bolos; b++) {
+      const bx = tx + (r() - 0.5) * rx0 * 1.1, by = ty + (r() - 0.5) * ry0 * 0.8;
+      const rx = rx0 * (0.55 + r() * 0.35), ry = ry0 * (0.5 + r() * 0.35);
+      for (let q = 0; q < 110; q++) {
+        const a = r() * Math.PI * 2, d = Math.sqrt(r());
+        const px = bx + Math.cos(a) * rx * d, py = by + Math.sin(a) * ry * d;
+        const luz = (1.0 - 0.55 * ((py - by) / ry) - 0.2 * ((px - bx) / rx)) * (0.78 + 0.4 * r());
+        ctx.fillStyle = corRGBA(44 * luz, 70 * luz, 46 * luz, 0.95);
+        ctx.beginPath(); ctx.ellipse(px, py, 2 + r() * 3, 1.3 + r() * 1.8, (r() - 0.5) * 1.2, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+}
+
+function betula(ctx, x0, w, h, r) {
+  const cx = x0 + w / 2;
+  // tronco branco com marcas pretas, inclinado de leve
+  tronco(ctx, cx, h, h * 0.25, w * 0.026, w * 0.012, '#e4e0d6');
+  ctx.fillStyle = 'rgba(30,28,26,0.85)';
+  for (let k = 0; k < 34; k++) {
+    const y = h * (0.3 + r() * 0.68), lw = w * 0.024;
+    ctx.fillRect(cx - lw + r() * lw, y, lw * (0.4 + r() * 0.9), 1 + r() * 1.5);
+  }
+  // galhos finos
+  ctx.strokeStyle = 'rgba(50,44,40,0.9)';
+  for (let k = 0; k < 12; k++) {
+    const yb = h * (0.22 + r() * 0.4), lado = r() < 0.5 ? -1 : 1;
+    ctx.lineWidth = 1 + r();
+    ctx.beginPath(); ctx.moveTo(cx, yb);
+    ctx.quadraticCurveTo(cx + lado * w * 0.15, yb - h * 0.05, cx + lado * w * (0.2 + r() * 0.2), yb - h * (0.08 + r() * 0.1)); ctx.stroke();
+  }
+  // copa: muitas folhas pequenas, com buracos, mais clara em cima à esquerda
+  const fc = h * 0.37, rx = w * 0.38, ry = h * 0.32, f1 = r() * 6, f2 = r() * 6;
+  for (let q = 0; q < 5600; q++) {
+    const a = r() * Math.PI * 2;
+    const contorno = 1 + 0.1 * Math.sin(a * 3 + f1) + 0.07 * Math.sin(a * 7 + f2) + (Math.sin(a) > 0.6 ? 0.1 : 0); // galhos caídos embaixo
+    const d = Math.sqrt(r()) * contorno;
+    const px = cx + Math.cos(a) * rx * d, py = fc + Math.sin(a) * ry * d;
+    const buraco = Math.sin(px * 0.11 + Math.cos(py * 0.07) * 3) * Math.cos(py * 0.09 + px * 0.03);
+    if (buraco > 0.55 && d > 0.25) continue;
+    const luz = (1.08 - 0.35 * ((px - cx) / rx + (py - fc) / ry)) * (0.75 + 0.45 * r());
+    const amarela = r() < 0.08;
+    ctx.fillStyle = amarela ? corRGBA(170 * luz, 168 * luz, 70 * luz, 0.95) : corRGBA(92 * luz, 128 * luz, 50 * luz, 0.95);
+    ctx.beginPath(); ctx.ellipse(px, py, 1.6 + r() * 2, 1.2 + r() * 1.4, r() * 3, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+export function texArvores(w = 256, h = 512) {
+  const [c, ctx] = tela(w * 4, h);
+  ctx.clearRect(0, 0, w * 4, h);
+  abeto(ctx, 0, w, h, rngDe(101), false);
+  pinheiro(ctx, w, w, h, rngDe(131));
+  betula(ctx, w * 2, w, h, rngDe(151));
+  abeto(ctx, w * 3, w, h, rngDe(171), true);
+  const t = textura(c, false);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+// Touceira de capim: folhas finas que afinam na ponta, verdes e algumas secas,
+// mais claras nas pontas
+export function texCapim(w = 256, h = 128) {
   const [c, ctx] = tela(w, h);
   const r = rngDe(211);
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 520; i++) {
-    const x = w * (0.08 + r() * 0.84), comp = h * (0.25 + r() * 0.7);
-    const a = -Math.PI / 2 + (x / w - 0.5) * 1.1 + (r() - 0.5) * 0.6;
-    const v = 0.7 + r() * 0.6;
-    const seco = r() < 0.18;
-    ctx.strokeStyle = seco ? `rgba(${150 * v | 0},${136 * v | 0},${80 * v | 0},0.95)` : `rgba(${60 * v | 0},${96 * v | 0},${38 * v | 0},0.95)`;
-    ctx.lineWidth = 1.2 + r() * 1.6;
-    ctx.beginPath(); ctx.moveTo(x, h);
-    ctx.quadraticCurveTo(x + Math.cos(a) * comp * 0.5, h + Math.sin(a) * comp * 0.6, x + Math.cos(a) * comp, h + Math.sin(a) * comp);
-    ctx.stroke();
+  ctx.clearRect(0, 0, w, h);
+  for (let i = 0; i < 420; i++) {
+    const x = w * (0.5 + (r() + r() + r() - 1.5) * 0.36), comp = h * (0.3 + r() * 0.66) * (1 - Math.abs(x / w - 0.5) * 0.9);
+    const a = -Math.PI / 2 + (x / w - 0.5) * 1.3 + (r() - 0.5) * 0.5;
+    const seca = r() < 0.2, v = 0.75 + r() * 0.5;
+    const ex = x + Math.cos(a) * comp, ey = h + Math.sin(a) * comp, mx = x + Math.cos(a) * comp * 0.5 + (r() - 0.5) * 6, my = h + Math.sin(a) * comp * 0.55;
+    const base = seca ? [150, 136, 82] : [70, 104, 40], ponta = seca ? [196, 182, 120] : [128, 156, 66];
+    const larg = 1.2 + r() * 1.4;
+    const g = ctx.createLinearGradient(x, h, ex, ey);
+    g.addColorStop(0, corRGBA(base[0] * v * 0.7, base[1] * v * 0.7, base[2] * v * 0.7));
+    g.addColorStop(1, corRGBA(ponta[0] * v, ponta[1] * v, ponta[2] * v));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x - larg, h);
+    ctx.quadraticCurveTo(mx - larg * 0.6, my, ex, ey);
+    ctx.quadraticCurveTo(mx + larg * 0.6, my, x + larg, h);
+    ctx.closePath(); ctx.fill();
   }
   return textura(c, false);
 }
@@ -435,4 +735,34 @@ export function texAro(tam = 256) {
   ctx.fillStyle = '#8a7020';
   ctx.beginPath(); ctx.arc(m, m, m * 0.14, 0, Math.PI * 2); ctx.fill();
   return textura(c, false);
+}
+
+// Ruído em grande escala para o terreno (três canais independentes, linear): o
+// shader usa para variar o tom da grama e misturar duas escalas da textura, e
+// assim a repetição a cada 4,5 m some.
+export function texMacro(tam = 256) {
+  const [c, ctx] = tela(tam, tam);
+  const r = rngDe(301);
+  const a = fbm(tam, tam, r, 3, 4), b = fbm(tam, tam, r, 5, 3), d = fbm(tam, tam, r, 2, 4);
+  pintar(ctx, tam, tam, (x, y) => [a(x, y) * 255, b(x, y) * 255, d(x, y) * 255]);
+  return textura(c, true, false);
+}
+
+// Rocha: cinza com veios, manchas de líquen e pontos escuros (mapa esférico da pedra)
+export function texRocha(tam = 256) {
+  const [c, ctx] = tela(tam, tam);
+  const r = rngDe(331);
+  const n1 = fbm(tam, tam, r, 4, 5), n2 = fbm(tam, tam, r, 16, 3), veio = fbm(tam, tam, r, 6, 3, 0.25);
+  pintar(ctx, tam, tam, (x, y) => {
+    const a = n1(x, y), b = n2(x, y), v = Math.abs(veio(x, y) - 0.5);
+    let g = 128 + (a - 0.5) * 70 + (b - 0.5) * 40 - Math.max(0, 0.04 - v) * 900;
+    const liquen = Math.max(0, (b - 0.62) * 4) * (a > 0.5 ? 1 : 0.3);
+    return [g * (1 - liquen * 0.3) + 150 * liquen * 0.3, g * (1 - liquen * 0.3) + 160 * liquen * 0.3, g * 0.96 * (1 - liquen * 0.3) + 110 * liquen * 0.3];
+  });
+  for (let i = 0; i < 500; i++) {
+    const v = r() < 0.5 ? 60 : 190;
+    ctx.fillStyle = `rgba(${v},${v},${v - 6},${0.25 + r() * 0.3})`;
+    circulo(ctx, tam, tam, r() * tam, r() * tam, 0.6 + r() * 1.2, 0.6 + r(), 0);
+  }
+  return textura(c);
 }

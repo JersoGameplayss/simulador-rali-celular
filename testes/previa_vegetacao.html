@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Prévia da vegetação</title>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
+<style>body{margin:0;background:#9db7c9;font:12px sans-serif} canvas{display:block}</style>
+</head><body>
+<script type="module">
+import * as T from '../js/texturas.js';
+const t0 = performance.now();
+const arv = T.texArvores(), capim = T.texCapim();
+const ms = performance.now() - t0;
+for (const [t, w, h] of [[arv, 1024, 512], [capim, 512, 256]]) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(t.image, 0, 0, w, h); document.body.append(c);
+}
+document.title = 'pronto ' + ms.toFixed(0) + ' ms';
+</script></body></html>
