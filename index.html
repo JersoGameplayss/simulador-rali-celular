@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Simulador de rali</title>
+<meta name="claude:search" content="Simulador de rali com física realista para jogar no navegador do iPhone, com controle Bluetooth, toque ou teclado. O jogador pilota um Subaru Impreza Grupo A de 1993 em estágios de asfalto e cascalho gerados por semente, com notas de copiloto, som do motor e telemetria para baixar em CSV. Visual simples em 3D com o carro azul e amarelo; parecido com jogos de rali como simuladores de PC.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;800&family=Saira:wght@400;600&display=swap">
+<link rel="stylesheet" href="estilo.css">
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="tela"></canvas>
+
+<div id="hud" hidden>
+  <div id="topo-esq">
+    <div id="cronometro">0:00.0</div>
+    <div id="progresso"><div id="progresso-barra"></div></div>
+    <div id="restante">4,0 km</div>
+  </div>
+  <div id="notas"></div>
+  <button id="botao-pausa" class="redondo" aria-label="Pausar">II</button>
+  <div id="painel">
+    <div id="marcha">N</div>
+    <div id="velocidade"><b id="vel">0</b><span>km/h</span></div>
+    <div id="giro"><div id="giro-barra"></div></div>
+    <div id="giro-num">1000 rpm</div>
+  </div>
+  <div id="escorregamento" hidden>
+    <i data-r="0"></i><i data-r="1"></i><i data-r="2"></i><i data-r="3"></i>
+  </div>
+  <div id="telemetria-tela" hidden></div>
+  <div id="contagem" hidden></div>
+  <div id="aviso" hidden></div>
+</div>
+
+<div id="toque" hidden>
+  <div id="volante" data-toque="volante"><div id="volante-trilho"><div id="volante-botao"></div></div><span>arraste para esterçar</span></div>
+  <div id="pedais">
+    <div class="coluna">
+      <button data-toque="freioMao" class="redondo grande">FM</button>
+      <div data-toque="freio" class="pedal freio"><span>freio</span></div>
+    </div>
+    <div class="coluna">
+      <div class="marchas">
+        <button data-toque="descer" class="redondo">−</button>
+        <button data-toque="subir" class="redondo">+</button>
+      </div>
+      <div data-toque="acelerador" class="pedal acelerador"><span>acelerador</span></div>
+    </div>
+  </div>
+  <div id="toque-extras">
+    <button data-toque="camera" class="redondo pequeno" aria-label="Trocar câmera">◎</button>
+    <button data-toque="recolocar" class="redondo pequeno" aria-label="Voltar à estrada">↺</button>
+  </div>
+</div>
+
+<section id="menu" class="tela">
+  <div class="cartao">
+    <header>
+      <h1>Simulador de rali</h1>
+      <p class="sub">Subaru Impreza S3 Grupo A, 1993 · fase 1</p>
+    </header>
+    <div class="linha">
+      <label for="semente">Estágio nº</label>
+      <div class="seletor">
+        <button id="sem-menos" class="redondo" aria-label="Estágio anterior">−</button>
+        <input id="semente" type="number" inputmode="numeric" min="1" max="99999" value="1">
+        <button id="sem-mais" class="redondo" aria-label="Próximo estágio">+</button>
+        <button id="sorteio" class="texto">Sortear</button>
+      </div>
+    </div>
+    <p id="info-estagio" class="info">Gerando o estágio…</p>
+    <button id="largar" class="principal" disabled>Carregando…</button>
+    <p id="status-controle" class="info">Controle: não encontrado. Ligue o controle Bluetooth e aperte um botão.</p>
+    <details id="ajustes">
+      <summary>Ajustes</summary>
+      <div class="grade">
+        <label for="op-cambio">Câmbio</label>
+        <select id="op-cambio"><option value="manual">Manual (sequencial)</option><option value="auto">Automático</option></select>
+        <label for="op-camera">Câmera</label>
+        <select id="op-camera"><option value="0">Perseguição</option><option value="1">Capô</option><option value="2">Cabine</option></select>
+        <label for="op-voz">Notas faladas (inglês)</label>
+        <select id="op-voz"><option value="1">Ligadas</option><option value="0">Desligadas</option></select>
+        <label for="op-antecedencia">Hora da nota</label>
+        <select id="op-antecedencia"><option value="3">Perto</option><option value="4.5">Médio</option><option value="6">Longe</option></select>
+        <label for="op-zona">Zona morta da direção</label>
+        <input id="op-zona" type="range" min="0" max="0.2" step="0.01" value="0.06">
+        <label for="op-linear">Suavidade no centro</label>
+        <input id="op-linear" type="range" min="1" max="2.5" step="0.1" value="1.4">
+        <label for="op-reducao">Menos esterço em alta</label>
+        <input id="op-reducao" type="range" min="0" max="0.8" step="0.05" value="0.45">
+        <label for="op-escorregamento">Barras de escorregamento</label>
+        <select id="op-escorregamento"><option value="1">Mostrar</option><option value="0">Esconder</option></select>
+        <label for="op-telemetria">Telemetria na tela</label>
+        <select id="op-telemetria"><option value="0">Esconder</option><option value="1">Mostrar</option></select>
+        <label for="op-qualidade">Qualidade da imagem</label>
+        <select id="op-qualidade"><option value="1">Leve</option><option value="1.5">Média</option><option value="2">Alta</option></select>
+        <label for="op-volume">Volume</label>
+        <input id="op-volume" type="range" min="0" max="1" step="0.05" value="0.8">
+      </div>
+    </details>
+    <details>
+      <summary>Comandos</summary>
+      <table class="comandos">
+        <tr><th></th><th>Controle</th><th>Toque</th><th>Teclado</th></tr>
+        <tr><td>Direção</td><td>analógico esquerdo</td><td>arrastar à esquerda</td><td>← → ou A D</td></tr>
+        <tr><td>Acelerador</td><td>RT / R2</td><td>pedal direito (mais alto, mais força)</td><td>↑ ou W</td></tr>
+        <tr><td>Freio</td><td>LT / L2</td><td>pedal esquerdo</td><td>↓ ou S</td></tr>
+        <tr><td>Freio de mão</td><td>A / ✕</td><td>FM</td><td>espaço</td></tr>
+        <tr><td>Marchas</td><td>RB / LB</td><td>+ e −</td><td>E e Q</td></tr>
+        <tr><td>Câmera</td><td>Y / △</td><td>◎</td><td>C</td></tr>
+        <tr><td>Voltar à estrada</td><td>View / Share</td><td>↺</td><td>R</td></tr>
+        <tr><td>Telemetria</td><td>direcional ↑</td><td>nos ajustes</td><td>T</td></tr>
+        <tr><td>Pausa</td><td>Menu / Options</td><td>II</td><td>Esc</td></tr>
+      </table>
+    </details>
+    <p class="nota-rodape">Valores do carro provisórios, de fichas públicas, até a calibração com o ACR.</p>
+  </div>
+</section>
+
+<section id="pausa" class="tela" hidden>
+  <div class="cartao estreito">
+    <h2>Pausado</h2>
+    <button id="continuar" class="principal">Continuar</button>
+    <button id="p-recolocar" class="secundario">Voltar à estrada</button>
+    <button id="p-reiniciar" class="secundario">Reiniciar o estágio</button>
+    <button id="p-telemetria" class="secundario baixar" hidden>Baixar telemetria (CSV)</button>
+    <button id="p-menu" class="secundario">Menu e ajustes</button>
+  </div>
+</section>
+
+<section id="chegada" class="tela" hidden>
+  <div class="cartao estreito">
+    <h2>Chegada</h2>
+    <p id="tempo-final" class="tempo">0:00.0</p>
+    <p id="resumo-final" class="info"></p>
+    <button id="c-repetir" class="principal">Correr de novo</button>
+    <button id="c-proximo" class="secundario">Próximo estágio</button>
+    <button id="c-telemetria" class="secundario baixar" hidden>Baixar telemetria (CSV)</button>
+    <p id="c-aviso" class="info"></p>
+    <button id="c-menu" class="secundario">Menu</button>
+  </div>
+</section>
+
+<div id="girar">Gire o celular para a horizontal</div>
+<div id="erro" hidden></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

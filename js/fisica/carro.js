@@ -136,6 +136,7 @@ export class Carro {
     this.invM = new Float64Array([1 / P.motor.I, 1 / P.rodas.I, 1 / P.rodas.I, 1 / P.rodas.I, 1 / P.rodas.I]);
     this.dir = 0;
     this.entrada = { acelerador: 0, freio: 0, freioMao: 0, direcao: 0 };
+    this.segurarEmbreagem = false;
     this.tempo = 0;
     // pontos de contato da carroceria (corpo, relativos ao CG)
     const h = P.hcg;
@@ -436,7 +437,10 @@ export class Carro {
     let alvoEmb = 0;
     const rpmCaixa = Math.abs(Gr * omegaCaixa) * RPM;
     const acel = clamp(ent.acelerador, 0, 1);
-    if (cx.troca > 0) {
+    if (this.segurarEmbreagem) {
+      // largada: o piloto segura a embreagem enquanto acelera
+      cx.travada = false;
+    } else if (cx.troca > 0) {
       cx.troca -= dt;
       if (cx.troca <= 0) cx.travada = rpmCaixa > 1150;
     } else if (cx.marcha !== 0) {

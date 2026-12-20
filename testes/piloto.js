@@ -23,6 +23,12 @@ export function criarPiloto(est, opc = {}) {
       const vj = Math.sqrt(mu * 9.81 / Math.max(k, 1e-4));
       vMax = Math.min(vMax, Math.sqrt(vj * vj + 2 * aFreio * j));
     }
+    // salto: chega na velocidade boa (opc.vSalto, padrão 75 km/h)
+    if (est.sSalto > 0) {
+      const dist = est.sSalto - 5 - p.s;
+      const vS = (opc.vSalto ?? 75) / 3.6;
+      if (dist > -40 && dist < 200) vMax = Math.min(vMax, dist > 0 ? Math.sqrt(vS * vS + 2 * aFreio * dist) : vS);
+    }
     const err = vMax - carro.velFrente;
     carro.entrada.acelerador = err > 0 ? Math.min(1, err * 0.35) : 0;
     carro.entrada.freio = err < -0.3 ? Math.min(0.62, -err * 0.3) : 0;

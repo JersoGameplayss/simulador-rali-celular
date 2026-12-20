@@ -1,0 +1,416 @@
+// Laço principal: lê a entrada uma vez por quadro, roda a física em passos
+// fixos de 1 ms (cerca de 17 por quadro a 60 quadros/s), desenha e atualiza o
+// painel. Também cuida das telas (menu, contagem, pausa, chegada).
+
+import { carregarTudo } from './dados.js';
+import { montarParametros, Carro } from './fisica/carro.js';
+import { Estagio } from './estagio.js';
+import { Imagem, NOMES_CAMERA } from './imagem.js';
+import { Entrada } from './entrada.js';
+import { Som } from './som.js';
+import { Telemetria } from './telemetria.js';
+import { gerarNotas, Copiloto } from './copiloto.js';
+
+{
+  const $ = (id) => document.getElementById(id);
+  const DT = 0.001;
+  const CHAVE = 'rali-ajustes-v1';
+  const PADRAO = {
+    cambio: 'manual', camera: 0, voz: 1, antecedencia: 4.5, zona: 0.06, linear: 1.4, reducao: 0.45,
+    escorregamento: 1, telemetria: 0, qualidade: 1.5, volume: 0.8, semente: 1,
+  };
+  const temToque = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+
+  let aj = { ...PADRAO };
+  let dados = null, params = null, imagem = null, downloads = null;
+  const entrada = new Entrada();
+  const som = new Som();
+  const telemetria = new Telemetria();
+  const jogo = {
+    estado: 'carregando', est: null, carro: null, notas: [], copiloto: null,
+    tempo: 0, acumulador: 0, passos: 0, recolocacoes: 0, contagem: 0, s: 0, d: 0, dica: { i: 0 },
+    preso: 0, antes: 0, msFisica: 0, fps: 60, hudT: 0, notasChave: '', chegadaT: 0, tempoFinal: 0,
+    velMax: 0,
+  };
+
+  const erro = (msg) => { const e = $('erro'); e.hidden = false; e.textContent = msg; };
+  addEventListener('error', (e) => erro('Erro: ' + (e.message || e.error)));
+  addEventListener('unhandledrejection', (e) => erro('Erro: ' + (e.reason?.message || e.reason)));
+
+  // ---------- ajustes ----------
+  function salvar() {
+    try { localStorage.setItem(CHAVE, JSON.stringify(aj)); } catch { /* sem armazenamento */ }
+  }
+  function carregarAjustes(hot) {
+    let guardado = {};
+    try { guardado = JSON.parse(localStorage.getItem(CHAVE) || '{}'); } catch { guardado = {}; }
+    aj = { ...PADRAO, ...guardado, ...(hot?.aj || {}) };
+  }
+  const CAMPOS_AJ = {
+    'op-cambio': ['cambio', String], 'op-camera': ['camera', Number], 'op-voz': ['voz', Number],
+    'op-antecedencia': ['antecedencia', Number], 'op-zona': ['zona', Number], 'op-linear': ['linear', Number],
+    'op-reducao': ['reducao', Number], 'op-escorregamento': ['escorregamento', Number],
+    'op-telemetria': ['telemetria', Number], 'op-qualidade': ['qualidade', Number], 'op-volume': ['volume', Number],
+  };
+  function mostrarAjustes() {
+    for (const [id, [k]] of Object.entries(CAMPOS_AJ)) $(id).value = String(aj[k]);
+    $('semente').value = String(aj.semente);
+  }
+  function aplicarAjustes() {
+    entrada.op.zonaMorta = aj.zona;
+    entrada.op.linearidade = aj.linear;
+    entrada.op.reducaoVelocidade = aj.reducao;
+    som.definirVolume(aj.volume);
+    if (imagem) { imagem.modoCamera = aj.camera; imagem.definirQualidade(aj.qualidade); }
+    if (jogo.copiloto) { jogo.copiloto.voz = !!aj.voz; jogo.copiloto.antecedencia = aj.antecedencia; }
+    $('escorregamento').hidden = !aj.escorregamento;
+    $('telemetria-tela').hidden = !aj.telemetria;
+  }
+  for (const [id, [k, tipo]] of Object.entries(CAMPOS_AJ)) {
+    $(id).addEventListener('change', () => { aj[k] = tipo($(id).value); aplicarAjustes(); salvar(); });
+    $(id).addEventListener('input', () => { aj[k] = tipo($(id).value); aplicarAjustes(); });
+  }
+
+  // ---------- estágio ----------
+  const fmtKm = (m) => (m / 1000).toFixed(1).replace('.', ',') + ' km';
+  let timerEstagio = 0;
+  function trocarSemente(n) {
+    n = Math.max(1, Math.min(99999, Math.round(Number(n) || 1)));
+    aj.semente = n; $('semente').value = String(n); salvar();
+    $('largar').disabled = true; $('info-estagio').textContent = 'Gerando o estágio…';
+    clearTimeout(timerEstagio);
+    timerEstagio = setTimeout(() => montarEstagio(n), 250);
+  }
+  function montarEstagio(n) {
+    const est = new Estagio(n, dados.superficies);
+    jogo.est = est;
+    jogo.notas = gerarNotas(est);
+    jogo.copiloto = new Copiloto(jogo.notas);
+    imagem.montarEstagio(est);
+    colocarNaLargada();
+    const total = est.fim - est.inicio;
+    const asf = Math.max(0, est.sT - est.inicio);
+    const curvas = jogo.notas.filter((x) => x.tipoNota === 'curva').length;
+    $('info-estagio').textContent = `${fmtKm(total)}: ${fmtKm(asf)} de asfalto e ${fmtKm(total - asf)} de cascalho, ${curvas} curvas` +
+      (est.sSalto > 0 ? ', um salto (bom a uns 75 km/h).' : '.');
+    $('largar').disabled = false; $('largar').textContent = 'Largar';
+    aplicarAjustes();
+  }
+  function colocarNaLargada() {
+    const est = jogo.est;
+    jogo.carro.colocar(est, est.inicio - 12, 0);
+    jogo.dica.i = est.inicio - 12;
+    jogo.s = est.inicio - 12;
+    imagem.cam.iniciada = false;
+  }
+
+  // ---------- corrida ----------
+  function largar() {
+    som.iniciar();
+    som.pausar(false);
+    if (jogo.copiloto && 'speechSynthesis' in window && aj.voz) {
+      // destrava a voz no iOS: precisa começar dentro do toque
+      try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { /* sem voz */ }
+    }
+    colocarNaLargada();
+    telemetria.limpar();
+    jogo.tempo = 0; jogo.recolocacoes = 0; jogo.velMax = 0; jogo.acumulador = 0; jogo.preso = 0;
+    jogo.copiloto.reiniciar(jogo.s);
+    jogo.estado = 'contagem'; jogo.contagem = 3.6;
+    mostrarTela(null);
+    aplicarAjustes();
+  }
+  function mostrarTela(qual) {
+    $('menu').hidden = qual !== 'menu';
+    $('pausa').hidden = qual !== 'pausa';
+    $('chegada').hidden = qual !== 'chegada';
+    $('hud').hidden = qual === 'menu';
+  }
+  function pausar() {
+    if (jogo.estado !== 'correndo' && jogo.estado !== 'contagem') return;
+    jogo.estadoAntes = jogo.estado; jogo.estado = 'pausa';
+    som.pausar(true);
+    try { speechSynthesis?.cancel(); } catch { /* sem voz */ }
+    mostrarTela('pausa');
+    $('continuar').focus();
+  }
+  function continuar() {
+    if (jogo.estado !== 'pausa') return;
+    jogo.estado = jogo.estadoAntes || 'correndo'; jogo.acumulador = 0;
+    som.pausar(false);
+    mostrarTela(null);
+  }
+  function irMenu() {
+    jogo.estado = 'menu';
+    som.pausar(true);
+    try { speechSynthesis?.cancel(); } catch { /* sem voz */ }
+    colocarNaLargada();
+    mostrarTela('menu');
+  }
+  function recolocar(automatico) {
+    if (jogo.estado !== 'correndo' && jogo.estado !== 'pausa') return;
+    const est = jogo.est;
+    const s = Math.max(est.inicio - 10, Math.min(jogo.s - 5, est.fim - 5));
+    jogo.carro.colocar(est, s, 0);
+    jogo.dica.i = Math.floor(s); jogo.s = s;
+    jogo.recolocacoes++; jogo.preso = 0;
+    jogo.copiloto.reiniciar(s);
+    imagem.cam.iniciada = false;
+    aviso(automatico ? 'Carro preso: de volta à estrada' : 'De volta à estrada');
+  }
+  let avisoT = 0;
+  function aviso(txt, seg = 1.8) {
+    const a = $('aviso'); a.textContent = txt; a.hidden = false;
+    clearTimeout(avisoT); avisoT = setTimeout(() => { a.hidden = true; }, seg * 1000);
+  }
+  function chegar() {
+    jogo.estado = 'chegada';
+    jogo.tempoFinal = jogo.tempo;
+    jogo.chegadaT = 0;
+    const est = jogo.est;
+    const media = (est.fim - est.inicio) / jogo.tempoFinal * 3.6;
+    $('tempo-final').textContent = fmtTempo(jogo.tempoFinal);
+    $('resumo-final').textContent = `Estágio ${aj.semente} · média ${media.toFixed(1).replace('.', ',')} km/h · máxima ${Math.round(jogo.velMax)} km/h` +
+      (jogo.recolocacoes ? ` · ${jogo.recolocacoes} volta(s) à estrada` : '');
+    $('c-aviso').textContent = '';
+  }
+  const fmtTempo = (t) => {
+    const m = Math.floor(t / 60), s = t - m * 60;
+    return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
+  };
+
+  // ---------- telemetria ----------
+  function dataLocal() {
+    const d = new Date(), p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+  }
+  async function baixarTelemetria(saida) {
+    if (!telemetria.linhas) { saida.textContent = 'Ainda não há telemetria gravada.'; return; }
+    const blob = new Blob([telemetria.csv()], { type: 'text/csv' });
+    const nome = `rali_impreza_estagio${aj.semente}_${dataLocal()}.csv`;
+    if (downloads) {
+      try {
+        await downloads.save({ filename: nome, data: blob });
+        saida.textContent = 'Telemetria salva.';
+      } catch (e) {
+        saida.textContent = e?.code === 'declined' ? 'Download cancelado.' : 'Não foi possível salvar aqui. Abra pelo navegador para baixar.';
+      }
+    } else {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = nome; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      saida.textContent = 'Download iniciado.';
+    }
+  }
+  function mostrarBotoesBaixar(sim) {
+    for (const b of document.querySelectorAll('.baixar')) b.hidden = !sim;
+  }
+
+  // ---------- eventos da entrada ----------
+  function tratarEventos(lista) {
+    for (const ev of lista) {
+      const c = jogo.carro;
+      if (ev === 'pausa') { if (jogo.estado === 'pausa') continuar(); else pausar(); }
+      else if (ev === 'camera') { aj.camera = imagem.trocarCamera(); $('op-camera').value = String(aj.camera); salvar(); if (jogo.estado !== 'menu') aviso('Câmera: ' + NOMES_CAMERA[aj.camera], 1); }
+      else if (ev === 'telemetria') { aj.telemetria = aj.telemetria ? 0 : 1; $('op-telemetria').value = String(aj.telemetria); aplicarAjustes(); salvar(); }
+      else if (jogo.estado === 'correndo' || jogo.estado === 'contagem' || jogo.estado === 'chegada') {
+        if (ev === 'subir') c.subirMarcha();
+        else if (ev === 'descer') c.descerMarcha();
+        else if (ev === 'recolocar') recolocar(false);
+      }
+    }
+  }
+
+  // ---------- passo de física ----------
+  function passo(ent) {
+    const c = jogo.carro, e = c.entrada, est = jogo.est;
+    if (jogo.estado === 'contagem' || jogo.estado === 'menu') {
+      e.acelerador = jogo.estado === 'menu' ? 0 : ent.acelerador;
+      e.freio = 1; e.freioMao = 1; e.direcao = ent.direcao;
+      c.segurarEmbreagem = true;
+    } else if (jogo.estado === 'chegada') {
+      e.acelerador = 0; e.freio = c.velFrente > 1 ? 0.35 : 0.2; e.freioMao = 0; e.direcao = ent.direcao * 0.5;
+      c.segurarEmbreagem = false;
+    } else {
+      e.acelerador = ent.acelerador; e.freio = ent.freio; e.freioMao = ent.freioMao; e.direcao = ent.direcao;
+      c.segurarEmbreagem = false;
+      if (aj.cambio === 'auto') c.autoCambio();
+    }
+    c.passo(DT, est);
+    jogo.passos++;
+    if (jogo.estado === 'correndo') {
+      jogo.tempo += DT;
+      if (jogo.passos % 3 === 0) telemetria.gravar(jogo.tempo, c, jogo.s);
+      if (jogo.s > est.fim - 60) {
+        const p = est.progresso(c.pos.x, c.pos.z, jogo.dica);
+        jogo.s = p.s;
+        if (p.s >= est.fim) chegar();
+      }
+    }
+  }
+
+  // ---------- painel ----------
+  const elNotas = $('notas'), elGiro = $('giro-barra'), barras = [...document.querySelectorAll('#escorregamento i')];
+  const NOME_MARCHA = (m) => (m < 0 ? 'R' : m === 0 ? 'N' : String(m));
+  const SUP_CURTA = { asfalto: 'asf', cascalho: 'casc', cascalho_solto: 'solto', grama: 'grama' };
+  function atualizarHud(dt) {
+    const c = jogo.carro, est = jogo.est;
+    elGiro.style.transform = `scaleX(${Math.min(1, c.rpm / 8000).toFixed(3)})`;
+    jogo.hudT += dt;
+    if (jogo.hudT < 1 / 15) return;
+    jogo.hudT = 0;
+    const kmh = Math.abs(c.velFrente) * 3.6;
+    $('vel').textContent = String(Math.round(kmh));
+    $('marcha').textContent = NOME_MARCHA(c.caixa.marcha);
+    $('giro-num').textContent = `${Math.round(c.rpm / 10) * 10} rpm · turbo ${Math.round(c.motor.boost * 100)}%`;
+    const t = jogo.estado === 'chegada' ? jogo.tempoFinal : jogo.tempo;
+    $('cronometro').textContent = fmtTempo(t);
+    const prog = Math.max(0, Math.min(1, (jogo.s - est.inicio) / (est.fim - est.inicio)));
+    $('progresso-barra').style.width = (prog * 100).toFixed(1) + '%';
+    $('restante').textContent = `faltam ${fmtKm(Math.max(0, est.fim - jogo.s))} · ${SUP_CURTA[c.rodas[0].sup] || ''}`;
+    if (aj.escorregamento) {
+      c.rodas.forEach((r, i) => {
+        const v = Math.min(1.5, r.contato ? r.e.rho : 0);
+        barras[i].style.setProperty('--v', (v / 1.5).toFixed(2));
+        barras[i].style.setProperty('--c', v < 0.8 ? '#7fd36b' : v < 1.1 ? '#f2c200' : '#e0262b');
+      });
+    }
+    if (aj.telemetria) {
+      const pad = (x, n = 6) => String(x).padStart(n);
+      const ln = [
+        `vel ${pad(kmh.toFixed(0), 4)} km/h  rpm ${pad(c.rpm.toFixed(0), 5)}  marcha ${NOME_MARCHA(c.caixa.marcha)}`,
+        `acel ${pad((c.entrada.acelerador * 100).toFixed(0), 3)}%  freio ${pad((c.entrada.freio * 100).toFixed(0), 3)}%  emb ${pad(((1 - c.caixa.emb) * 100).toFixed(0), 3)}%`,
+        `direção ${pad((c.entrada.direcao * 100).toFixed(0), 4)}%  FM ${c.entrada.freioMao ? 'sim' : 'não'}`,
+        `g lat ${pad((telemetria.ultimo[17] || 0).toFixed(2), 5)}  g long ${pad((telemetria.ultimo[19] || 0).toFixed(2), 5)}`,
+        '      carga kN  escorr  deriva°  susp mm',
+        ...c.rodas.map((r) => `${r.nome}  ${pad((r.Fz / 1000).toFixed(2), 7)}  ${pad(r.e.sx.toFixed(2), 6)}  ${pad((Math.atan(r.e.sy) * 57.3).toFixed(1), 7)}  ${pad((r.x * 1000).toFixed(0), 6)}`),
+        `física ${jogo.msFisica.toFixed(2)} ms/quadro · ${jogo.fps.toFixed(0)} q/s`,
+      ];
+      $('telemetria-tela').textContent = ln.join('\n');
+    }
+    // notas do copiloto
+    const mostrar = jogo.copiloto.atualizar(jogo.s, c.velFrente);
+    const chave = mostrar.map((n) => n.s0).join(',');
+    if (chave !== jogo.notasChave) {
+      jogo.notasChave = chave;
+      elNotas.replaceChildren(...mostrar.map((n) => {
+        const d = document.createElement('div');
+        d.className = 'nota' + (n.tipoNota === 'jump' || n.tipo === 'hairpin' || n.tipo === 'square' || n.n <= 2 ? ' perigo' : '');
+        const b = document.createElement('b'); b.textContent = n.texto;
+        const sm = document.createElement('small'); sm.textContent = n.liga || ' ';
+        d.append(b, sm);
+        return d;
+      }));
+    }
+    // contagem
+    const cont = $('contagem');
+    if (jogo.estado === 'contagem') {
+      cont.hidden = false;
+      cont.textContent = jogo.contagem > 3 ? '' : String(Math.ceil(jogo.contagem));
+    } else if (jogo.estado === 'correndo' && jogo.tempo < 0.8) {
+      cont.hidden = false; cont.textContent = 'JÁ!';
+    } else cont.hidden = true;
+    // controles de toque
+    const usarToque = temToque && entrada.fonte !== 'controle';
+    $('toque').hidden = !(usarToque && (jogo.estado === 'correndo' || jogo.estado === 'contagem' || jogo.estado === 'chegada'));
+  }
+
+  // ---------- laço ----------
+  function quadro(tms) {
+    requestAnimationFrame(quadro);
+    const dt = Math.min(0.1, Math.max(0, (tms - jogo.antes) / 1000));
+    jogo.antes = tms;
+    if (!jogo.carro || !jogo.est || jogo.estado === 'carregando') return;
+    if (dt > 0) jogo.fps += (1 / dt - jogo.fps) * 0.05;
+    const c = jogo.carro;
+    // window.__piloto e window.__acelerar existem só para os testes automáticos
+    const ent = window.__piloto ? window.__piloto(jogo) : entrada.ler(dt, c.velFrente);
+    tratarEventos(entrada.pegarEventos());
+    const t0 = performance.now();
+    if (jogo.estado !== 'pausa') {
+      const ac = window.__acelerar || 1;
+      jogo.acumulador += dt * ac;
+      let n = 0;
+      while (jogo.acumulador >= DT && n < 120 * ac) { passo(ent); jogo.acumulador -= DT; n++; }
+      if (n >= 120 * ac) jogo.acumulador = 0;
+      if (jogo.estado !== 'menu' && jogo.estado !== 'pausa') {
+        const p = jogo.est.progresso(c.pos.x, c.pos.z, jogo.dica);
+        jogo.s = p.s; jogo.d = p.d;
+      }
+    }
+    jogo.msFisica += (performance.now() - t0 - jogo.msFisica) * 0.05;
+
+    if (jogo.estado === 'contagem') {
+      jogo.contagem -= dt;
+      if (jogo.contagem <= 0) { jogo.estado = 'correndo'; jogo.tempo = 0; }
+    } else if (jogo.estado === 'correndo') {
+      jogo.velMax = Math.max(jogo.velMax, Math.abs(c.velFrente) * 3.6);
+      // preso de cabeça para baixo ou muito longe da estrada: volta sozinho
+      const longe = Math.abs(jogo.d) > jogo.est.larg[Math.floor(Math.max(0, Math.min(jogo.est.n - 1, jogo.s)))] / 2 + 28;
+      if (c.ey.y < 0.3 || longe) jogo.preso += dt; else jogo.preso = 0;
+      if (jogo.preso > 3) recolocar(true);
+    } else if (jogo.estado === 'chegada') {
+      jogo.chegadaT += dt;
+      if (jogo.chegadaT > 1.2 && $('chegada').hidden) { mostrarTela('chegada'); $('c-repetir').focus(); }
+    }
+    imagem.desenhar(c, dt);
+    if (jogo.estado !== 'pausa' && jogo.estado !== 'menu') som.atualizar(c);
+    if (jogo.estado !== 'menu') atualizarHud(dt);
+    if (jogo.estado === 'menu') statusControle(dt);
+  }
+  let statusT = 0;
+  function statusControle(dt) {
+    statusT += dt;
+    if (statusT < 0.5) return;
+    statusT = 0;
+    $('status-controle').textContent = entrada.controle
+      ? `Controle: ${entrada.controle.replace(/\s*\(.*\)$/, '')}. Pronto para usar.`
+      : (temToque ? 'Controle: não encontrado. Ligue o controle Bluetooth e aperte um botão; sem ele, use os pedais na tela.'
+        : 'Controle: não encontrado. Ligue o controle e aperte um botão; sem ele, use o teclado.');
+  }
+
+  // ---------- botões ----------
+  $('largar').addEventListener('click', largar);
+  $('sem-menos').addEventListener('click', () => trocarSemente(aj.semente - 1));
+  $('sem-mais').addEventListener('click', () => trocarSemente(aj.semente + 1));
+  $('sorteio').addEventListener('click', () => trocarSemente(1 + Math.floor(Math.random() * 9999)));
+  $('semente').addEventListener('change', () => trocarSemente($('semente').value));
+  $('botao-pausa').addEventListener('click', pausar);
+  $('continuar').addEventListener('click', continuar);
+  $('p-recolocar').addEventListener('click', () => { continuar(); recolocar(false); });
+  $('p-reiniciar').addEventListener('click', largar);
+  $('p-menu').addEventListener('click', irMenu);
+  $('c-repetir').addEventListener('click', largar);
+  $('c-proximo').addEventListener('click', () => { trocarSemente(aj.semente + 1); irMenu(); });
+  $('c-menu').addEventListener('click', irMenu);
+  $('p-telemetria').addEventListener('click', () => baixarTelemetria({ set textContent(t) { aviso(t); } }));
+  $('c-telemetria').addEventListener('click', () => baixarTelemetria($('c-aviso')));
+  addEventListener('resize', () => imagem?.redimensionar());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
+
+  // ---------- início ----------
+  async function iniciar(hot) {
+    carregarAjustes(hot);
+    mostrarAjustes();
+    window.claude?.hot?.snapshot?.(() => ({ aj }));
+    imagem = new Imagem($('tela'), aj.qualidade);
+    entrada.ligarToque($('toque'));
+    const ler = async (p) => { const r = await fetch(p); if (!r.ok) throw new Error(`não achei ${p}`); return r.json(); };
+    dados = await carregarTudo(ler);
+    params = montarParametros(dados.arq, dados.pneus, dados.superficies);
+    jogo.carro = new Carro(params);
+    imagem.montarCarro(jogo.carro);
+    montarEstagio(aj.semente);
+    jogo.estado = 'menu';
+    mostrarTela('menu');
+    requestAnimationFrame(quadro);
+    // download da telemetria: pelo Claude, ou link comum fora dele
+    if (window.claude?.use) {
+      try { downloads = await window.claude.use('downloads'); } catch { downloads = null; }
+      mostrarBotoesBaixar(!!downloads);
+    } else mostrarBotoesBaixar(true);
+  }
+  window.__rali = { jogo, telemetria };
+  const hot = window.claude?.hot;
+  if (hot?.ready) hot.ready((d) => iniciar(d)); else iniciar(hot?.data ?? {});
+}

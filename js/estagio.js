@@ -50,16 +50,18 @@ export class Estagio {
     this.superficies = superficies;
     this.comprimentoAlvo = opcoes.comprimento ?? 4000;
     this.parteAsfalto = opcoes.parteAsfalto ?? 0.42;
-    let s = semente >>> 0;
-    for (let tent = 0; tent < 40; tent++, s++) {
-      if (this._gerar(s)) break;
+    // Se a estrada passar perto dela mesma, tenta de novo com uma variação da
+    // semente; cada semente pedida continua gerando sempre o mesmo estágio.
+    for (let tent = 0; tent < 60; tent++) {
+      if (this._gerar(((semente >>> 0) * 7919 + tent * 104729) >>> 0)) break;
     }
+    this.semente = semente;
     this.inicio = 40;
     this.fim = this.n - 70;
   }
 
   _gerar(semente) {
-    this.semente = semente;
+    this.sementeInterna = semente;
     const r = rng(semente);
     const L = this.comprimentoAlvo;
     // 1) Programa de curvatura: retas e curvas com transições (clotoides)
@@ -71,16 +73,17 @@ export class Estagio {
     const contraCamber = [];
     while (kap.length < L - 120) {
       const p = r();
-      if (p > 0.3) addConst(0, Math.round(25 + Math.pow(r(), 1.6) * 210));
+      if (p > 0.4) addConst(0, Math.round(12 + Math.pow(r(), 1.8) * 170));
       // escolhe a curva
       const t = r();
       let R, ang;
-      if (t < 0.1) { R = 14 + r() * 8; ang = (140 + r() * 35) * Math.PI / 180; }
-      else if (t < 0.35) { R = 25 + r() * 20; ang = (60 + r() * 50) * Math.PI / 180; }
-      else if (t < 0.7) { R = 50 + r() * 60; ang = (30 + r() * 60) * Math.PI / 180; }
-      else { R = 120 + r() * 180; ang = (15 + r() * 35) * Math.PI / 180; }
+      if (t < 0.08) { R = 14 + r() * 8; ang = (140 + r() * 35) * Math.PI / 180; }
+      else if (t < 0.32) { R = 22 + r() * 20; ang = (50 + r() * 55) * Math.PI / 180; }
+      else if (t < 0.68) { R = 42 + r() * 50; ang = (30 + r() * 55) * Math.PI / 180; }
+      else { R = 92 + r() * 120; ang = (15 + r() * 35) * Math.PI / 180; }
       let lado = r() < 0.5 ? -1 : 1;
-      if (Math.abs(rumo) > Math.PI * 0.9) lado = -Math.sign(rumo);
+      // mantém o rumo geral para a estrada não voltar sobre si mesma
+      if (Math.abs(rumo) > Math.PI * 0.45) lado = -Math.sign(rumo);
       const k = lado / R;
       const trans = Math.round(clamp(R * 0.4, 10, 35));
       const arco = Math.max(4, Math.round(R * ang - trans));
@@ -137,8 +140,10 @@ export class Estagio {
     const sT = Math.round(n * this.parteAsfalto);
     // cristas
     const nCristas = 4;
+    const cristas = [];
     for (let c = 0; c < nCristas; c++) {
       const s0 = 200 + r() * (n - 400), h = 0.8 + r() * 1.0, w = 16 + r() * 12;
+      cristas.push(Math.round(s0));
       for (let i = Math.max(0, Math.floor(s0 - 3 * w)); i < Math.min(n, s0 + 3 * w); i++) {
         py[i] += h * Math.exp(-(((i - s0) / w) ** 2));
       }
@@ -148,13 +153,14 @@ export class Estagio {
     for (let tent = 0; tent < 200 && sSalto < 0; tent++) {
       const s0 = Math.floor(sT + 150 + r() * (n - sT - 400));
       let reto = true;
-      for (let i = s0 - 40; i < s0 + 60; i++) if (Math.abs(kap[i]) > 1 / 400) { reto = false; break; }
+      for (let i = s0 - 30; i < s0 + 50; i++) if (Math.abs(kap[i]) > 1 / 250) { reto = false; break; }
       if (reto) sSalto = s0;
     }
     // suaviza o perfil (média móvel de 5 m)
     const tmp = Float64Array.from(py);
     for (let i = 2; i < n - 2; i++) py[i] = (tmp[i - 2] + tmp[i - 1] + tmp[i] + tmp[i + 1] + tmp[i + 2]) / 5;
     this.sSalto = sSalto;
+    this.cristas = cristas.sort((a, b) => a - b);
     // Salto: rampa de 7% com borda viva e descida de 13% para a aterrissagem.
     // Velocidade boa perto de 75 km/h; rápido demais, o carro passa da descida.
     if (sSalto > 0) {
