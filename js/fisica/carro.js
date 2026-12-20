@@ -45,6 +45,7 @@ export function montarParametros(arq, pneus, superficies, nomePneu) {
       amort: s.amortecedor,
       kBarra: s.barra_n_m,
       yRC: s.centro_rolagem_m - hcg,
+      hRC: s.centro_rolagem_m, // altura do centro de rolagem acima do chão
     };
   });
   const dif = c.diferenciais;
@@ -124,7 +125,7 @@ export class Carro {
         sup: 'asfalto', grip: 1,
         e: novoEstadoPneu(),
         vx: 0, vy: 0,
-        FgX: 0, FgY: 0, FgZ: 0, Fsusp: 0, Ttyre: 0,
+        FgX: 0, FgY: 0, FgZ: 0, FnX: 0, FnZ: 0, Fsusp: 0, Ttyre: 0, V: 0, Mrr: v3(),
         dica: { i: 0 },
         W: v3(), fW: v3(),
       };
@@ -288,13 +289,20 @@ export class Carro {
       const curva = P.pneu.sup[r.sup] || P.pneu.sup.asfalto;
       const supInfo = P.superficies[r.sup] || P.superficies.asfalto;
       forcasPneu(P.pneu, curva, supInfo, r.grip, N, r.vx, r.vy, r.omega * R, r.e, dt);
-      // força do chão na roda (mundo) -> corpo
+      // força do chão na roda (mundo) -> corpo. A normal passa pelo centro da roda
+      // (roda redonda); guarda a parte dela no plano do corpo à parte, para o momento.
       scale(t.F, t.n, N);
+      rotateInv(t.FB, this.q, t.F);
+      r.FnX = t.FB.x; r.FnZ = t.FB.z;
       addScaled(t.F, t.F, t.tf, r.e.Fx);
       addScaled(t.F, t.F, t.tr, r.e.Fy);
       rotateInv(t.FB, this.q, t.F);
       r.FgX = t.FB.x; r.FgY = t.FB.y; r.FgZ = t.FB.z;
-      r.Ttyre = -r.e.Fx * R;
+      // resistência ao rolamento: momento contra o giro na roda, e o mesmo momento
+      // (da normal deslocada para a frente) passa ao corpo pelo cubo
+      r.Ttyre = -(r.e.Fx + r.e.Frr) * R;
+      rotateInv(r.Mrr, this.q, t.tr);
+      scale(r.Mrr, r.Mrr, r.e.Frr * R);
     }
 
     // 2) Suspensão (precisa das quatro compressões por causa da barra)
@@ -309,6 +317,10 @@ export class Carro {
         if (r.x < 0) F += 2e5 * r.x + 3e3 * Math.min(0, r.xv);
         F += r.lado < 0 ? barra : -barra;
         r.Fsusp = F;
+        // Força de levantamento pelos braços (parte geométrica da transferência de carga):
+        // a força lateral passa do contato ao centro de rolagem, no meio do carro, então
+        // tem componente vertical V = -Fz_lateral * hRC / pz (empurra o corpo, a roda recebe -V).
+        r.V = -(r.FgZ - r.FnZ) * s.hRC / r.pz;
       }
     }
     // massa não suspensa: aceleração ao longo do eixo da suspensão
@@ -320,10 +332,13 @@ export class Carro {
       cross(t.c, this.w, t.b);
       cross(t.c, this.w, t.c);
       const aPy = aB.y + t.a.y + t.c.y;
-      r.xacc = (r.FgY - r.Fsusp) / P.mu + gyB - aPy;
+      r.xacc = (r.FgY - r.Fsusp - r.V) / P.mu + gyB - aPy;
     }
 
     // 3) Motor, embreagem, diferenciais e freios
+    const omegaAntes = this._omegaAntes || (this._omegaAntes = new Float64Array(5));
+    omegaAntes[0] = this.motor.omega;
+    for (let i = 0; i < 4; i++) omegaAntes[i + 1] = this.rodas[i].omega;
     this._transmissao(dt);
 
     // 4) Forças e torques no chassi (corpo)
@@ -334,14 +349,20 @@ export class Carro {
       FB.y += r.Fsusp;
       TB.x += -r.pz * r.Fsusp;
       TB.z += r.px * r.Fsusp;
-      // forças do pneu no plano, na altura do centro de rolagem
-      const fx = r.FgX, fz = r.FgZ;
-      const ry = r.s.yRC;
+      // Força lateral do pneu entra no corpo pelo centro de rolagem (com o levantamento V
+      // no eixo); a longitudinal no contato, no raio carregado (freio na roda e diferencial
+      // preso ao corpo); a parte da normal no plano do corpo passa pelo centro da roda.
+      const fx = r.FgX, fz = r.FgZ, ftx = fx - r.FnX, ftz = fz - r.FnZ;
+      // o centro de rolagem acompanha o contato da roda (hRC acima dele)
+      const yw = r.s.yDroop + r.x, yc = yw - (R - Math.max(0, r.pen)), ry = yc + r.s.hRC;
       FB.x += fx; FB.z += fz;
-      // r x F com r = (px, ry, pz) e F = (fx, 0, fz)
-      TB.x += ry * fz;
+      FB.y += r.V;
+      // r x F: lateral do pneu em (px, ry, pz), longitudinal em (px, yc, pz),
+      // normal em (px, yw, pz), V em (px, ry, 0)
+      TB.x += ry * ftz + yw * r.FnZ;
       TB.y += r.pz * fx - r.px * fz;
-      TB.z += -ry * fx;
+      TB.z += -yc * ftx - yw * r.FnX + r.px * r.V;
+      TB.x += r.Mrr.x; TB.y += r.Mrr.y; TB.z += r.Mrr.z;
     }
     // Aerodinâmica
     const a = P.aero;
@@ -379,6 +400,36 @@ export class Carro {
       cross(t.r, pc.b, t.f);
       TB.x += t.r.x; TB.y += t.r.y; TB.z += t.r.z;
       this.colisao = Math.max(this.colisao, Fn);
+    }
+
+    // Reação do giro das rodas: o diferencial (preso ao corpo) e as pinças de freio
+    // empurram o corpo com o torque que acelera cada roda; a força no contato já
+    // conta a parte R*Fx, falta a que muda o giro (I*dω/dt). E o motor longitudinal,
+    // ao mudar de rotação, gira o corpo para o lado oposto (sentido horário visto de frente).
+    // Mais o efeito giroscópico: o corpo é quem vira o eixo das rodas (em -z) e do
+    // motor (em -x) quando gira, e recebe a reação (rodas: mais rolagem para fora na
+    // curva; motor: arfagem na curva).
+    {
+      const w = this.w, Iw = P.rodas.I, Ie = P.motor.I;
+      let dOmega = 0, soma = 0;
+      for (let i = 0; i < 4; i++) { dOmega += this.rodas[i].omega - omegaAntes[i + 1]; soma += this.rodas[i].omega; }
+      TB.z += Iw * dOmega / dt;
+      TB.x += Ie * (this.motor.omega - omegaAntes[0]) / dt;
+      TB.x += Iw * soma * w.y;
+      TB.y += -Iw * soma * w.x + Ie * this.motor.omega * w.z;
+      TB.z += -Ie * this.motor.omega * w.y;
+    }
+
+    // A inércia horizontal das massas não suspensas age no centro das rodas, não no
+    // CG suspenso: corrige o momento (sem isso a transferência de carga sai ~5% maior).
+    {
+      const axE = FB.x / P.m, azE = FB.z / P.m; // aceleração sem a gravidade, no corpo
+      for (const r of this.rodas) {
+        const yw = r.s.yDroop + r.x;
+        TB.x += -P.mu * azE * yw;
+        TB.y += -P.mu * (r.pz * axE - r.px * azE);
+        TB.z += P.mu * axE * yw;
+      }
     }
 
     // 5) Integração. No corpo: massa total no plano da suspensão, massa

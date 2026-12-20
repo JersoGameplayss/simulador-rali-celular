@@ -32,14 +32,33 @@ export class EstradaPlana {
   }
 }
 
-// Roda a simulação por `seg` segundos a 1 kHz; entrada(t, carro) ajusta carro.entrada.
-export function rodar(carro, estrada, seg, entrada, aCada) {
-  const dt = 0.001;
+// Inclinação lateral: y = inclinacao * z (sobe para a direita do carro, que anda em +x).
+export class EstradaLateral extends EstradaPlana {
+  constructor(sup = 'asfalto', inclinacao = 0) {
+    super(sup, 0);
+    this.incZ = inclinacao;
+    const l = Math.hypot(inclinacao, 1);
+    this.n = { x: 0, y: 1 / l, z: -inclinacao / l };
+  }
+  altura(x, z) { return this.incZ * z; }
+  consulta(x, z, dica, out) {
+    super.consulta(x, z, dica, out);
+    out.y = this.incZ * z;
+    return out;
+  }
+  pontoCentral(s, d = 0) {
+    return { x: s, z: d, y: this.incZ * d, tx: 1, tz: 0, i: 0 };
+  }
+}
+
+// Roda a simulação por `seg` segundos a 1 kHz (ou no passo dado); entrada(t, carro)
+// ajusta carro.entrada.
+export function rodar(carro, estrada, seg, entrada, aCada, dt = 0.001) {
   const n = Math.round(seg / dt);
   for (let k = 0; k < n; k++) {
     if (entrada) entrada(k * dt, carro);
     carro.passo(dt, estrada);
-    if (aCada) aCada(k * dt, carro);
+    if (aCada) aCada(k * dt, carro, dt);
   }
 }
 

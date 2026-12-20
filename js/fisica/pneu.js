@@ -37,7 +37,7 @@ export function prepararPneu(def) {
 }
 
 export function novoEstadoPneu() {
-  return { sx: 0, sy: 0, Fx: 0, Fy: 0, rho: 0 };
+  return { sx: 0, sy: 0, Fx: 0, Fy: 0, Frr: 0, rho: 0 };
 }
 
 const LIM_DEF = 3; // limite do estado de deformação (|tan| ~ 72 graus)
@@ -57,7 +57,8 @@ const C_BAIXA_Y = 3000;
  * @param wR      velocidade periférica da roda (omega * raio, m/s)
  * @param e       estado do pneu (sx, sy), atualizado aqui
  * @param dt      passo (s)
- * Resultado em e.Fx (para a frente) e e.Fy (para a direita).
+ * Resultado em e.Fx (para a frente) e e.Fy (para a direita), e em e.Frr a resistência
+ * ao rolamento como força equivalente no raio (o momento na roda é -Frr * raio).
  */
 export function forcasPneu(pneu, curva, supInfo, grip, Fz, vx, vy, wR, e, dt) {
   const vxa = Math.abs(vx);
@@ -65,7 +66,7 @@ export function forcasPneu(pneu, curva, supInfo, grip, Fz, vx, vy, wR, e, dt) {
   if (Fz <= 0) {
     // No ar: a deformação some rapidamente e não há força
     e.sx *= 0.9; e.sy *= 0.9;
-    e.Fx = 0; e.Fy = 0; e.rho = 0;
+    e.Fx = 0; e.Fy = 0; e.Frr = 0; e.rho = 0;
     return e;
   }
 
@@ -98,8 +99,11 @@ export function forcasPneu(pneu, curva, supInfo, grip, Fz, vx, vy, wR, e, dt) {
     Fy -= Math.sign(e.sy) * supInfo.arado * Fz * ex;
   }
 
-  // 6) Resistência ao rolamento, que some suavemente perto de parar
-  Fx -= Math.sign(vx) * supInfo.rolamento * Fz * Math.min(1, vxa / 0.5);
+  // 6) Resistência ao rolamento: a pressão no contato se desloca para a frente e faz
+  //    um momento contra o giro da roda (Frr * raio), que some suavemente perto de
+  //    parar. Não entra em Fx: em rolagem livre é o escorregamento que equilibra a
+  //    roda, e o chão empurra o carro para trás com rolamento * Fz.
+  e.Frr = Math.sign(wR) * supInfo.rolamento * Fz * Math.min(1, Math.abs(wR) / 0.5);
 
   // 7) Amortecimento de baixa velocidade (evita tremor ao parar e ao arrancar)
   const w = 1 - vxa / V_BAIXA;

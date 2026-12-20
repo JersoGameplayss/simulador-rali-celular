@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Prévia do carro</title>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
+<style>body{margin:0;background:#333} canvas{display:block}</style>
+</head><body><canvas id="c" width="1200" height="800"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { criarImpreza, criarReflexo } from '../js/modelo.js';
+import { texAsfalto } from '../js/texturas.js';
+const params = new URLSearchParams(location.search);
+const canvas = document.getElementById('c');
+const r = new THREE.WebGLRenderer({ canvas, antialias: true });
+r.setSize(1200, 800, false);
+r.setScissorTest(true);
+const cena = new THREE.Scene();
+cena.background = new THREE.Color(0xbfd3e6);
+cena.add(new THREE.HemisphereLight(0xdfe8f2, 0x4a4030, 1.25));
+const sol = new THREE.DirectionalLight(0xfff2dd, 1.6); sol.position.set(0.4, 1, 0.3); cena.add(sol);
+const env = criarReflexo(r);
+const P = { lf: 2.52 * 0.44, hcg: 0.493, R: 0.324 };
+const t0 = performance.now();
+const carro = criarImpreza(P, env);
+const ms = performance.now() - t0;
+carro.rodas.forEach((m, i) => {
+  m.suporte.position.set(i < 2 ? P.lf : P.lf - 2.52, P.R - P.hcg, (i % 2 ? 1 : -1) * 0.73);
+  if (i < 2) m.suporte.rotation.y = -0.25;
+});
+if (params.get('freio')) carro.luzFreio.emissiveIntensity = 1.6;
+carro.grupo.position.y = P.hcg;
+cena.add(carro.grupo);
+const tex = texAsfalto(); tex.repeat.set(1, 6); tex.anisotropy = 4;
+const chao = new THREE.Mesh(new THREE.PlaneGeometry(7, 40), new THREE.MeshLambertMaterial({ map: tex }));
+chao.rotation.x = -Math.PI / 2; chao.rotation.z = Math.PI / 2; cena.add(chao);
+const cam = new THREE.PerspectiveCamera(40, 1.5, 0.1, 200);
+const vistas = [
+  [[5.2, 1.7, 3.6], [0.2, 0.55, 0]], [[-5.6, 1.9, -3.4], [-0.3, 0.55, 0]],
+  [[-0.2, 0.75, 7.2], [-0.2, 0.6, 0]], [[-5.6 + 0.0, 1.75 + 0.49, 0], [2.5, 0.55 + 0.49, 0]],
+];
+vistas.forEach(([p, a], k) => {
+  const x = (k % 2) * 600, y = (1 - Math.floor(k / 2)) * 400;
+  r.setViewport(x, y, 600, 400); r.setScissor(x, y, 600, 400);
+  cam.fov = k === 3 ? 62 : 40; cam.updateProjectionMatrix();
+  cam.position.set(...p); cam.lookAt(...a);
+  r.render(cena, cam);
+});
+let tri = 0, chamadas = 0;
+carro.grupo.traverse((o) => { if (o.isMesh) { chamadas++; const g = o.geometry; tri += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+document.title = `pronto ${ms.toFixed(0)} ms, ${tri} triângulos, ${chamadas} malhas`;
+</script></body></html>

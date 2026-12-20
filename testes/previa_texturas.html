@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Prévia das texturas</title>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
+<style>body{margin:0;background:#666;display:flex;flex-wrap:wrap;gap:6px;padding:6px;font:12px sans-serif;color:#fff} figure{margin:0} canvas{display:block;background:#8ab;}</style>
+</head><body>
+<script type="module">
+import * as T from '../js/texturas.js';
+const t0 = performance.now();
+const lista = [
+  ['asfalto', T.texAsfalto(), 256, 256], ['cascalho', T.texCascalho(), 256, 256], ['grama', T.texGrama(), 256, 256],
+  ['pinheiro0', T.texPinheiro(0), 128, 256], ['pinheiro1', T.texPinheiro(1), 128, 256], ['arbusto', T.texArbusto(), 256, 128],
+  ['nuvem', T.texNuvem(), 256, 128], ['montanhas', T.texMontanhas(), 512, 128], ['sombra', T.texSombra(), 128, 128],
+  ['decalques', T.texDecalques(), 512, 256], ['aro', T.texAro(), 128, 128],
+];
+const ms = performance.now() - t0;
+for (const [nome, tex, w, h] of lista) {
+  const f = document.createElement('figure');
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(tex.image, 0, 0, w, h);
+  const cap = document.createElement('figcaption'); cap.textContent = nome;
+  f.append(c, cap); document.body.append(f);
+}
+// zoom 1:1 de asfalto e cascalho repetidos 2x2 para ver emendas
+for (const tex of [lista[0][1], lista[1][1], lista[2][1]]) {
+  const c = document.createElement('canvas'); c.width = 400; c.height = 400;
+  const ctx = c.getContext('2d');
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) ctx.drawImage(tex.image, 0, 0, 512, 512, i * 200, j * 200, 200, 200);
+  document.body.append(c);
+}
+document.title = 'pronto ' + ms.toFixed(0) + ' ms';
+</script></body></html>

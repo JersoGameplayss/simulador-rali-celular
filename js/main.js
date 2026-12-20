@@ -394,6 +394,7 @@ import { gerarNotas, Copiloto } from './copiloto.js';
     mostrarAjustes();
     window.claude?.hot?.snapshot?.(() => ({ aj }));
     imagem = new Imagem($('tela'), aj.qualidade);
+    if (window.__rali) window.__rali.imagem = imagem;
     entrada.ligarToque($('toque'));
     const ler = async (p) => { const r = await fetch(p); if (!r.ok) throw new Error(`não achei ${p}`); return r.json(); };
     dados = await carregarTudo(ler);
