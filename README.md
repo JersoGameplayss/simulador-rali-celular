@@ -72,13 +72,16 @@ em `ESTAGIOS`, com os pontos por onde ela passa.
 - **Acelerador:** dedo na metade direita da tela. Quanto mais alto o dedo, mais
   acelera (de 12% embaixo a 100% a um quinto do alto).
 - **Freio:** dedo na metade esquerda, do mesmo jeito.
-- **Força do dedo** (Ajustes, Freio e acelerador no toque): o quanto freia e
-  acelera passa a ser o quanto o dedo aperta, em qualquer altura. Apertando, o dedo
-  achata e encosta mais na tela, e o navegador informa o tamanho dessa área. Na
-  primeira vez o jogo pede a calibração: encostar de leve (12%) e depois apertar
-  forte (100%). O iPhone informa essa área em degraus (desde o iOS 10), e a tela de
-  calibração mostra quantos níveis o seu aparelho deu; o jogo suaviza a passagem
-  de um degrau para o outro.
+- **Força do dedo** (botão abaixo do Largar, na pausa e nos Ajustes): o quanto
+  freia e acelera passa a ser o quanto o dedo aperta, em qualquer altura. O iPhone
+  sem 3D Touch não mede força, e a área do dedo que ele informa vem em degraus de
+  uns 13 px (a ponta dá 25, o dedo achatado 38, nada no meio). Por isso o jogo usa
+  também o quanto o ponto do toque anda enquanto o dedo achata (a área cresce para
+  o lado da palma), que muda aos poucos. Calibração num gesto só: encostar a ponta
+  de leve (12%) e, sem tirar o dedo, ir apertando até achatar (100%). Encostar já
+  com o dedo achatado vale pelo tamanho da área. Arrastar o dedo também conta como
+  apertar; sem o giro, só o movimento para cima e para baixo, porque arrastar para
+  os lados esterça.
 - **Direção:** girar o celular como um volante, no mesmo ângulo do volante do
   carro (relação total de 6,5:1, 195° até o batente). Sem o sensor (por
   exemplo, dentro do visualizador do Claude), arrastar o dedo para os lados.

@@ -20,7 +20,7 @@ import { calibrarForca } from './forca.js';
   const PADRAO = {
     cambio: 'manual', direcao: 'giro', camera: 0, voz: 1, antecedencia: 4.5, zona: 0.06, linear: 1.4, reducao: 0.45,
     escorregamento: 1, telemetria: 0, qualidade: 1.5, volume: 0.8, semente: 1, regiao: 'misto',
-    estrada: 'loutraki', invertido: 0, nivelar: 1, pedal: 'altura', forcaMin: 0, forcaMax: 0,
+    estrada: 'loutraki', invertido: 0, nivelar: 1, pedal: 'altura', forcaMin: 0, forcaMax: 0, forcaAperto: 0, forcaApertoV: 0,
   };
   const temToque = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
@@ -43,6 +43,8 @@ import { calibrarForca } from './forca.js';
   addEventListener('unhandledrejection', (e) => erro('Erro: ' + (e.reason?.message || e.reason)));
 
   // ---------- ajustes ----------
+  // força do dedo calibrada (com o aperto gradual, não só a área)
+  const calibrado = () => aj.forcaAperto > 0;
   function salvar() {
     try { localStorage.setItem(CHAVE, JSON.stringify(aj)); } catch { /* sem armazenamento */ }
   }
@@ -50,6 +52,8 @@ import { calibrarForca } from './forca.js';
     let guardado = {};
     try { guardado = JSON.parse(localStorage.getItem(CHAVE) || '{}'); } catch { guardado = {}; }
     aj = { ...PADRAO, ...guardado, ...(hot?.aj || {}) };
+    // a calibração antiga (só a área, em degraus) não serve mais: pede de novo
+    if (aj.pedal === 'forca' && !calibrado()) aj.pedal = 'altura';
   }
   const CAMPOS_AJ = {
     'op-cambio': ['cambio', String], 'op-direcao': ['direcao', String], 'op-pedal': ['pedal', String],
@@ -68,7 +72,7 @@ import { calibrarForca } from './forca.js';
     entrada.op.reducaoVelocidade = aj.reducao;
     entrada.modoDirecao = aj.direcao;
     entrada.pedal = aj.pedal;
-    entrada.forca = aj.forcaMax > aj.forcaMin ? { min: aj.forcaMin, max: aj.forcaMax } : null;
+    entrada.forca = calibrado() ? { min: aj.forcaMin, max: aj.forcaMax, aperto: aj.forcaAperto, apertoV: aj.forcaApertoV } : null;
     for (const b of document.querySelectorAll('[data-forca]')) b.setAttribute('aria-pressed', String(aj.pedal === 'forca'));
     for (const b of document.querySelectorAll('[data-calibrar-forca]')) b.hidden = aj.pedal !== 'forca';
     $('b-marchas').hidden = aj.cambio === 'auto';
@@ -95,18 +99,18 @@ import { calibrarForca } from './forca.js';
   }
   // Força do dedo: na primeira vez (ou no botão Calibrar) mede o toque leve e o forte
   async function calibrarDedo() {
-    const r = await calibrarForca($);
-    if (r) { aj.forcaMin = r.min; aj.forcaMax = r.max; aj.pedal = 'forca'; }
-    else if (!(aj.forcaMax > aj.forcaMin)) aj.pedal = 'altura';
+    const r = await calibrarForca($, (x, y) => entrada._pontoJogo(x, y));
+    if (r) { aj.forcaMin = r.min; aj.forcaMax = r.max; aj.forcaAperto = r.aperto; aj.forcaApertoV = r.apertoV; aj.pedal = 'forca'; }
+    else if (!calibrado()) aj.pedal = 'altura';
     mostrarAjustes(); aplicarAjustes(); salvar();
   }
-  $('op-pedal').addEventListener('change', () => { if (aj.pedal === 'forca' && !(aj.forcaMax > aj.forcaMin)) calibrarDedo(); });
+  $('op-pedal').addEventListener('change', () => { if (aj.pedal === 'forca' && !calibrado()) calibrarDedo(); });
   for (const b of document.querySelectorAll('[data-calibrar-forca]')) b.addEventListener('click', calibrarDedo);
   // liga e desliga (menu e pausa); ligar sem calibração abre a calibração
   for (const b of document.querySelectorAll('[data-forca]')) {
     b.addEventListener('click', () => {
       if (aj.pedal === 'forca') aj.pedal = 'altura';
-      else if (aj.forcaMax > aj.forcaMin) aj.pedal = 'forca';
+      else if (calibrado()) aj.pedal = 'forca';
       else { calibrarDedo(); return; }
       mostrarAjustes(); aplicarAjustes(); salvar();
     });
