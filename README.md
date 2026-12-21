@@ -12,8 +12,10 @@ fichas públicas; nada aqui vem dos arquivos do Assetto Corsa Rally.
 
 1. Abra https://jersogameplayss.github.io/simulador-rali-celular/ no Safari.
 2. Para usar o celular como volante, trave a rotação da tela em retrato
-   (Central de Controle). O jogo se vira sozinho quando o celular fica deitado,
-   e a tela não troca de lado quando você esterça.
+   (Central de Controle). Com a página em pé, o jogo se deita sozinho, do lado
+   em que o celular estava deitado (ou, com o sensor, do lado para onde ele está
+   deitado), e a tela não troca de lado quando você esterça. Se a imagem ficar de
+   cabeça para baixo, vire o celular.
    Com **Imagem nivelada** ligada (menu e pausa), a imagem gira ao contrário do
    celular pelo sensor de movimento: o horizonte fica parado e a estrada continua
    reta na sua frente enquanto você vira o volante. A imagem fica reta na
@@ -72,18 +74,15 @@ em `ESTAGIOS`, com os pontos por onde ela passa.
 - **Acelerador:** dedo na metade direita da tela. Quanto mais alto o dedo, mais
   acelera (de 12% embaixo a 100% a um quinto do alto).
 - **Freio:** dedo na metade esquerda, do mesmo jeito.
-- **Força do dedo** (botão abaixo do Largar, na pausa e nos Ajustes): o quanto
-  freia e acelera passa a ser o quanto o dedo aperta, em qualquer altura. O iPhone
-  sem 3D Touch não mede força, e a área do dedo que ele informa vem em degraus de
-  uns 13 px (a ponta dá 25, o dedo achatado 38, nada no meio). Por isso o jogo usa
-  também o quanto o ponto do toque anda enquanto o dedo achata (a área cresce para
-  o lado da palma), que muda aos poucos. Calibração num gesto só: encostar a ponta
-  de leve (12%) e, sem tirar o dedo, ir apertando até achatar (100%). Encostar já
-  com o dedo achatado vale pelo tamanho da área. Arrastar o dedo também conta como
-  apertar; sem o giro, só o movimento para cima e para baixo, porque arrastar para
-  os lados esterça.
+- **Deslizar para cima** (botão abaixo do Largar, na pausa e nos Ajustes): o dedo
+  apoiado em qualquer lugar é 0% e, quanto mais ele sobe dali, mais freia ou
+  acelera (100% com um pouco mais de um quarto da altura da tela). Descendo, o
+  ponto de apoio desce junto. O iPhone sem 3D Touch não mede a força do dedo: o
+  sistema só passa um ponto e um raio arredondado em degraus (a ponta dá 25 px, o
+  dedo achatado 38, nada no meio).
 - **Direção:** girar o celular como um volante, no mesmo ângulo do volante do
-  carro (relação total de 6,5:1, 195° até o batente). Sem o sensor (por
+  carro (relação total de 6,5:1, 195° até o batente). Em **Sensibilidade do giro**
+  (Ajustes) o volante pode girar até 4 vezes o celular (49° até o batente). Sem o sensor (por
   exemplo, dentro do visualizador do Claude), arrastar o dedo para os lados.
 - **FM:** freio de mão. **+ e −:** marchas (somem no câmbio automático).
 - **Câmbio automático:** sobe onde a marcha de cima passa a dar mais força na

@@ -13,21 +13,15 @@ export const OPCOES_PADRAO = {
   curvaFreio: 1.3,
 };
 
-// Raio (px) da área do dedo encostado na tela; 0 se o navegador não informa.
-// No iPhone vem do raio do toque do sistema (desde o iOS 10), mas em degraus de
-// uns 13 px: a ponta do dedo dá 25 e o dedo achatado 38, sem nada no meio.
-export const raioToque = (d) => Math.max(d.radiusX || 0, d.radiusY || 0);
-
-// O quanto o dedo apertou desde que encostou, em px: apertando, o dedo achata e a
-// área cresce para o lado da palma, então o ponto do toque (o centro da área) anda
-// alguns milímetros, aos poucos. Isso é contínuo; a área entra com peso pequeno,
-// porque vem em degraus (cada degrau vira um pulo). Com soVertical conta só o que
-// o toque andou para cima ou para baixo: sem o giro, arrastar para os lados esterça
-// e não pode virar aperto.
-export const PESO_RAIO = 0.25;
-export function apertoToque(x0, y0, r0, x, y, r, soVertical = false) {
-  const andou = soVertical ? Math.abs(y - y0) : Math.hypot(x - x0, y - y0);
-  return andou + PESO_RAIO * Math.max(0, r - r0);
+// Pedal deslizando: o dedo apoiado é 0% e, quanto mais ele sobe a partir dali,
+// mais aperta, até 100% com DESLIZAR_CURSO da altura da tela. Descendo, o apoio
+// desce junto, então sempre dá para voltar a 0 e empurrar de novo. Uma folga de
+// poucos px deixa o dedo descansar sem acelerar. (O iPhone sem 3D Touch não mede
+// a força do dedo: o sistema só passa um ponto e um raio arredondado em degraus.)
+export const DESLIZAR_CURSO = 0.28;
+const DESLIZAR_FOLGA = 3;
+export function pedalDeslizando(apoio, y, h) {
+  return clamp((apoio - y - DESLIZAR_FOLGA) / (DESLIZAR_CURSO * h - DESLIZAR_FOLGA), 0, 1);
 }
 
 const BOTAO = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, LS: 10, RS: 11, CIMA: 12, BAIXO: 13, ESQ: 14, DIR: 15 };
@@ -42,10 +36,9 @@ export class Entrada {
     this.rotacao = 0;          // 0, 90 ou -90: tela girada pelo jogo
     this.giro = null;          // sensor (giro.js), quando ligado
     this.modoDirecao = 'giro'; // 'giro' ou 'arrastar' (no toque)
-    this.pedal = 'altura';     // 'altura' (posição do dedo) ou 'forca' (área do dedo encostado)
-    this.forca = null;         // calibração da força: raio na ponta e achatado { min, max }, aperto e apertoV (px)
-    this.pedalSuave = { acelerador: 0, freio: 0 };
+    this.pedal = 'altura';     // 'altura' (posição do dedo) ou 'deslizar' (o quanto o dedo sobe)
     this.volanteMax = 195 * Math.PI / 180; // ângulo do volante no batente
+    this.sensibilidadeGiro = 1; // 1 = o volante gira o mesmo que o celular; 2 = o dobro
     this.controle = null;      // nome do controle conectado
     this.fonte = 'teclado';    // última fonte usada
     this.botoesAntes = [];
@@ -83,24 +76,18 @@ export class Entrada {
 
   // Toque: metade esquerda da tela freia, metade direita acelera. Quanto mais
   // alto o dedo, mais forte (12% embaixo, 100% a um quinto do alto); ou, no modo
-  // força, quanto mais o dedo aperta depois de encostar (achata e o toque anda
-  // para o lado da palma), de 12% na ponta a 100% no achatado da calibração; o
-  // dedo que já encosta achatado vale pelo tamanho da área. Os botões (freio de
-  // mão, marchas, câmera, centro) ficam por cima das metades. Sem o giro do
-  // celular, arrastar o último dedo para os lados esterça.
+  // deslizar, o dedo apoiado é 0% e quanto mais ele sobe dali, mais forte. Os
+  // botões (freio de mão, marchas, câmera, centro) ficam por cima das metades.
+  // Sem o giro do celular, arrastar o último dedo para os lados esterça.
   ligarToque(el, barras = {}) {
     const t = this.toque;
     const ativos = new Map(); // id do dedo -> { papel, x0, botao, ordem }
     let ordem = 0;
     const altura = (p) => clamp(0.12 + 0.88 * (0.92 * p.h - p.y) / (0.72 * p.h), 0.12, 1);
-    const valor = (a, p, d) => {
-      const c = this.forca;
-      if (this.pedal !== 'forca' || !c) return altura(p);
-      const r = raioToque(d);
-      const inicial = c.max > c.min ? clamp((a.r0 - c.min) / (c.max - c.min), 0, 1) : 0;
-      const vertical = !this.usandoGiro && c.apertoV > 0; // arrastar para os lados esterça
-      const aperto = apertoToque(a.x0, a.y0, a.r0, p.x, p.y, r, vertical) / (vertical ? c.apertoV : c.aperto);
-      return 0.12 + 0.88 * Math.max(inicial, clamp(aperto, 0, 1));
+    const valor = (a, p) => {
+      if (this.pedal !== 'deslizar') return altura(p);
+      if (p.y > a.apoio) a.apoio = p.y;
+      return pedalDeslizando(a.apoio, p.y, p.h);
     };
     const mostrar = () => {
       barras.freio?.style.setProperty('--v', t.freio.toFixed(3));
@@ -136,8 +123,8 @@ export class Entrada {
           setTimeout(() => botao.classList.remove('ativo'), 140);
         } else {
           const papel = p.x < p.w / 2 ? 'freio' : 'acelerador';
-          const a = { papel, x0: p.x, y0: p.y, r0: raioToque(d), dx: 0, w: p.w, v: 0, ordem: ++ordem };
-          a.v = valor(a, p, d);
+          const a = { papel, x0: p.x, apoio: p.y, dx: 0, w: p.w, v: 0, ordem: ++ordem };
+          a.v = valor(a, p);
           ativos.set(d.identifier, a);
         }
       }
@@ -150,7 +137,7 @@ export class Entrada {
         e.preventDefault();
         if (a.papel === 'freio' || a.papel === 'acelerador') {
           const p = this._pontoJogo(d.clientX, d.clientY);
-          a.v = valor(a, p, d); a.dx = p.x - a.x0; a.w = p.w;
+          a.v = valor(a, p); a.dx = p.x - a.x0; a.w = p.w;
         }
       }
       recalcular();
@@ -234,8 +221,8 @@ export class Entrada {
     } else if (!usouControle && this.fonte === 'toque') {
       const t = this.toque;
       if (this.usandoGiro) {
-        // volante do carro no mesmo ângulo do celular: sem zona morta, curva ou redução
-        dir = clamp(this.giro.volante / this.volanteMax, -1, 1);
+        // volante do carro no ângulo do celular (vezes a sensibilidade): sem zona morta, curva ou redução
+        dir = clamp(this.sensibilidadeGiro * this.giro.volante / this.volanteMax, -1, 1);
         this.volanteTeclado = dir;
         semReducao = true;
       } else {
@@ -244,15 +231,7 @@ export class Entrada {
         this.volanteTeclado += clamp(alvo - this.volanteTeclado, -taxa, taxa);
         dir = this.volanteTeclado;
       }
-      let ac = t.acelerador, fr = t.freio;
-      if (this.pedal === 'forca' && this.forca) {
-        // a área do dedo vem em degraus: passa de um para o outro em ~70 ms (soltar zera na hora)
-        const k = 1 - Math.exp(-dt / 0.07), ps = this.pedalSuave;
-        ps.acelerador = ac > 0 ? ps.acelerador + (ac - ps.acelerador) * k : 0;
-        ps.freio = fr > 0 ? ps.freio + (fr - ps.freio) * k : 0;
-        ac = ps.acelerador; fr = ps.freio;
-      }
-      acel = ac; freio = Math.pow(fr, op.curvaFreio); mao = t.freioMao;
+      acel = t.acelerador; freio = Math.pow(t.freio, op.curvaFreio); mao = t.freioMao;
     }
 
     // Redução do esterço com a velocidade (como a opção do ACR)

@@ -11,7 +11,6 @@ import { Som } from './som.js';
 import { Telemetria } from './telemetria.js';
 import { gerarNotas, Copiloto } from './copiloto.js';
 import { Giro } from './giro.js';
-import { calibrarForca } from './forca.js';
 
 {
   const $ = (id) => document.getElementById(id);
@@ -20,7 +19,7 @@ import { calibrarForca } from './forca.js';
   const PADRAO = {
     cambio: 'manual', direcao: 'giro', camera: 0, voz: 1, antecedencia: 4.5, zona: 0.06, linear: 1.4, reducao: 0.45,
     escorregamento: 1, telemetria: 0, qualidade: 1.5, volume: 0.8, semente: 1, regiao: 'misto',
-    estrada: 'loutraki', invertido: 0, nivelar: 1, pedal: 'altura', forcaMin: 0, forcaMax: 0, forcaAperto: 0, forcaApertoV: 0,
+    estrada: 'loutraki', invertido: 0, nivelar: 1, pedal: 'altura', sensibilidade: 1,
   };
   const temToque = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
@@ -43,8 +42,6 @@ import { calibrarForca } from './forca.js';
   addEventListener('unhandledrejection', (e) => erro('Erro: ' + (e.reason?.message || e.reason)));
 
   // ---------- ajustes ----------
-  // força do dedo calibrada (com o aperto gradual, não só a área)
-  const calibrado = () => aj.forcaAperto > 0;
   function salvar() {
     try { localStorage.setItem(CHAVE, JSON.stringify(aj)); } catch { /* sem armazenamento */ }
   }
@@ -52,11 +49,14 @@ import { calibrarForca } from './forca.js';
     let guardado = {};
     try { guardado = JSON.parse(localStorage.getItem(CHAVE) || '{}'); } catch { guardado = {}; }
     aj = { ...PADRAO, ...guardado, ...(hot?.aj || {}) };
-    // a calibração antiga (só a área, em degraus) não serve mais: pede de novo
-    if (aj.pedal === 'forca' && !calibrado()) aj.pedal = 'altura';
+    // a força do dedo (o iPhone não mede) virou o pedal deslizando
+    if (aj.pedal === 'forca') aj.pedal = 'deslizar';
+    if (aj.pedal !== 'deslizar') aj.pedal = 'altura';
+    for (const k of ['forcaMin', 'forcaMax', 'forcaAperto', 'forcaApertoV']) delete aj[k];
   }
   const CAMPOS_AJ = {
     'op-cambio': ['cambio', String], 'op-direcao': ['direcao', String], 'op-pedal': ['pedal', String],
+    'op-sensibilidade': ['sensibilidade', Number],
     'op-camera': ['camera', Number], 'op-voz': ['voz', Number],
     'op-antecedencia': ['antecedencia', Number], 'op-zona': ['zona', Number], 'op-linear': ['linear', Number],
     'op-reducao': ['reducao', Number], 'op-escorregamento': ['escorregamento', Number],
@@ -72,9 +72,8 @@ import { calibrarForca } from './forca.js';
     entrada.op.reducaoVelocidade = aj.reducao;
     entrada.modoDirecao = aj.direcao;
     entrada.pedal = aj.pedal;
-    entrada.forca = calibrado() ? { min: aj.forcaMin, max: aj.forcaMax, aperto: aj.forcaAperto, apertoV: aj.forcaApertoV } : null;
-    for (const b of document.querySelectorAll('[data-forca]')) b.setAttribute('aria-pressed', String(aj.pedal === 'forca'));
-    for (const b of document.querySelectorAll('[data-calibrar-forca]')) b.hidden = aj.pedal !== 'forca';
+    entrada.sensibilidadeGiro = aj.sensibilidade;
+    for (const b of document.querySelectorAll('[data-deslizar]')) b.setAttribute('aria-pressed', String(aj.pedal === 'deslizar'));
     $('b-marchas').hidden = aj.cambio === 'auto';
     if (jogo.carro) jogo.carro.blipNaReducao = aj.cambio === 'auto';
     for (const b of document.querySelectorAll('[data-cambio]')) b.setAttribute('aria-checked', String(b.dataset.cambio === aj.cambio));
@@ -97,21 +96,10 @@ import { calibrarForca } from './forca.js';
     $(id).addEventListener('change', () => { aj[k] = tipo($(id).value); aplicarAjustes(); salvar(); });
     $(id).addEventListener('input', () => { aj[k] = tipo($(id).value); aplicarAjustes(); });
   }
-  // Força do dedo: na primeira vez (ou no botão Calibrar) mede o toque leve e o forte
-  async function calibrarDedo() {
-    const r = await calibrarForca($, (x, y) => entrada._pontoJogo(x, y));
-    if (r) { aj.forcaMin = r.min; aj.forcaMax = r.max; aj.forcaAperto = r.aperto; aj.forcaApertoV = r.apertoV; aj.pedal = 'forca'; }
-    else if (!calibrado()) aj.pedal = 'altura';
-    mostrarAjustes(); aplicarAjustes(); salvar();
-  }
-  $('op-pedal').addEventListener('change', () => { if (aj.pedal === 'forca' && !calibrado()) calibrarDedo(); });
-  for (const b of document.querySelectorAll('[data-calibrar-forca]')) b.addEventListener('click', calibrarDedo);
-  // liga e desliga (menu e pausa); ligar sem calibração abre a calibração
-  for (const b of document.querySelectorAll('[data-forca]')) {
+  // pedal deslizando liga e desliga (menu e pausa); desligado, vale a altura do dedo
+  for (const b of document.querySelectorAll('[data-deslizar]')) {
     b.addEventListener('click', () => {
-      if (aj.pedal === 'forca') aj.pedal = 'altura';
-      else if (calibrado()) aj.pedal = 'forca';
-      else { calibrarDedo(); return; }
+      aj.pedal = aj.pedal === 'deslizar' ? 'altura' : 'deslizar';
       mostrarAjustes(); aplicarAjustes(); salvar();
     });
   }
@@ -499,10 +487,19 @@ import { calibrarForca } from './forca.js';
     if (jogo.estado === 'menu') statusControle(dt);
   }
   // ---------- tela travada em retrato ----------
-  // Com a rotação da tela travada, o celular fica deitado mas a página continua
-  // em pé: o jogo se gira 90° sozinho. Durante o estágio o lado fica fixo, para
-  // a imagem não virar quando o celular é girado como volante.
-  let rotacao = 0, lado = 0, larguraAntes = 0, alturaAntes = 0;
+  // Com a rotação da tela travada, o iPhone mostra a página em pé mesmo com o
+  // celular deitado: no toque, o jogo se deita sozinho sempre que a página está
+  // em pé. O lado é o último em que o sistema mostrou a página deitada (guardado)
+  // e, com o sensor, o lado para onde o celular está deitado. Durante o estágio o
+  // lado fica fixo, para a imagem não virar quando o celular é girado como volante.
+  const CHAVE_LADO = 'rali-lado';
+  let rotacao = 0, larguraAntes = 0, alturaAntes = 0;
+  // +1 com o topo do celular para a esquerda, -1 com o topo para a direita
+  let lado = (() => { try { return Number(localStorage.getItem(CHAVE_LADO)) === -1 ? -1 : 1; } catch { return 1; } })();
+  const ladoDoSistema = () => {
+    const o = typeof window.orientation === 'number' ? window.orientation : (screen.orientation?.angle ?? 0);
+    return o === 90 ? 1 : (o === -90 || o === 270) ? -1 : 0;
+  };
   // Imagem nivelada: quanto o celular está girado (sentido horário, rad) em relação à
   // paisagem em pé, pela gravidade no plano da tela. A câmera gira junto, então a
   // pista fica reta no mundo enquanto se esterça girando o aparelho.
@@ -511,20 +508,22 @@ import { calibrarForca } from './forca.js';
     // depois de centralizar (⊙ ou contagem) a imagem fica reta na posição marcada,
     // a mesma do volante reto; antes disso, reta pela gravidade
     if (giro.nivel !== null) return giro.nivel - giro.angulo;
-    let L = lado;
-    if (!L) {
-      const o = typeof window.orientation === 'number' ? window.orientation : (screen.orientation?.angle ?? 0);
-      L = o === 90 ? 1 : (o === -90 || o === 270) ? -1 : 0;
-    }
-    if (!L) L = giro.ladoPaisagem(0);
+    // deitado pelo sistema: o lado que ele informa; deitado pelo jogo: o lado do jogo
+    const L = rotacao === 0 ? ladoDoSistema() || giro.ladoPaisagem(0) : lado;
     return L ? L * Math.PI / 2 - giro.angulo : 0;
   }
 
   function orientar() {
     const retrato = innerHeight > innerWidth;
     const emEstagio = jogo.estado === 'contagem' || jogo.estado === 'correndo' || jogo.estado === 'pausa' || jogo.estado === 'chegada';
-    if (!emEstagio || lado === 0) lado = giro.ladoPaisagem(lado);
-    const nova = retrato && lado !== 0 ? (lado > 0 ? 90 : -90) : 0;
+    let novo = lado;
+    if (!retrato) novo = ladoDoSistema() || lado;
+    else if (!emEstagio) novo = giro.ladoPaisagem(lado) || lado;
+    if (novo !== lado) {
+      lado = novo;
+      try { localStorage.setItem(CHAVE_LADO, String(lado)); } catch { /* sem armazenamento */ }
+    }
+    const nova = temToque && retrato ? (lado > 0 ? 90 : -90) : 0;
     if (nova === rotacao && innerWidth === larguraAntes && innerHeight === alturaAntes) return;
     rotacao = nova; larguraAntes = innerWidth; alturaAntes = innerHeight;
     const app = $('app'), W = innerWidth, H = innerHeight;
@@ -533,9 +532,10 @@ import { calibrarForca } from './forca.js';
       app.style.width = H + 'px'; app.style.height = W + 'px';
       app.style.transform = rotacao === 90 ? `translateX(${W}px) rotate(90deg)` : `translateY(${H}px) rotate(-90deg)`;
     }
+    // as margens seguras (entalhe e barra de início) mudam de lado com a tela girada
+    document.body.dataset.rotacao = String(rotacao);
     entrada.rotacao = rotacao;
     entrada.soltarToques();
-    document.body.classList.toggle('pedir-giro', temToque && retrato && rotacao === 0);
     imagem?.redimensionar();
   }
 
