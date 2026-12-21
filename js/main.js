@@ -126,7 +126,7 @@ import { Giro } from './giro.js';
       if (!giro.recebendo && !avisoGiro && aj.direcao === 'giro') {
         avisoGiro = true;
         aviso(emMoldura
-          ? 'Dentro do Claude o giro do celular não chega ao jogo. Esterce arrastando o dedo para os lados; pelo site do jogo o giro funciona.'
+          ? 'Dentro do Claude o giro do celular não chega ao jogo. Esterce arrastando o dedo; no Safari, em jersogameplayss.github.io/simulador-rali-celular, o giro funciona.'
           : 'O sensor de movimento não respondeu: esterce arrastando o dedo. Para usar o giro, toque em Permitir quando o Safari perguntar.', 6);
       }
     }, 1500);
@@ -421,7 +421,7 @@ import { Giro } from './giro.js';
       ? `Controle: ${entrada.controle.replace(/\s*\(.*\)$/, '')}. Pronto para usar.`
       : (temToque ? (aj.direcao === 'giro'
         ? (giro.recebendo ? 'Sem controle: metade direita da tela acelera, a esquerda freia; gire o celular para esterçar (sensor ok).'
-          : emMoldura ? 'Sem controle: metade direita da tela acelera, a esquerda freia. Dentro do Claude o giro do celular não chega ao jogo: arraste o dedo para os lados para esterçar (pelo site do jogo o giro funciona).'
+          : emMoldura ? 'Sem controle: metade direita da tela acelera, a esquerda freia. Dentro do Claude o giro do celular não chega ao jogo: arraste o dedo para os lados para esterçar. No Safari, em jersogameplayss.github.io/simulador-rali-celular, o giro funciona.'
             : 'Sem controle: metade direita da tela acelera, a esquerda freia; gire o celular para esterçar (toque na tela e permita o movimento).')
         : 'Sem controle: metade direita da tela acelera, a esquerda freia; arraste o dedo para os lados para esterçar.')
         : 'Controle: não encontrado. Ligue o controle e aperte um botão; sem ele, use o teclado.');

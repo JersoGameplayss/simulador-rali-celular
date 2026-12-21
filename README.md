@@ -9,7 +9,7 @@ fichas públicas; nada aqui vem dos arquivos do Assetto Corsa Rally.
 
 ## Jogar no iPhone
 
-1. Abra o endereço do jogo no Safari.
+1. Abra https://jersogameplayss.github.io/simulador-rali-celular/ no Safari.
 2. Para usar o celular como volante, trave a rotação da tela em retrato
    (Central de Controle). O jogo se vira sozinho quando o celular fica deitado,
    e a imagem não gira quando você esterça.
