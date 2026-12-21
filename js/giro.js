@@ -17,6 +17,7 @@ export class Giro {
     this.g = { x: 0, y: 9.8, z: 0 };   // gravidade filtrada, convenção da norma (aponta para cima)
     this.angulo = 0;                  // ângulo contínuo da gravidade no plano da tela (rad)
     this.zero = 0;                    // ângulo com o volante reto
+    this.nivel = null;                // ângulo com a imagem nivelada reta (null: pela gravidade)
     this.ligado = false;              // permissão pedida e ouvindo
     this._ang = 0; this._ok = false; this._t = 0; this._ultimo = -1e9;
     let guardado = 0;
@@ -84,12 +85,15 @@ export class Giro {
       this.g.x = -this.g.x; this.g.y = -this.g.y; this.g.z = -this.g.z;
       this._ang = Math.atan2(this.g.x, this.g.y);
       this.angulo += Math.PI; this.zero += Math.PI;
+      if (this.nivel !== null) this.nivel += Math.PI;
       try { localStorage.setItem(CHAVE, String(this.sinal)); } catch { /* sem armazenamento */ }
     }
   }
 
   get recebendo() { return this._ok && performance.now() - this._ultimo < 600; }
-  calibrar() { this.zero = this.angulo; }
+  // Marca a posição atual como volante reto e, junto, como imagem nivelada reta
+  // (botão ⊙ e contagem). Sem o sensor, a imagem volta a se nivelar pela gravidade.
+  calibrar() { this.zero = this.angulo; this.nivel = this.recebendo ? this.angulo : null; }
   // ângulo do volante em radianos: positivo = girado no sentido horário (para a direita)
   get volante() { return this.zero - this.angulo; }
 

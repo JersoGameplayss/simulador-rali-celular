@@ -299,7 +299,7 @@ import { Giro } from './giro.js';
       const c = jogo.carro;
       if (ev === 'pausa') { if (jogo.estado === 'pausa') continuar(); else pausar(); }
       else if (ev === 'camera') { aj.camera = imagem.trocarCamera(); $('op-camera').value = String(aj.camera); salvar(); document.body.classList.toggle('cabine', aj.camera === 2); if (jogo.estado !== 'menu') aviso('Câmera: ' + NOMES_CAMERA[aj.camera], 1); }
-      else if (ev === 'centro') { giro.calibrar(); aviso('Volante centralizado', 1); }
+      else if (ev === 'centro') { giro.calibrar(); aviso(aj.nivelar ? 'Volante e imagem centralizados' : 'Volante centralizado', 1); }
       else if (ev === 'telemetria') { aj.telemetria = aj.telemetria ? 0 : 1; $('op-telemetria').value = String(aj.telemetria); aplicarAjustes(); salvar(); }
       else if (jogo.estado === 'correndo' || jogo.estado === 'contagem' || jogo.estado === 'chegada') {
         if (ev === 'subir') c.subirMarcha();
@@ -480,6 +480,9 @@ import { Giro } from './giro.js';
   // pista fica reta no mundo enquanto se esterça girando o aparelho.
   function rolagemTela() {
     if (!aj.nivelar || !giro.recebendo) return 0;
+    // depois de centralizar (⊙ ou contagem) a imagem fica reta na posição marcada,
+    // a mesma do volante reto; antes disso, reta pela gravidade
+    if (giro.nivel !== null) return giro.nivel - giro.angulo;
     let L = lado;
     if (!L) {
       const o = typeof window.orientation === 'number' ? window.orientation : (screen.orientation?.angle ?? 0);

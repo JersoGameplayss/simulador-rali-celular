@@ -16,11 +16,13 @@ fichas públicas; nada aqui vem dos arquivos do Assetto Corsa Rally.
    e a tela não troca de lado quando você esterça.
    Com **Imagem nivelada** ligada (menu e pausa), a imagem gira ao contrário do
    celular pelo sensor de movimento: o horizonte fica parado e a estrada continua
-   reta na sua frente enquanto você vira o volante. Desligada, a imagem gira
-   junto com o celular.
+   reta na sua frente enquanto você vira o volante. A imagem fica reta na
+   posição do volante reto (marcada na contagem e no ⊙). Desligada, a imagem
+   gira junto com o celular.
 3. Toque em **Largar** e permita o acesso a "Movimento e orientação".
 4. Segure o celular deitado na posição de volante reto durante a contagem: essa
-   posição vira o centro. O botão ⊙ recentraliza a qualquer momento.
+   posição vira o centro (do volante e da imagem nivelada). O botão ⊙
+   recentraliza os dois a qualquer momento.
 5. Tela cheia: o Safari do iPhone não deixa um site ocupar a tela toda. Toque em
    ••• ao lado do endereço, Compartilhar, Adicionar à Tela de Início (com "Abrir
    como App Web" ligado) e jogue pelo ícone Rali. No Android, iPad e computador,
