@@ -51,7 +51,10 @@ Nada aqui lê ou copia arquivos do jogo; só a telemetria que ele publica enquan
   momento de alinhamento sintético (rastro de 3,5 cm que some aos 15°); `trocar` embaralha a ordem
   desses canais para testar a identificação. Para conferir a suspensão, grava o curso máximo e o raio
   na página estática, uma cambagem sintética (o simulador não tem cambagem), a altura do CG e a do
-  assoalho na frente e atrás, e imprime os valores verdadeiros de amortecedor, batente e centro de rolagem. Com `verdade` e `RALI_DEPURAR=1` no analisador, compara a
+  assoalho na frente e atrás, e imprime os valores verdadeiros de amortecedor, batente e centro de rolagem. Com
+  `RALI_AJUSTE=ajuste.json`, mescla esse JSON por cima dos arquivos do carro antes de gravar (chaves
+  com o nome de cada arquivo: `carro`, `suspensao_dianteira`, `suspensao_traseira`, `rodas`...), para
+  passar valores candidatos pelo mesmo analisador e comparar com o ACR. Com `verdade` e `RALI_DEPURAR=1` no analisador, compara a
   força medida com a verdadeira dos pneus.
 - `compactar.py`: `python3 compactar.py [entrada.ps1] [prefixo]` gera `<entrada>.min.ps1` (só ASCII,
   sem comentários) e as partes `<prefixo>N.txt` de até 27.500 bytes para enviar.

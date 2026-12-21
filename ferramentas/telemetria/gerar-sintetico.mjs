@@ -6,7 +6,9 @@
 //   inverter: troca os sinais das convenções, para testar a detecção
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { novoCarro, EstradaPlana } from '../../testes/util.js';
+import { novoCarro, EstradaPlana, ler } from '../../testes/util.js';
+import { carregarTudo } from '../../js/dados.js';
+import { montarParametros, Carro } from '../../js/fisica/carro.js';
 
 const saida = process.argv[2] || '/tmp/tel/sint.bin.gz';
 const opcoes = process.argv.slice(3);
@@ -77,7 +79,17 @@ function grafico(pid, status) {
   return b;
 }
 
-const { carro, params } = await novoCarro();
+// RALI_AJUSTE=arquivo.json troca valores dos arquivos do carro só nesta gravação, para comparar
+// com o ACR pelo mesmo analisador. Ex.: {"suspensao_dianteira": {"mola_n_m": 40000, "amortecedor":
+// {"retorno_lento": 5200}}, "rodas": {"massa_nao_suspensa_kg": 38}, "carro": {"cg_altura_m": 0.5}}
+const mesclar = (a, b) => { for (const [k, v] of Object.entries(b)) { if (v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object') mesclar(a[k], v); else a[k] = v; } return a; };
+let carro, params;
+if (process.env.RALI_AJUSTE) {
+  const d = await carregarTudo(ler);
+  mesclar(d.arq, JSON.parse(fs.readFileSync(process.env.RALI_AJUSTE, 'utf8')));
+  params = montarParametros(d.arq, d.pneus, d.superficies);
+  carro = new Carro(params);
+} else ({ carro, params } = await novoCarro());
 // partes do pneu que dá para desligar, para conferir o analisador por partes
 if (opcoes.includes('semtermico')) params.pneu.termico = null;
 if (opcoes.includes('termicoforte') && params.pneu.termico) params.pneu.termico.aEsc *= 3;
