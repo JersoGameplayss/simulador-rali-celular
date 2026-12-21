@@ -406,12 +406,9 @@ public static class A {
       L("  eixo " + (e == 0 ? "dianteiro" : "traseiro") + ": rigidez em rolagem " + F(c[0], 0) + " N/m por roda (inclui a transferencia geometrica) -> barra equivalente ~ " + F(kb2[e], 0) + " N/m na roda");
       if (xh.Count > 200) { double lo = Pct(xh, 1), hi = Pct(xh, 99.5); var bb = new List<double>(); for (double x = Math.Floor(lo * 200) / 200; x <= hi + 0.005; x += 0.005) bb.Add(x);
         if (bb.Count > 2) L(Tab("   linha reta: curso medio do eixo (m) -> carga media por roda (N):", bb.ToArray(), xh, fh, 20, 3, 0)); } }
-    // amortecimento
-    L("  Amortecimento (sobra de carga depois de tirar mola e barra, pela velocidade do curso; positivo = comprimindo):");
-    var bv = new[] { -1.5, -1, -0.6, -0.4, -0.25, -0.15, -0.1, -0.05, -0.02, 0, 0.02, 0.05, 0.1, 0.15, 0.25, 0.4, 0.6, 1, 1.5 };
-    for (int e = 0; e < 2; e++) { var xs = new List<double>(); var ys = new List<double>(); for (int s = 0; s < 2; s++) { int i = 2 * e + s, o = 2 * e + 1 - s; var vx = Deriv(Media(susp[i], 0.004), 0.006);
-        for (int k = 0; k < N; k += 2) { if (v[k] < 3 || load[i][k] < 300) continue; double res = load[i][k] - (kw4[i] * susp[i][k] + bw4[i] + kb2[e] * (susp[i][k] - susp[o][k])); xs.Add(vx[k]); ys.Add(res); } }
-      if (xs.Count > 200) L(Tab("   eixo " + (e == 0 ? "dianteiro" : "traseiro") + ": velocidade (m/s) -> forca (N)", bv, xs, ys, 30, 2, 0)); }
+    try { double[] aVert = li >= 0 && ti >= 0 && li != ti ? acc[3 - li - ti] : null;
+      Suspensao2(est, susp, load, v, aLat, aLon, aVert, lav, steer, steerMax, dr, massa, ffr, Lwb, tf, tr, cursoEst, cargaEst, kw4, sTh, sPh, temRampa); }
+    catch (Exception ex) { L("ERRO na suspensao: " + ex.GetType().Name + ": " + ex.Message + " @ " + ex.StackTrace.Split('\n').FirstOrDefault()); }
     // --- outros ---
     L("\n== OUTROS ==");
     { var bb = Col(141); var l = new List<double>(); for (int k = 0; k < N; k += 50) l.Add(bb[k]); L("  brakeBias p50 " + F(Med(l), 3) + " (min " + F(Pct(l, 0), 3) + ", max " + F(Pct(l, 100), 3) + ")"); }
@@ -422,6 +419,171 @@ public static class A {
     { var ws = Col(14); var c1 = Corr(ws, sr[0], k => v[k] > 5); var c2b = Corr(ws, sa[0], k => v[k] > 5); L("  wheelSlip[FL]: corr com slipRatio " + F(c1, 3) + ", com slipAngle " + F(c2b, 3)); }
     { var l = new List<double>(); var vb = new double[] { 0, 20, 40, 60, 80, 100, 130, 160, 200, 260 }; var xs = new List<double>(); var ys = new List<double>(); for (int k = 0; k < N; k += 2) { xs.Add(v[k] * 3.6); ys.Add(Math.Abs(steer[k])); }
       L(Tab("  |steerAngle| p50 por velocidade (km/h) (mostra se a entrada e reduzida com a velocidade; veja p75):", vb, xs, ys, 50, 0, 3)); }
+  }
+  // ---------- suspensão a fundo ----------
+  // Ajuste conjunto roda a roda: carga do pneu = mola + barra + parte geométrica da rolagem + amortecedor de duas
+  // inclinações + batente + massa não suspensa x aceleração do curso. Depois: curso e fim de curso, cambagem,
+  // alturas, rolagem e arfagem por g, altura do CG, anti-mergulho e o que vai para os arquivos do simulador.
+  static double[] MQf(int[] ks, int m, Action<int, double[]> linha, double[] y, out double sse) {
+    var A = new double[m, m + 1]; var x = new double[m]; double yy = 0; sse = double.NaN;
+    foreach (int k in ks) { linha(k, x); double q = y[k]; yy += q * q; for (int a = 0; a < m; a++) { if (x[a] == 0) continue; for (int b = a; b < m; b++) A[a, b] += x[a] * x[b]; A[a, m] += x[a] * q; } }
+    for (int a = 0; a < m; a++) for (int b = 0; b < a; b++) A[a, b] = A[b, a];
+    var M = (double[,])A.Clone(); for (int a = 0; a < m; a++) M[a, a] += 1e-9 * (1 + Math.Abs(M[a, a]));
+    for (int c = 0; c < m; c++) { int p = c; for (int i = c + 1; i < m; i++) if (Math.Abs(M[i, c]) > Math.Abs(M[p, c])) p = i; if (Math.Abs(M[p, c]) < 1e-15) return null;
+      for (int j = 0; j <= m; j++) { var t = M[c, j]; M[c, j] = M[p, j]; M[p, j] = t; }
+      for (int i = 0; i < m; i++) { if (i == c) continue; double f = M[i, c] / M[c, c]; if (f == 0) continue; for (int j = c; j <= m; j++) M[i, j] -= f * M[c, j]; } }
+    var r = new double[m]; for (int a = 0; a < m; a++) r[a] = M[a, m] / M[a, a];
+    double s = yy; for (int a = 0; a < m; a++) { s -= 2 * r[a] * A[a, m]; for (int b = 0; b < m; b++) s += r[a] * r[b] * A[a, b]; }
+    sse = s; return r; }
+  // duas retas com joelho, sem termo constante, sobre medianas por faixa de velocidade (peso = amostras da faixa)
+  static double[] Joelho(List<double> vs, List<double> fs, List<double> ns) {
+    double[] best = null; double bs = double.MaxValue;
+    for (double j = 0.02; j <= 0.3001; j += 0.005) { double s11 = 0, s12 = 0, s22 = 0, s1y = 0, s2y = 0, syy = 0;
+      for (int i = 0; i < vs.Count; i++) { double a = Math.Min(vs[i], j), b = Math.Max(0, vs[i] - j), w = ns[i], y = fs[i]; s11 += w * a * a; s12 += w * a * b; s22 += w * b * b; s1y += w * a * y; s2y += w * b * y; syy += w * y * y; }
+      double det = s11 * s22 - s12 * s12; if (Math.Abs(det) < 1e-12) continue; double c1 = (s1y * s22 - s2y * s12) / det, c2 = (s11 * s2y - s12 * s1y) / det;
+      double sse = syy - 2 * c1 * s1y - 2 * c2 * s2y + c1 * c1 * s11 + 2 * c1 * c2 * s12 + c2 * c2 * s22; if (sse < bs) { bs = sse; best = new[] { c1, c2, j }; } }
+    return best; }
+  static void Suspensao2(List<Est> est, double[][] susp, double[][] load, double[] v, double[] aLat, double[] aLon, double[] aVert, double[][] lav, double[] steer, double steerMax, double[] dr,
+      double massa, double ffr, double Lwb, double tf, double tr, double[] cursoEst, double[] cargaEst, double[] kw4, double[] sTh, double[] sPh, bool temRampa) {
+    const double MR = 0.95; // razão de alavanca do simulador: mola e amortecedor na roda = valor do arquivo x 0,95^2
+    if (double.IsNaN(tf) || tf < 0.8 || tf > 2.5) tf = 1.46; if (double.IsNaN(tr) || tr < 0.8 || tr > 2.5) tr = tf;
+    var xL = new double[4][]; var vL = new double[4][]; var aL = new double[4][]; var fL = new double[4][];
+    for (int i = 0; i < 4; i++) { xL[i] = Media(susp[i], 0.004); vL[i] = Deriv(xL[i], 0.006); aL[i] = Deriv(Media(vL[i], 0.004), 0.006); fL[i] = Media(load[i], 0.004); }
+    var alL = Media(aLat, 0.004); var avL = aVert != null ? Media(aVert, 0.004) : null;
+    // aceleracao angular da carroceria (os tres eixos): com a vertical, da a aceleracao do canto que a massa nao suspensa acompanha
+    var aw = new double[3][]; for (int j = 0; j < 3; j++) aw[j] = Deriv(Media(lav[j], 0.004), 0.006);
+    // --- curso e fim de curso ---
+    L("\n  -- Curso e fim de curso (andando) --");
+    var fim = new double[4];
+    for (int i = 0; i < 4; i++) { fim[i] = double.NaN; var lc = new List<double>(); foreach (var e in est) if (e.curso[i] > 0.02 && e.curso[i] < 1) lc.Add(e.curso[i]); double cMax = lc.Count > 0 ? Med(lc) : double.NaN;
+      int n = 0, nFim = 0, nSolta = 0, nIni = 0; var l = new List<double>(); double x0 = double.MaxValue; for (int k = 0; k < N; k += 2) if (susp[i][k] < x0) x0 = susp[i][k];
+      for (int k = 0; k < N; k += 2) { if (v[k] < 3) continue; n++; l.Add(susp[i][k]); if (!double.IsNaN(cMax) && susp[i][k] > cMax - 0.01) nFim++; if (load[i][k] < 50) nSolta++; if (susp[i][k] < x0 + 0.005) nIni++; }
+      if (n < 100) continue; double xmax = Pct(l, 100); fim[i] = double.IsNaN(cMax) ? xmax : cMax;
+      L("  " + RD[i] + ": curso maximo do jogo " + (double.IsNaN(cMax) ? "- (sem o dado estatico; uso o maior medido)" : F(cMax * 1000, 0) + " mm") + "; parado " + F(cursoEst[i] * 1000, 0) + " mm (" + F(100 * cursoEst[i] / fim[i], 0) + "% do curso); andando p1 " + F(Pct(l, 1) * 1000, 0) + ", p99 " + F(Pct(l, 99) * 1000, 0) + ", max " + F(xmax * 1000, 0)
+        + " mm; a menos de 10 mm do fim " + F(100.0 * nFim / n, 2) + "% do tempo; a menos de 5 mm do menor curso (" + F(x0 * 1000, 0) + " mm, roda pendurada) " + F(100.0 * nIni / n, 1) + "%; roda sem carga (< 50 N) " + F(100.0 * nSolta / n, 1) + "%"); }
+    // --- ajuste conjunto por roda ---
+    L("\n  -- Ajuste roda a roda (carga do pneu = mola + barra + centro de rolagem + amortecedor + batente + massa nao suspensa x aceleracao do curso) --");
+    L("     valores na roda (por metro de curso gravado); amortecedor: lento ate o joelho, rapido depois. As inclinacoes do amortecedor saem com uns 15% de erro;");
+    L("     para comparar com o simulador, use a tabela de forca por velocidade de cada eixo (o mesmo analisador nas gravacoes sinteticas do simulador)");
+    var co = new double[4][]; var jcR = new double[4]; var jrR = new double[4]; var xbR = new double[4]; var dTab = new List<double>[4][];
+    for (int i = 0; i < 4; i++) { xbR[i] = double.NaN; if (double.IsNaN(fim[i])) continue;
+      int e = i / 2, o = i ^ 1; double share = e == 0 ? ffr : 1 - ffr, t = e == 0 ? tf : tr; double fi = fim[i];
+      var kl = new List<int>(); for (int k = 0; k < N; k++) if (v[k] > 3 && load[i][k] > 100 && xL[i][k] > 0.003 && xL[i][k] < fi - 0.003 && xL[o][k] > 0.003 && xL[o][k] < fim[o] - 0.003) kl.Add(k);
+      if (kl.Count < 3000) { L("  " + RD[i] + ": poucas amostras com a roda no chao"); continue; } var ks = kl.ToArray();
+      int ii = i; double jc = 0.1, jr = 0.1, xb = double.NaN; // colunas: 0 constante, 1 curso, 2 diferenca para a outra roda (barra), 3 forca lateral desta roda / meia bitola (centro de rolagem), 4 aceleracao da guinada,
+      // 5-6 compressao lenta/rapida, 7-8 retorno lento/rapido, 9 aceleracao do curso (massa nao suspensa), 10 aceleracao vertical da carroceria, 11 batente, 12-14 aceleracao angular da carroceria
+      // a forca lateral de cada roda sai da do eixo repartida pela carga (mesmo atrito usado nas duas)
+      Action<int, double[]> linha = (k, x) => { double c = xL[ii][k], vv = vL[ii][k], vp = Math.Max(0, vv), vn = Math.Max(0, -vv), fo = Math.Max(0, fL[o][k]), fi2 = Math.Max(0, fL[ii][k]);
+        x[0] = 1; x[1] = c; x[2] = c - xL[o][k]; x[3] = massa * alL[k] * share * (fi2 + fo > 100 ? fi2 / (fi2 + fo) : 0.5) * 2 / t; x[4] = dr[k]; x[5] = Math.Min(vp, jc); x[6] = Math.Max(0, vp - jc); x[7] = -Math.Min(vn, jr); x[8] = -Math.Max(0, vn - jr);
+        x[9] = aL[ii][k]; x[10] = avL != null ? avL[k] : 0; double q = double.IsNaN(xb) ? 0 : Math.Max(0, c - xb); x[11] = q * q; x[12] = aw[0][k]; x[13] = aw[1][k]; x[14] = aw[2][k]; };
+      double sse; var b = MQf(ks, 15, linha, fL[i], out sse); if (b == null) { L("  " + RD[i] + ": ajuste sem solucao"); continue; }
+      // joelhos: a sobra do amortecedor (tirando tudo o mais) por faixa de 1 cm/s, mediana, e duas retas por lado
+      Func<double[], List<double>[]> faixas = bb => { var g = new List<double>[300]; var row = new double[15];
+        foreach (int k in ks) { double vv = vL[ii][k]; if (Math.Abs(vv) >= 1.5) continue; linha(k, row); double r = fL[ii][k]; for (int a = 0; a < 15; a++) if (a < 5 || a > 8) r -= bb[a] * row[a];
+          int j = (int)Math.Floor((vv + 1.5) / 0.01); if (j < 0 || j >= 300) continue; if (g[j] == null) g[j] = new List<double>(); g[j].Add(r); } return g; };
+      Func<List<double>[], int, double[]> joelhoLado = (g, lado) => { var vs = new List<double>(); var fs = new List<double>(); var ns = new List<double>();
+        for (int j = 0; j < 300; j++) { if (g[j] == null || g[j].Count < 10) continue; double vc = -1.5 + (j + 0.5) * 0.01; if (lado > 0 ? vc <= 0 : vc >= 0) continue; vs.Add(Math.Abs(vc)); fs.Add(lado * Med(g[j])); ns.Add(g[j].Count); }
+        return vs.Count >= 6 ? Joelho(vs, fs, ns) : null; };
+      var gb = faixas(b); var jC = joelhoLado(gb, 1); var jR = joelhoLado(gb, -1); if (jC != null) jc = jC[2]; if (jR != null) jr = jR[2];
+      double sse0; b = MQf(ks, 15, linha, fL[i], out sse0); double sseSem = sse0;
+      // batente: procura o inicio entre o p90 do curso e o fim, de 5 em 5 mm
+      { var lx = new List<double>(); foreach (int k in ks) lx.Add(xL[i][k]); double x90 = Math.Max(Pct(lx, 90), cursoEst[i] + 0.015), x999 = Pct(lx, 99.9);
+        double melhor = sse0; double xbM = double.NaN; double[] bM = null;
+        for (double c = Math.Floor(x90 * 400) / 400; c < x999 - 0.004; c += 0.0025) { xb = c; double s2; var b2 = MQf(ks, 15, linha, fL[i], out s2); if (b2 != null && b2[11] > 0 && s2 < melhor) { melhor = s2; xbM = c; bM = b2; } }
+        // so vale se explica bem mais e se faz forca de verdade no fim do que foi medido (500 N no p99,9)
+        if (bM != null && (sseSem - melhor) / sseSem > 0.005 && bM[11] * Math.Pow(x999 - xbM, 2) > 500) { xb = xbM; b = bM; sse0 = melhor; } else xb = double.NaN; }
+      co[i] = b; jcR[i] = jc; jrR[i] = jr; xbR[i] = xb;
+      double syy = 0, my = 0; foreach (int k in ks) my += fL[i][k]; my /= ks.Length; foreach (int k in ks) syy += (fL[i][k] - my) * (fL[i][k] - my);
+      double sa = 0; foreach (int k in ks) sa += aL[i][k] * aL[i][k]; sa = Math.Sqrt(sa / ks.Length); bool muOk = sa > 4 && b[9] > 5 && b[9] < 150; // a massa nao suspensa so aparece com buracos (curso acelerando)
+      double r2 = 1 - sse0 / syy, rms = Math.Sqrt(Math.Max(0, sse0) / ks.Length);
+      double sgH = 1; { double c = Corr(Col(46 + i), aLat, k => v[k] > 8); double c2 = Corr(Col(46 + o), aLat, k => v[k] > 8); if (!double.IsNaN(c) && !double.IsNaN(c2)) sgH = c > c2 ? 1 : -1; } // a roda de fora comprime: o sinal do centro de rolagem sai disso
+      L("  " + RD[i] + ": mola " + F(b[1], 0) + " N/m  barra " + F(b[2], 0) + " N/m  centro de rolagem " + F(sgH * b[3], 3) + " m  massa nao suspensa " + (muOk ? F(b[9], 1) + " kg" : "- (sem buracos que bastem: curso acelerando " + F(sa, 1) + " m/s2)")
+        + "\n      amortecedor: compressao " + F(b[5], 0) + " ate " + F(jc, 3) + " m/s, depois " + F(b[6], 0) + "; retorno " + F(b[7], 0) + " ate " + F(jr, 3) + " m/s, depois " + F(b[8], 0) + " N.s/m"
+        + "\n      batente: " + (double.IsNaN(xb) ? "nao aparece nas amostras" : "a partir de " + F(xb * 1000, 0) + " mm (" + F((fim[i] - xb) * 1000, 0) + " mm antes do fim), " + F(b[11] / 1e6, 1) + "e6 N/m2 (" + F(b[11] * 1e-4, 0) + " N a 1 cm, " + F(b[11] * 9e-4, 0) + " N a 3 cm)")
+        + "\n      R2 " + F(r2, 3) + ", erro tipico " + F(rms, 0) + " N, n " + ks.Length + (avL != null ? ", aceleracao vertical x" + F(b[10], 1) : ""));
+      co[i] = (double[])b.Clone(); co[i][3] = sgH * b[3]; if (!muOk) co[i][9] = double.NaN;
+      dTab[i] = new[] { new List<double>(), new List<double>() };
+      { var gb2 = faixas(b); for (int j = 0; j < 300; j++) if (gb2[j] != null) foreach (var q in gb2[j]) { dTab[i][0].Add(-1.5 + (j + 0.5) * 0.01); dTab[i][1].Add(q); } } }
+    var bvT = new[] { -1.5, -1, -0.6, -0.4, -0.25, -0.15, -0.1, -0.05, -0.02, 0, 0.02, 0.05, 0.1, 0.15, 0.25, 0.4, 0.6, 1, 1.5 };
+    for (int e = 0; e < 2; e++) { var xs = new List<double>(); var ys = new List<double>(); for (int s = 0; s < 2; s++) if (dTab[2 * e + s] != null) { xs.AddRange(dTab[2 * e + s][0]); ys.AddRange(dTab[2 * e + s][1]); }
+      if (xs.Count > 200) L(Tab("   eixo " + (e == 0 ? "dianteiro" : "traseiro") + ", forca do amortecedor (sobra depois de tirar o resto do ajuste): velocidade do curso (m/s) -> forca (N)", bvT, xs, ys, 30, 2, 0)); }
+    // valores por eixo (media das duas rodas)
+    var eixo = new double[2][]; var jcE = new double[2]; var jrE = new double[2]; var xbE = new double[2];
+    for (int e = 0; e < 2; e++) { var a = co[2 * e]; var b = co[2 * e + 1]; if (a == null && b == null) continue; if (a == null) a = b; if (b == null) b = a;
+      eixo[e] = new double[12]; for (int j = 0; j < 12; j++) eixo[e][j] = double.IsNaN(a[j]) ? b[j] : double.IsNaN(b[j]) ? a[j] : 0.5 * (a[j] + b[j]);
+      int ia = co[2 * e] != null ? 2 * e : 2 * e + 1, ib = co[2 * e + 1] != null ? 2 * e + 1 : 2 * e; jcE[e] = 0.5 * (jcR[ia] + jcR[ib]); jrE[e] = 0.5 * (jrR[ia] + jrR[ib]);
+      var xbs = new List<double>(); for (int s = 0; s < 2; s++) if (!double.IsNaN(xbR[2 * e + s])) xbs.Add(xbR[2 * e + s]); xbE[e] = xbs.Count > 0 ? xbs.Average() : double.NaN;
+      if (xbs.Count == 0) eixo[e][11] = 0; }
+    // --- cambagem ---
+    var cam = new double[4][]; bool camViva = false; for (int i = 0; i < 4; i++) { cam[i] = Col(42 + i); if (Std(cam[i]) > 1e-5) camViva = true; }
+    if (!camViva) L("\n  cambagem: canal parado (" + string.Join("/", Enumerable.Range(0, 4).Select(i => F(cam[i][0] * 180 / Math.PI, 2))) + " graus)");
+    else { L("\n  -- Cambagem (graus, como o jogo grava) --");
+      for (int i = 0; i < 4; i++) { var X = new List<double[]>(); var Y = new List<double>(); double sm = Math.Max(steerMax, 1e-3);
+        for (int k = 0; k < N; k += 3) if (v[k] > 3 && load[i][k] > 100) { X.Add(new[] { 1, susp[i][k] - cursoEst[i], steer[k] / sm }); Y.Add(cam[i][k] * 180 / Math.PI); }
+        if (Y.Count < 300) continue; var b = MQ(X, Y); if (b == null) continue; var l = new List<double>(); for (int k = 0; k < N; k += 5) if (v[k] < 0.1) l.Add(cam[i][k] * 180 / Math.PI);
+        L("  " + RD[i] + ": " + F(b[0], 2) + " graus no curso parado" + (l.Count > 20 ? " (parado de fato: " + F(Med(l), 2) + ")" : "") + "; " + (b[1] >= 0 ? "+" : "") + F(b[1] * 0.01, 3) + " graus a cada 10 mm comprimindo; " + (b[2] >= 0 ? "+" : "") + F(b[2], 2) + " graus com o volante no batente (steer positivo)"); } }
+    // --- alturas ---
+    var rh = new[] { Col(67), Col(68) }; var cgh = Col(55); double ktMed = double.NaN; var kts = new List<double>();
+    L("\n  -- Alturas (m) --");
+    for (int e = 0; e < 2; e++) { string nm = e == 0 ? "dianteira" : "traseira"; if (Std(rh[e]) < 1e-6) { L("  altura " + nm + " (rideHeight): canal parado em " + F(rh[e][0], 3)); continue; }
+      var lp = new List<double>(); var la = new List<double>(); for (int k = 0; k < N; k += 3) { if (v[k] < 0.1) lp.Add(rh[e][k]); else if (v[k] > 3) la.Add(rh[e][k]); }
+      var X = new List<double[]>(); var Y = new List<double>(); int a = 2 * e, b2 = 2 * e + 1;
+      for (int k = 0; k < N; k += 3) if (v[k] > 3 && load[a][k] > 100 && load[b2][k] > 100) { X.Add(new[] { 1, 0.5 * (xL[a][k] + xL[b2][k]), 0.5 * (fL[a][k] + fL[b2][k]) }); Y.Add(rh[e][k]); }
+      var bb = Y.Count > 300 ? MQ(X, Y) : null;
+      L("  altura " + nm + ": parado " + F(Med(lp), 3) + "; andando p1 " + F(Pct(la, 1), 3) + ", p50 " + F(Med(la), 3) + ", p99 " + F(Pct(la, 99), 3)
+        + (bb != null ? "; por mm de curso " + F(bb[1], 2) + " mm (-1 = curso medido na roda)" + (bb[2] < -1e-7 ? "; pneu: " + F(-1 / bb[2], 0) + " N/m" : "") : ""));
+      if (bb != null && bb[2] < -1e-7) kts.Add(-1 / bb[2]); }
+    if (kts.Count > 0) ktMed = kts.Average();
+    { var lp = new List<double>(); var la = new List<double>(); for (int k = 0; k < N; k += 3) { if (v[k] < 0.1) lp.Add(cgh[k]); else if (v[k] > 3) la.Add(cgh[k]); }
+      if (Std(cgh) < 1e-6) L("  altura do CG (cgHeight): constante em " + F(cgh[0], 3) + " m"); else L("  altura do CG (cgHeight): parado " + F(Med(lp), 3) + " m; andando p1 " + F(Pct(la, 1), 3) + ", p50 " + F(Med(la), 3) + ", p99 " + F(Pct(la, 99), 3)); }
+    // --- rolagem e arfagem ---
+    L("\n  -- Rolagem e arfagem da carroceria --");
+    var sm4 = new double[4][]; var lm4 = new double[4][]; for (int i = 0; i < 4; i++) { sm4[i] = Media(susp[i], 0.15); lm4[i] = Media(load[i], 0.15); }
+    var aLatF = Media(aLat, 0.15); var aLonF = Media(aLon, 0.15); double gradRol = double.NaN, gradRolC = double.NaN;
+    { var X = new List<double[]>(); var Y = new List<double>(); var xs = new List<double>(); var ys = new List<double>();
+      for (int k = 0; k < N; k += 3) { if (v[k] < 8 || !Firme[k] || Math.Abs(dr[k]) > 0.3 || Math.Abs(aLonF[k]) > 3) continue; double ph = 0.5 * ((sm4[0][k] - sm4[1][k]) / tf + (sm4[2][k] - sm4[3][k]) / tr);
+        X.Add(new[] { aLatF[k] / GR, 1 }); Y.Add(ph); xs.Add(Math.Abs(aLatF[k]) / GR); ys.Add(ph * Math.Sign(aLatF[k]) * 180 / Math.PI); }
+      var b = Y.Count > 300 ? MQ(X, Y) : null;
+      if (b != null) { double sg = Math.Sign(b[0]); for (int j = 0; j < ys.Count; j++) ys[j] *= sg; gradRol = Math.Abs(b[0]) * 180 / Math.PI;
+        L("  rolagem pelos cursos: " + F(gradRol, 2) + " graus por g (n " + Y.Count + ")");
+        L(Tab("   |aceleracao lateral| (g) -> rolagem para fora (graus):", new[] { 0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.5 }, xs, ys, 30, 1, 2)); }
+      var rol = Col(54);
+      if (Std(rol) > 1e-6) { var rf = Media(rol, 0.15); var X2 = new List<double[]>(); var Y2 = new List<double>();
+        for (int k = 0; k < N; k += 3) { if (v[k] < 8 || !Firme[k] || Math.Abs(dr[k]) > 0.3 || Math.Abs(aLonF[k]) > 3) continue; X2.Add(temRampa ? new[] { aLatF[k] / GR, sPh[k], 1 } : new[] { aLatF[k] / GR, 1 }); Y2.Add(rf[k]); }
+        var b2 = Y2.Count > 300 ? MQ(X2, Y2) : null;
+        if (b2 != null) { gradRolC = Math.Abs(b2[0]) * 180 / Math.PI; L("  rolagem da carroceria (canal roll" + (temRampa ? ", descontada a inclinacao da estrada, que entra x" + F(b2[1], 2) : "") + "): " + F(gradRolC, 2) + " graus por g, com o pneu"); } } }
+    double hTr = double.NaN;
+    for (int lado = 0; lado < 2; lado++) { // 0 freando, 1 acelerando (o trecho perto de zero entra nos dois)
+      var X = new List<double[]>(); var Yf = new List<double>(); var Yr = new List<double>(); var Ysf = new List<double>(); var Ysr = new List<double>(); var Yp = new List<double>();
+      for (int k = 0; k < N; k += 3) { if (v[k] < 5 || !Firme[k] || Math.Abs(aLatF[k]) > 1 || Math.Abs(steer[k]) > 0.05 * Math.Max(steerMax, 1e-3) || Math.Abs(dr[k]) > 0.3) continue;
+        double a = aLonF[k]; if (lado == 0 ? a > 0.3 : a < -0.3) continue;
+        X.Add(new[] { a, v[k] * v[k], lm4[0][k] + lm4[1][k] + lm4[2][k] + lm4[3][k], 1 }); Yf.Add(lm4[0][k] + lm4[1][k]); Yr.Add(lm4[2][k] + lm4[3][k]); // a carga total entra para tirar as subidas e descidas
+        double sf2 = 0, sr2 = 0; for (int i = 0; i < 4; i++) { double kw = co[i] != null ? co[i][1] : kw4[i]; double q = kw * sm4[i][k]; var ce = eixo[i / 2]; if (ce != null && !double.IsNaN(xbE[i / 2]) && sm4[i][k] > xbE[i / 2]) q += ce[11] * Math.Pow(sm4[i][k] - xbE[i / 2], 2); if (i < 2) sf2 += q; else sr2 += q; }
+        Ysf.Add(sf2); Ysr.Add(sr2); Yp.Add((sm4[0][k] + sm4[1][k] - sm4[2][k] - sm4[3][k]) / (2 * Lwb)); }
+      if (X.Count < 300) continue; int nA = 0; foreach (var x in X) if (lado == 0 ? x[0] < -1 : x[0] > 1) nA++; if (nA < 100) continue;
+      var bF = MQ(X, Yf); var bR = MQ(X, Yr); var bSf = MQ(X, Ysf); var bSr = MQ(X, Ysr); var bP = MQ(X, Yp); if (bF == null || bR == null || bSf == null || bSr == null || bP == null) continue;
+      double T = 0.5 * (bR[0] - bF[0]), h = T * Lwb / massa; if (lado == 0) hTr = h; // transferencia: media da frente e de tras (a carga total fica de fora)
+      double pf = -bSf[0] / T, pr = bSr[0] / T;
+      L("  " + (lado == 0 ? "freando" : "acelerando") + ": transferencia " + F(T, 1) + " N por m/s2 -> altura do CG " + F(h, 3) + " m; arfagem pelos cursos " + F(bP[0] * GR * 180 / Math.PI, 2) + " graus por g (nariz para baixo +)"
+        + "\n      parte levada pelas molas: frente " + F(100 * pf, 0) + "%, tras " + F(100 * pr, 0) + "% -> anti-" + (lado == 0 ? "mergulho" : "levantamento") + " na frente ~" + F(100 * (1 - pf), 0) + "% e anti-" + (lado == 0 ? "levantamento" : "agachamento") + " atras ~" + F(100 * (1 - pr), 0)
+        + "% (erro de uns 10% com buracos; o simulador nao tem anti e nele isso da perto de 0; num carro real a massa nao suspensa leva uns " + F(100 * 4 * 40 * 0.32 / (T * Lwb), 0) + "% por fora das molas)"); }
+    // --- frequencias e "para o simulador" ---
+    L("\n  -- Frequencias (com a massa suspensa de cada canto = carga parada / g - massa nao suspensa) --");
+    for (int e = 0; e < 2; e++) { var c = eixo[e]; if (c == null) continue; double muE = double.IsNaN(c[9]) ? 40 : c[9]; double ms = 0.5 * (cargaEst[2 * e] + cargaEst[2 * e + 1]) / GR - muE; if (ms < 50) continue;
+      double kr = !double.IsNaN(ktMed) ? c[1] * ktMed / (c[1] + ktMed) : c[1]; double fCorpo = Math.Sqrt(kr / ms) / (2 * Math.PI), z = 0.5 * (c[5] + c[7]) / (2 * Math.Sqrt(kr * ms));
+      L("  " + (e == 0 ? "frente" : "tras") + ": carroceria " + F(fCorpo, 2) + " Hz" + (double.IsNaN(ktMed) ? " (sem o pneu)" : " (com o pneu)") + ", amortecimento " + F(z, 2) + " do critico no lento"
+        + (!double.IsNaN(ktMed) && c[9] > 5 ? "; roda pulando " + F(Math.Sqrt((c[1] + ktMed) / c[9]) / (2 * Math.PI), 1) + " Hz" : "") + (double.IsNaN(c[9]) ? " (massa nao suspensa suposta: 40 kg)" : "")); }
+    L("\n  -- Para o simulador (dados/carros/impreza_s3/suspensao_*.json, com razao de alavanca " + F(MR, 2) + ": mola e amortecedor = valor na roda / " + F(MR * MR, 4) + ", joelho x " + F(MR, 2) + ") --");
+    for (int e = 0; e < 2; e++) { var c = eixo[e]; if (c == null) continue; double m2 = MR * MR; double fe = 0.5 * (fim[2 * e] + fim[2 * e + 1]);
+      string s = "\"curso_m\": " + F(fe, 3) + ", \"mola_n_m\": " + F(c[1] / m2, 0) + ", \"barra_n_m\": " + F(c[2], 0) + ", \"centro_rolagem_m\": " + F(c[3], 3)
+        + (!double.IsNaN(xbE[e]) ? ", \"batente_inicio_antes_do_fim_m\": " + F(fe - xbE[e], 3) + ", \"batente_rigidez_n_m2\": " + F(c[11], 0) : "")
+        + ", \"amortecedor\": { \"compressao_lenta\": " + F(c[5] / m2, 0) + ", \"compressao_rapida\": " + F(c[6] / m2, 0) + ", \"retorno_lento\": " + F(c[7] / m2, 0) + ", \"retorno_rapido\": " + F(c[8] / m2, 0) + ", \"joelho_m_s\": " + F(0.5 * (jcE[e] + jrE[e]) * MR, 3) + " }";
+      L("  " + (e == 0 ? "dianteira" : "traseira") + ": " + s); res["suspensao " + (e == 0 ? "dianteira" : "traseira") + " (arquivo do simulador)"] = s; }
+    { var mus = new List<double>(); for (int e = 0; e < 2; e++) if (eixo[e] != null && !double.IsNaN(eixo[e][9])) mus.Add(eixo[e][9]);
+      var pr = new List<string>(); if (mus.Count > 0) pr.Add("\"massa_nao_suspensa_kg\": " + F(mus.Average(), 1)); if (!double.IsNaN(ktMed)) pr.Add("\"rigidez_vertical_n_m\": " + F(ktMed, 0));
+      string s = (pr.Count > 0 ? string.Join(", ", pr) : "") + (!double.IsNaN(hTr) ? (pr.Count > 0 ? "; " : "") + "carro.json \"cg_altura_m\": " + F(hTr, 3) : "");
+      if (s.Length > 0) { L("  " + (pr.Count > 0 ? "rodas.json " : "") + s); res["rodas e CG (arquivo do simulador)"] = s; }
+      if (!double.IsNaN(gradRol)) res["rolagem (graus por g): cursos; carroceria"] = F(gradRol, 2) + "; " + F(gradRolC, 2); }
   }
   // ---------- pneus: ajuste do modelo de pneu do simulador às forças medidas ----------
   static double Suave(double e0, double e1, double x) { double t = Math.Max(0, Math.Min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }

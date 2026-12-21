@@ -67,6 +67,8 @@ function estatico(carro, pista) {
   wstr(b, 68, carro, 33); wstr(b, 134, pista, 33);
   wstr(b, 200, 'Fulano', 33); wstr(b, 266, 'Detal', 33);
   b.writeInt32LE(7500, 412); b.writeFloatLE(60, 416);
+  // curso máximo da suspensão e raio do pneu, por roda
+  for (let i = 0; i < 4; i++) { b.writeFloatLE(params.suspensoes[i >> 1].curso, 420 + 4 * i); b.writeFloatLE(params.R, 436 + 4 * i); }
   return b;
 }
 function grafico(pid, status) {
@@ -138,6 +140,27 @@ function fisica(c) {
   f(208, yaw);
   f(288, 20); f(292, 26); // temperatura do ar e do chão (°C)
   f(212, Math.asin(Math.max(-1, Math.min(1, c.ex.y)))); f(216, Math.asin(Math.max(-1, Math.min(1, c.ez.y))) * sx);
+  // Canais só para conferir a análise da suspensão (o simulador não tem cambagem):
+  // cambagem sintética (frente -1,5° com -0,35° a cada 10 mm comprimindo e 3° no batente do
+  // volante pelo cáster; trás -1° e -0,2° a cada 10 mm), altura do CG acima do chão e altura do
+  // assoalho (15 cm acima do chão no CG parado) na frente e atrás.
+  for (let i = 0; i < 4; i++) {
+    const r = c.rodas[i], dx = (r.x - r.s.xs) * 1000;
+    const graus = r.eixo === 0 ? -1.5 - 0.035 * dx - 3 * r.lado * c.entrada.direcao : -1 - 0.02 * dx;
+    f(168 + 4 * i, graus * Math.PI / 180);
+  }
+  f(220, c.pos.y - est.altura(c.pos.x, c.pos.z));
+  for (let e = 0; e < 2; e++) {
+    let h = 0;
+    for (const r of [c.rodas[2 * e], c.rodas[2 * e + 1]]) {
+      const by = 0.15 - params.hcg;
+      const wx = c.pos.x + c.ex.x * r.px + c.ey.x * by + c.ez.x * r.pz;
+      const wy = c.pos.y + c.ex.y * r.px + c.ey.y * by + c.ez.y * r.pz;
+      const wz = c.pos.z + c.ex.z * r.px + c.ey.z * by + c.ez.z * r.pz;
+      h += 0.5 * (wy - est.altura(wx, wz));
+    }
+    f(268 + 4 * e, h);
+  }
   f(296, c.w.z); f(300, -c.w.y * sx); f(304, c.w.x * sx);
   f(364, 0);
   // canais de conferência (só no sintético): forças verdadeiras dos pneus no corpo, por massa
@@ -216,3 +239,10 @@ console.log('gravado', saida, (buf.length / 1e6).toFixed(1), 'MB', 't=', t.toFix
 console.log('verdade: R', params.R, 'relações', params.marchas.relacoes.map((r) => (r * params.marchas.final).toFixed(3)).join(' '),
   'm', params.m, 'L', params.lf + params.lr, 'kw', params.suspensoes.map((s) => s.kw.toFixed(0)).join('/'),
   'barra', params.suspensoes.map((s) => s.kBarra).join('/'), 'dirMax', (params.direcaoMax * 180 / Math.PI).toFixed(1));
+console.log('verdade da suspensão (na roda): ' + params.suspensoes.map((s, e) => {
+  const a = s.amort, m2 = s.MR * s.MR;
+  return (e === 0 ? 'frente' : 'trás') + ' amortecedor comp ' + (a.compressao_lenta * m2).toFixed(0) + '/' + (a.compressao_rapida * m2).toFixed(0)
+    + ' ret ' + (a.retorno_lento * m2).toFixed(0) + '/' + (a.retorno_rapido * m2).toFixed(0) + ' joelho ' + (a.joelho_m_s / s.MR).toFixed(3)
+    + ' m/s; batente a ' + (s.xBatente * 1000).toFixed(0) + ' mm, ' + (s.kBatente / 1e6).toFixed(1) + 'e6 N/m2; fim ' + (s.curso * 1000).toFixed(0)
+    + ' mm; parado ' + (s.xs * 1000).toFixed(1) + ' mm; centro de rolagem ' + s.hRC + ' m';
+}).join(' | ') + ' | CG total ' + params.hcgTotal + ' m, suspenso ' + params.hcg.toFixed(3) + ' m, massa não suspensa ' + params.mu + ' kg/roda, kt ' + params.rodas.kt);

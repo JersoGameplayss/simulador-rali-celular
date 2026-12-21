@@ -12,6 +12,16 @@ Nada aqui lê ou copia arquivos do jogo; só a telemetria que ele publica enquan
   Desconta a gravidade em subidas, descidas e inclinações laterais (pelos pontos de contato), descobre
   se o accG inclui a gravidade e se é medido na carroceria, desconta a força das normais inclinadas pelas
   ondulações e deixa de fora saltos e pancadas. Várias passadas na mesma especial se juntam.
+  Na suspensão, ajusta roda a roda a carga do pneu como mola + barra + parte geométrica da rolagem
+  (centro de rolagem, pela força lateral de cada roda) + amortecedor de duas inclinações (compressão e
+  retorno, com joelho) + batente + massa não suspensa vezes a aceleração do curso (e a da carroceria).
+  Também mede o curso usado e o fim de curso, a cambagem pelo curso e pelo volante, as alturas da
+  carroceria e do CG (e por elas a rigidez do pneu), a rolagem e a arfagem por g, a altura do CG pela
+  transferência de carga, quanto da transferência passa pelas molas (anti-mergulho/agachamento) e as
+  frequências, e escreve os valores no formato dos arquivos `suspensao_*.json` do simulador. Nas sessões
+  sintéticas, molas e massa não suspensa saem com 1 a 3% de erro, barras com 4 a 9%, centro de rolagem,
+  batente e rigidez do pneu perto do certo; as inclinações do amortecedor, com uns 15%: para acertar o
+  amortecedor, compare a tabela de força por velocidade com a do mesmo analisador numa sessão sintética.
 - `rali-pneus.ps1`: análise roda a roda, com a força que o ACR publica em cada pneu (força lateral,
   longitudinal e momento de alinhamento nos offsets 592/608/624 da página de física, mais carga,
   deriva, escorregamento e pontos de contato). Descobre sozinho qual offset é qual e os sinais, confere a
@@ -39,7 +49,9 @@ Nada aqui lê ou copia arquivos do jogo; só a telemetria que ele publica enquan
   [semaradolong]`; as quatro últimas desligam partes do pneu para conferir a análise por partes).
   Grava também a temperatura do núcleo em kelvin, como o ACR, a força de cada pneu e um
   momento de alinhamento sintético (rastro de 3,5 cm que some aos 15°); `trocar` embaralha a ordem
-  desses canais para testar a identificação. Com `verdade` e `RALI_DEPURAR=1` no analisador, compara a
+  desses canais para testar a identificação. Para conferir a suspensão, grava o curso máximo e o raio
+  na página estática, uma cambagem sintética (o simulador não tem cambagem), a altura do CG e a do
+  assoalho na frente e atrás, e imprime os valores verdadeiros de amortecedor, batente e centro de rolagem. Com `verdade` e `RALI_DEPURAR=1` no analisador, compara a
   força medida com a verdadeira dos pneus.
 - `compactar.py`: `python3 compactar.py [entrada.ps1] [prefixo]` gera `<entrada>.min.ps1` (só ASCII,
   sem comentários) e as partes `<prefixo>N.txt` de até 27.500 bytes para enviar.
