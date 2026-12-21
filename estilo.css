@@ -124,11 +124,11 @@ body[data-rotacao="-90"] #app { --sa-t: env(safe-area-inset-left, 0px); --sa-r: 
 #escorregamento { position: absolute; bottom: calc(16px + var(--sa-b)); left: calc(50% + 128px);
   display: grid; grid-template-columns: 9px 9px; gap: 7px 13px; padding: 6px 8px; border-radius: 8px; background: rgba(5, 14, 38, 0.45); }
 /* na cabine o painel do carro mostra o giro: marcha e velocidade vão para o canto, fora do volante */
-body.cabine #painel { left: calc(46px + var(--sa-l)); transform: none; width: 150px; grid-template-columns: 52px 1fr; }
+body.cabine #painel { left: calc(112px + var(--sa-l)); transform: none; width: 150px; grid-template-columns: 52px 1fr; }
 body.cabine #marcha { width: 52px; height: 52px; font-size: 32px; border-width: 2px; }
 body.cabine #velocidade b { font-size: 30px; }
 body.cabine #giro, body.cabine #giro-num { display: none; }
-body.cabine #escorregamento { left: calc(46px + var(--sa-l)); bottom: calc(84px + var(--sa-b)); }
+body.cabine #escorregamento { left: calc(112px + var(--sa-l)); bottom: calc(84px + var(--sa-b)); }
 #escorregamento i { width: 9px; height: 20px; border-radius: 3px; background: rgba(255, 255, 255, 0.18); position: relative; overflow: hidden; }
 #escorregamento i::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--v, 0) * 100%);
   background: var(--c, #7fd36b); }
@@ -153,7 +153,8 @@ body.cabine #escorregamento { left: calc(46px + var(--sa-l)); bottom: calc(84px 
 .barra-pedal.acelerador { right: calc(5px + var(--sa-r)); }
 .barra-pedal.acelerador i { background: #7fd36b; }
 .barra-pedal.acelerador span { right: 0; }
-#b-fm { position: absolute; left: calc(22px + var(--sa-l)); top: 50%; transform: translateY(-50%); }
+/* freio de mão no pé da tela, longe de onde o polegar fica freando */
+#b-fm { position: absolute; left: calc(40px + var(--sa-l)); bottom: calc(6px + var(--sa-b)); }
 #b-marchas { position: absolute; right: calc(22px + var(--sa-r)); top: 50%; transform: translateY(-50%); display: flex;
   flex-direction: column; gap: 14px; }
 #toque .redondo { background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.25); }
