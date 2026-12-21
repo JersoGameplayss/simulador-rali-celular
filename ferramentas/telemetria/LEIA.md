@@ -56,6 +56,13 @@ Nada aqui lê ou copia arquivos do jogo; só a telemetria que ele publica enquan
   com o nome de cada arquivo: `carro`, `suspensao_dianteira`, `suspensao_traseira`, `rodas`...), para
   passar valores candidatos pelo mesmo analisador e comparar com o ACR. Com `verdade` e `RALI_DEPURAR=1` no analisador, compara a
   força medida com a verdadeira dos pneus.
+- `calibrar-suspensao.mjs`: `node calibrar-suspensao.mjs relatorio_acr.txt [--voltas 6] [--plana] [--aplicar]`
+  acerta os arquivos de suspensão do simulador para que o mesmo analisador meça nele o que mediu no
+  ACR: grava sessões sintéticas com valores candidatos, mede, corrige cada valor pela razão (ou pela
+  diferença) e fica com a mediana das estimativas, o que cancela os vieses do método. Numa sessão
+  sintética de valores conhecidos, molas e massa voltam com 1 a 3% de erro, barras 4%, amortecedor
+  rápido 2%, lento na média 3% (a divisão entre compressão e retorno lentos atrás ainda erra uns 20%),
+  pneu 1%, CG 1 cm. `--aplicar` grava os números nos arquivos do carro. Uns 35 s por volta.
 - `compactar.py`: `python3 compactar.py [entrada.ps1] [prefixo]` gera `<entrada>.min.ps1` (só ASCII,
   sem comentários) e as partes `<prefixo>N.txt` de até 27.500 bytes para enviar.
 
