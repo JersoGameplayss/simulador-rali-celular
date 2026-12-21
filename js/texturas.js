@@ -299,12 +299,13 @@ export function texAsfalto(tam = 512) {
   return cor;
 }
 
-export function texCascalho(tam = 512) {
-  const w = tam, h = tam, r = rngDe(23);
+export function texCascalho(tam = 512, opc = {}) {
+  const w = tam, h = tam, r = rngDe(opc.semente ?? 23);
+  const F = opc.fundo || [150, 132, 104];
   const n1 = fbm(w, h, r, 4, 5), n2 = fbm(w, h, r, 32, 2), estria = fbm(w, h, r, 40, 2, 10), sulco = fbm(w, h, r, 6, 3, 4);
   const areia = fbm(w, h, r, 128, 1);
   // cores das pedras: quase todas acinzentadas/beges, pouca pedra branca
-  const cores = [[170, 158, 138], [132, 120, 102], [104, 96, 84], [150, 140, 124], [156, 134, 106], [120, 112, 104], [186, 178, 162], [140, 126, 110]];
+  const cores = opc.cores || [[170, 158, 138], [132, 120, 102], [104, 96, 84], [150, 140, 124], [156, 134, 106], [120, 112, 104], [186, 178, 162], [140, 126, 110]];
   // trilhas (as rodas tiram as pedras e afundam), crista solta no meio e cordão de
   // pedras nas bordas; o desenho das trilhas ondula um pouco ao longo da estrada
   const ondulaDe = (x, y) => (sulco(x, y) - 0.5) * 0.035;
@@ -328,9 +329,9 @@ export function texCascalho(tam = 512) {
       // fundo: finos de terra (com grão de areia), um pouco mais escuros e
       // acinzentados nas trilhas, com marcas de pneu ao longo da estrada
       const e = estria(x, y) - 0.5, ar = (areia(x, y) - 0.5) * 18;
-      let R = 150 + k * 255 - trilha * (12 + e * 30) + ar;
-      let G = 132 + k * 230 - trilha * (10 + e * 26) + ar * 0.9;
-      let B = 104 + k * 200 - trilha * (5 + e * 18) + ar * 0.7;
+      let R = F[0] + k * 255 - trilha * (12 + e * 30) + ar;
+      let G = F[1] + k * 230 - trilha * (10 + e * 26) + ar * 0.9;
+      let B = F[2] + k * 200 - trilha * (5 + e * 18) + ar * 0.7;
       let H = 0.5 - 0.08 * trilha + 0.05 * crista + 0.08 * borda + (b2 - 0.5) * 0.03 + e * 0.02 * trilha + ar * 0.0008;
       const hp = A[i];
       if (hp > 0) {
@@ -388,17 +389,18 @@ export function texGrama(tam = 512) {
 }
 
 // Terra batida com pedriscos (valas, barrancos, acostamento de terra)
-export function texTerra(tam = 512) {
+export function texTerra(tam = 512, opc = {}) {
   const [c, ctx] = tela(tam, tam);
-  const r = rngDe(53);
+  const r = rngDe(opc.semente ?? 53);
   const n1 = fbm(tam, tam, r, 4, 5), n2 = fbm(tam, tam, r, 24, 3);
+  const F = opc.fundo || [118, 98, 72];
   pintar(ctx, tam, tam, (x, y) => {
     const a = n1(x, y), b = n2(x, y);
     const k = (a - 0.5) * 0.16 + (b - 0.5) * 0.08;
-    return [118 + k * 255, 98 + k * 220, 72 + k * 170];
+    return [F[0] + k * 255, F[1] + k * 220, F[2] + k * 170];
   });
-  const cores = [[150, 136, 116], [96, 84, 68], [170, 160, 142], [120, 100, 80]];
-  for (let i = 0; i < tam * tam / 14; i++) {
+  const cores = opc.cores || [[150, 136, 116], [96, 84, 68], [170, 160, 142], [120, 100, 80]];
+  for (let i = 0; i < tam * tam / (opc.pedras ?? 14); i++) {
     const [R, G, B] = cores[Math.floor(r() * cores.length)];
     const rad = 0.5 + r() * r() * 2.4, ry = rad * (0.6 + r() * 0.4), rot = r() * 3;
     const x = r() * tam, y = r() * tam;
@@ -570,16 +572,19 @@ export function texArvores(w = 256, h = 512) {
 
 // Touceira de capim: folhas finas que afinam na ponta, verdes e algumas secas,
 // mais claras nas pontas
-export function texCapim(w = 256, h = 128) {
+export function texCapim(w = 256, h = 128, opc = {}) {
   const [c, ctx] = tela(w, h);
-  const r = rngDe(211);
+  const r = rngDe(opc.semente ?? 211);
+  const parteSeca = opc.seca ?? 0.2;
+  const verdeBase = opc.verde || [70, 104, 40], verdePonta = opc.verdePonta || [128, 156, 66];
+  const secaBase = opc.secaBase || [150, 136, 82], secaPonta = opc.secaPonta || [196, 182, 120];
   ctx.clearRect(0, 0, w, h);
   for (let i = 0; i < 420; i++) {
     const x = w * (0.5 + (r() + r() + r() - 1.5) * 0.36), comp = h * (0.3 + r() * 0.66) * (1 - Math.abs(x / w - 0.5) * 0.9);
     const a = -Math.PI / 2 + (x / w - 0.5) * 1.3 + (r() - 0.5) * 0.5;
-    const seca = r() < 0.2, v = 0.75 + r() * 0.5;
+    const seca = r() < parteSeca, v = 0.75 + r() * 0.5;
     const ex = x + Math.cos(a) * comp, ey = h + Math.sin(a) * comp, mx = x + Math.cos(a) * comp * 0.5 + (r() - 0.5) * 6, my = h + Math.sin(a) * comp * 0.55;
-    const base = seca ? [150, 136, 82] : [70, 104, 40], ponta = seca ? [196, 182, 120] : [128, 156, 66];
+    const base = seca ? secaBase : verdeBase, ponta = seca ? secaPonta : verdePonta;
     const larg = 1.2 + r() * 1.4;
     const g = ctx.createLinearGradient(x, h, ex, ey);
     g.addColorStop(0, corRGBA(base[0] * v * 0.7, base[1] * v * 0.7, base[2] * v * 0.7));
@@ -613,13 +618,14 @@ export function texNuvem(w = 256, h = 128, semente = 5) {
 // Faixa de montanhas ao longe para fechar o horizonte (repete em volta). A base
 // some na névoa da cor do horizonte, igual à neblina da cena, para emendar com
 // o terreno. No anel da cena, o horizonte fica a 67,5% da altura da imagem.
-export function texMontanhas(w = 1024, h = 256, nevoa = 0xc9d8e6) {
+export function texMontanhas(w = 1024, h = 256, nevoa = 0xc9d8e6, cores = null) {
   const [c, ctx] = tela(w, h);
   const r = rngDe(77);
+  const cc = cores || [[128, 146, 170], [98, 118, 128], [62, 84, 74]];
   const camadas = [
-    { amp: 0.40, base: 0.64, cor: [128, 146, 170], ondas: 3 },
-    { amp: 0.27, base: 0.69, cor: [98, 118, 128], ondas: 6 },
-    { amp: 0.15, base: 0.73, cor: [62, 84, 74], ondas: 13 },
+    { amp: 0.40, base: 0.64, cor: cc[0], ondas: 3 },
+    { amp: 0.27, base: 0.69, cor: cc[1], ondas: 6 },
+    { amp: 0.15, base: 0.73, cor: cc[2], ondas: 13 },
   ];
   for (const cam of camadas) {
     const fases = Array.from({ length: 4 }, () => r() * Math.PI * 2);
@@ -749,14 +755,15 @@ export function texMacro(tam = 256) {
 }
 
 // Rocha: cinza com veios, manchas de líquen e pontos escuros (mapa esférico da pedra)
-export function texRocha(tam = 256) {
+export function texRocha(tam = 256, opc = {}) {
   const [c, ctx] = tela(tam, tam);
-  const r = rngDe(331);
+  const r = rngDe(opc.semente ?? 331);
   const n1 = fbm(tam, tam, r, 4, 5), n2 = fbm(tam, tam, r, 16, 3), veio = fbm(tam, tam, r, 6, 3, 0.25);
+  const base = opc.base ?? 128, fl = opc.liquen ?? 1, fv = opc.veio ?? 1;
   pintar(ctx, tam, tam, (x, y) => {
     const a = n1(x, y), b = n2(x, y), v = Math.abs(veio(x, y) - 0.5);
-    let g = 128 + (a - 0.5) * 70 + (b - 0.5) * 40 - Math.max(0, 0.04 - v) * 900;
-    const liquen = Math.max(0, (b - 0.62) * 4) * (a > 0.5 ? 1 : 0.3);
+    let g = base + (a - 0.5) * 70 + (b - 0.5) * 40 - Math.max(0, 0.04 - v) * 900 * fv;
+    const liquen = fl * Math.max(0, (b - 0.62) * 4) * (a > 0.5 ? 1 : 0.3);
     return [g * (1 - liquen * 0.3) + 150 * liquen * 0.3, g * (1 - liquen * 0.3) + 160 * liquen * 0.3, g * 0.96 * (1 - liquen * 0.3) + 110 * liquen * 0.3];
   });
   for (let i = 0; i < 500; i++) {
@@ -765,4 +772,199 @@ export function texRocha(tam = 256) {
     circulo(ctx, tam, tam, r() * tam, r() * tam, 0.6 + r() * 1.2, 0.6 + r(), 0);
   }
   return textura(c);
+}
+
+// ---------- Grécia: chão seco, cascalho claro, oliveiras, ciprestes, pinheiros e arbustos ----------
+// Chão de encosta mediterrânea no verão: capim seco cor de palha, manchas de terra
+// clara, tufos escuros de arbusto baixo e pedrinhas de calcário.
+export function texChaoSeco(tam = 512) {
+  const [c, ctx] = tela(tam, tam);
+  const r = rngDe(401);
+  const n1 = fbm(tam, tam, r, 4, 5), n2 = fbm(tam, tam, r, 16, 3), terra = fbm(tam, tam, r, 3, 4);
+  pintar(ctx, tam, tam, (x, y) => {
+    const a = n1(x, y), b = n2(x, y), t = terra(x, y);
+    const nu = Math.max(0, Math.min(1, (t - 0.5) * 3.2));          // terra nua
+    let R = 166 + (b - 0.5) * 46 + (a - 0.5) * 30, G = 146 + (b - 0.5) * 40 + (a - 0.5) * 24, B = 94 + (b - 0.5) * 24;
+    R = R * (1 - nu) + (178 + (a - 0.5) * 30) * nu; G = G * (1 - nu) + (160 + (a - 0.5) * 26) * nu; B = B * (1 - nu) + (128 + (a - 0.5) * 20) * nu;
+    return [R, G, B];
+  });
+  ctx.lineCap = 'round';
+  // talos de capim seco (palha, alguns cinza-esverdeados)
+  for (let i = 0; i < tam * tam / 9; i++) {
+    const x = r() * tam, y = r() * tam, l = 2 + r() * 6, a = -Math.PI / 2 + (r() - 0.5) * 1.4;
+    const v = r();
+    ctx.strokeStyle = v < 0.55 ? corRGBA(196 + r() * 30, 176 + r() * 24, 112 + r() * 20, 0.7)
+      : v < 0.85 ? corRGBA(140 + r() * 30, 124 + r() * 20, 80, 0.6) : corRGBA(120, 128, 92, 0.55);
+    ctx.lineWidth = 0.6 + r() * 0.7;
+    for (const dx of [0, -tam, tam]) for (const dy of [0, -tam, tam]) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < -8 || xx > tam + 8 || yy < -8 || yy > tam + 8) continue;
+      ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx + Math.cos(a) * l, yy + Math.sin(a) * l); ctx.stroke();
+    }
+  }
+  // tufos escuros de arbusto rasteiro (tomilho, carrasco) e pedrinhas claras
+  for (let i = 0; i < 70; i++) {
+    const x = r() * tam, y = r() * tam, rad = 1.5 + r() * r() * 5;
+    ctx.fillStyle = 'rgba(40,36,20,0.35)';
+    circulo(ctx, tam, tam, x + 1, y + 1.2, rad, rad * 0.8, 0);
+    for (let k = 0; k < 9; k++) {
+      ctx.fillStyle = corRGBA(64 + r() * 30, 78 + r() * 30, 44 + r() * 16, 0.9);
+      circulo(ctx, tam, tam, x + (r() - 0.5) * rad * 1.4, y + (r() - 0.5) * rad * 1.1, rad * (0.3 + r() * 0.35), rad * (0.25 + r() * 0.3), r() * 3);
+    }
+  }
+  for (let i = 0; i < tam * tam / 60; i++) {
+    const rad = 0.5 + r() * r() * 2.6, x = r() * tam, y = r() * tam, v = 0.85 + r() * 0.25;
+    ctx.fillStyle = 'rgba(60,50,36,0.3)';
+    circulo(ctx, tam, tam, x + 0.6, y + 0.7, rad, rad * 0.75, 0);
+    ctx.fillStyle = corRGBA(212 * v, 204 * v, 188 * v);
+    circulo(ctx, tam, tam, x, y, rad, rad * 0.75, r() * 3);
+  }
+  return textura(c);
+}
+
+// Oliveira: tronco curto, torto e rachado, que se abre em braços; copa larga e baixa
+// de folhas miúdas verde-acinzentadas (prateadas por baixo), com vãos. Ocupa a metade
+// de baixo da coluna (fica quadrada no jogo).
+function oliveira(ctx, x0, w, h, r) {
+  const cx = x0 + w / 2, base = h, topoTronco = h * 0.8;
+  // troncos entrelaçados
+  for (let t = 0; t < 3; t++) {
+    const dx = (t - 1) * w * 0.035, curva = (r() - 0.5) * w * 0.12;
+    ctx.strokeStyle = t === 1 ? '#5f554b' : '#4c443c'; ctx.lineWidth = w * (0.05 - t * 0.008);
+    ctx.beginPath(); ctx.moveTo(cx + dx, base);
+    ctx.bezierCurveTo(cx + dx + curva, h * 0.92, cx - dx - curva, h * 0.86, cx + dx * 2 + (r() - 0.5) * w * 0.1, topoTronco);
+    ctx.stroke();
+  }
+  // braços até a copa
+  const pontas = [];
+  for (let k = 0; k < 7; k++) {
+    const lado = k % 2 ? 1 : -1, alc = w * (0.12 + r() * 0.3);
+    const ex = cx + lado * alc, ey = h * (0.6 + r() * 0.12);
+    ctx.strokeStyle = '#564c42'; ctx.lineWidth = 2.5 + r() * 2;
+    ctx.beginPath(); ctx.moveTo(cx + (r() - 0.5) * 8, topoTronco + 4);
+    ctx.quadraticCurveTo(cx + lado * alc * 0.4, h * 0.72, ex, ey); ctx.stroke();
+    pontas.push([ex, ey]);
+  }
+  // copa: nuvens de folhinhas em vários bolos, mais claras em cima à esquerda
+  const bolos = [[cx, h * 0.62, w * 0.42, h * 0.11]];
+  for (const [px, py] of pontas) bolos.push([px, py - h * 0.01, w * (0.12 + r() * 0.08), h * (0.05 + r() * 0.03)]);
+  for (const [bx, by, rx, ry] of bolos) {
+    const n = Math.round(rx * ry * 0.5);
+    for (let q = 0; q < n; q++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r());
+      const px = bx + Math.cos(a) * rx * d, py = by + Math.sin(a) * ry * d;
+      const buraco = Math.sin(px * 0.13 + Math.cos(py * 0.09) * 3) * Math.cos(py * 0.11 + px * 0.04);
+      if (buraco > 0.6 && d > 0.3) continue;
+      const luz = (1.05 - 0.4 * ((py - by) / ry) - 0.2 * ((px - bx) / rx)) * (0.78 + 0.4 * r());
+      const prata = r() < 0.3;
+      ctx.fillStyle = prata ? corRGBA(168 * luz, 174 * luz, 150 * luz, 0.95) : corRGBA(104 * luz, 116 * luz, 76 * luz, 0.95);
+      ctx.beginPath(); ctx.ellipse(px, py, 1.4 + r() * 2.2, 0.8 + r() * 1.1, r() * 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+// Cipreste: coluna estreita em forma de chama, verde muito escuro e denso.
+function cipreste(ctx, x0, w, h, r) {
+  const cx = x0 + w / 2, topo = h * 0.02, base = h * 0.97;
+  const larg = (t) => w * 0.16 * Math.sin(Math.PI * Math.pow(t, 0.75)) * (t < 0.92 ? 1 : 1 - (t - 0.92) * 6) + w * 0.01;
+  tronco(ctx, cx, h, base - h * 0.04, w * 0.018, w * 0.012, '#3d3128');
+  ctx.fillStyle = 'rgb(18,34,20)';
+  ctx.beginPath(); ctx.moveTo(cx, topo);
+  for (let k = 0; k <= 40; k++) { const t = k / 40; ctx.lineTo(cx + larg(t) * (0.85 + r() * 0.2), topo + (base - topo) * t); }
+  for (let k = 40; k >= 0; k--) { const t = k / 40; ctx.lineTo(cx - larg(t) * (0.85 + r() * 0.2), topo + (base - topo) * t); }
+  ctx.closePath(); ctx.fill();
+  for (let q = 0; q < 5200; q++) {
+    const t = Math.pow(r(), 0.9), y = topo + (base - topo) * t, lw = larg(t);
+    const xr = (r() * 2 - 1), px = cx + xr * lw;
+    const luz = (1.0 - 0.45 * xr) * (0.8 + 0.4 * r()) * (0.9 + 0.2 * (1 - t));
+    ctx.fillStyle = corRGBA(34 * luz, 60 * luz, 34 * luz, 0.95);
+    ctx.beginPath(); ctx.ellipse(px, y, 1.5 + r() * 2, 2 + r() * 2.5, (r() - 0.5) * 0.8, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// Pinheiro-de-alepo: tronco cinza que entorta, copa aberta e irregular em tufos
+// verde-claros acinzentados, no terço de cima.
+function pinheiroAlepo(ctx, x0, w, h, r) {
+  const cx = x0 + w / 2, inclina = (r() < 0.5 ? -1 : 1) * w * (0.06 + r() * 0.1);
+  const eixo = (y) => cx + inclina * Math.pow(Math.max(0, (h - y) / (h * 0.62)), 1.4);
+  ctx.fillStyle = '#5e5145';
+  ctx.beginPath();
+  for (let k = 0; k <= 20; k++) { const y = h - k / 20 * h * 0.62; ctx.lineTo(eixo(y) - w * (0.045 - k * 0.0014), y); }
+  for (let k = 20; k >= 0; k--) { const y = h - k / 20 * h * 0.62; ctx.lineTo(eixo(y) + w * (0.045 - k * 0.0014), y); }
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(40,32,26,0.5)'; ctx.lineWidth = 1;
+  for (let k = 0; k < 30; k++) { const y = h * (0.45 + r() * 0.53); ctx.beginPath(); ctx.moveTo(eixo(y) - 4, y); ctx.lineTo(eixo(y) + 3, y + 3); ctx.stroke(); }
+  // braços abertos em leque e tufos em camadas, copa larga e irregular
+  const tufos = [];
+  for (let k = 0; k < 13; k++) {
+    const yb = h * (0.3 + 0.24 * r()), lado = r() < 0.5 ? -1 : 1, alc = w * (0.08 + r() * 0.34);
+    const sx = eixo(yb), ex = sx + lado * alc, ey = yb - h * (0.03 + r() * 0.1);
+    ctx.strokeStyle = '#54473b'; ctx.lineWidth = 2 + r() * 2;
+    ctx.beginPath(); ctx.moveTo(sx, yb + 6); ctx.quadraticCurveTo(sx + lado * alc * 0.5, yb - h * 0.01, ex, ey); ctx.stroke();
+    tufos.push([ex, ey, w * (0.1 + r() * 0.1), h * (0.04 + r() * 0.03)]);
+    if (r() < 0.6) tufos.push([sx + lado * alc * 0.55, yb - h * 0.03, w * (0.08 + r() * 0.06), h * (0.03 + r() * 0.02)]);
+  }
+  tufos.push([eixo(h * 0.25), h * 0.2, w * 0.2, h * 0.06]);
+  for (const [tx, ty, rx0, ry0] of tufos) {
+    for (let b = 0; b < 4; b++) {
+      const bx = tx + (r() - 0.5) * rx0, by = ty + (r() - 0.5) * ry0 * 0.8, rx = rx0 * (0.55 + r() * 0.4), ry = ry0 * (0.55 + r() * 0.4);
+      for (let q = 0; q < 120; q++) {
+        const a = r() * Math.PI * 2, d = Math.sqrt(r());
+        const px = bx + Math.cos(a) * rx * d, py = by + Math.sin(a) * ry * d;
+        const luz = (1.02 - 0.55 * ((py - by) / ry) - 0.2 * ((px - bx) / rx)) * (0.8 + 0.4 * r());
+        ctx.fillStyle = corRGBA(80 * luz, 106 * luz, 66 * luz, 0.95);
+        ctx.beginPath(); ctx.ellipse(px, py, 2 + r() * 3, 1.2 + r() * 1.6, (r() - 0.5) * 1.2, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+}
+
+// Arbusto do mato baixo (lentisco, carrasco): moita densa e arredondada, verde
+// escuro com reflexos, alguns galhos secos. Ocupa o quarto de baixo da coluna.
+function arbusto(ctx, x0, w, h, r) {
+  const alto = h * 0.24;
+  const bolos = [];
+  // fileira de baixo encostada no chão e bolos de cima, mais altos no meio
+  for (let k = 0; k < 8; k++) { const u = 0.1 + (k + r() * 0.8) / 8 * 0.8, ry = alto * (0.18 + r() * 0.1); bolos.push([x0 + w * u, h - ry * 0.7, w * (0.07 + r() * 0.05), ry]); }
+  for (let k = 0; k < 10; k++) {
+    const u = 0.15 + r() * 0.7, perfil = Math.sin(Math.PI * u);
+    bolos.push([x0 + w * u, h - alto * (0.3 + 0.5 * perfil * (0.6 + r() * 0.4)), w * (0.06 + r() * 0.07), alto * (0.16 + r() * 0.14)]);
+  }
+  for (const [bx, by, rx, ry] of bolos) {
+    for (let q = 0; q < Math.round(rx * ry * 1.6); q++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r());
+      const px = bx + Math.cos(a) * rx * d, py = by + Math.sin(a) * ry * d;
+      if (py > h - 1) continue;
+      const luz = (1.08 - 0.55 * ((py - by) / ry) - 0.2 * ((px - bx) / rx)) * (0.7 + 0.5 * r()) * (0.75 + 0.25 * (1 - (py - (h - alto)) / alto));
+      const seco = r() < 0.07;
+      ctx.fillStyle = seco ? corRGBA(150 * luz, 128 * luz, 84 * luz, 0.95) : corRGBA(60 * luz, 80 * luz, 44 * luz, 0.95);
+      ctx.beginPath(); ctx.ellipse(px, py, 1.3 + r() * 1.8, 0.9 + r() * 1.3, r() * 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+export function texArvoresGregas(w = 256, h = 512) {
+  const [c, ctx] = tela(w * 4, h);
+  ctx.clearRect(0, 0, w * 4, h);
+  oliveira(ctx, 0, w, h, rngDe(503));
+  cipreste(ctx, w, w, h, rngDe(521));
+  pinheiroAlepo(ctx, w * 2, w, h, rngDe(547));
+  arbusto(ctx, w * 3, w, h, rngDe(563));
+  const t = textura(c, false);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+// Tudo o que muda no cenário da Grécia (desenhado só quando o primeiro estágio de lá é montado)
+export function texturasGrecia() {
+  return {
+    grama: texChaoSeco(),
+    terra: texTerra(512, { semente: 611, fundo: [172, 156, 128], pedras: 9,
+      cores: [[214, 208, 194], [190, 180, 162], [152, 140, 120], [200, 176, 146]] }),
+    cascalho: texCascalho(512, { semente: 617, fundo: [176, 162, 138],
+      cores: [[210, 202, 186], [186, 174, 154], [162, 150, 130], [222, 216, 202], [194, 172, 144], [152, 142, 128], [232, 226, 212], [180, 154, 126]] }),
+    arvores: texArvoresGregas(),
+    capim: texCapim(256, 128, { semente: 619, seca: 0.82, secaBase: [156, 138, 84], secaPonta: [214, 196, 132], verde: [86, 98, 56], verdePonta: [130, 138, 84] }),
+    rocha: texRocha(256, { semente: 631, base: 176, liquen: 0.25, veio: 0.35 }),
+  };
 }

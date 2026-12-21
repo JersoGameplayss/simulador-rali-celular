@@ -18,7 +18,8 @@ import { Giro } from './giro.js';
   const CHAVE = 'rali-ajustes-v1';
   const PADRAO = {
     cambio: 'manual', direcao: 'giro', camera: 0, voz: 1, antecedencia: 4.5, zona: 0.06, linear: 1.4, reducao: 0.45,
-    escorregamento: 1, telemetria: 0, qualidade: 1.5, volume: 0.8, semente: 1,
+    escorregamento: 1, telemetria: 0, qualidade: 1.5, volume: 0.8, semente: 1, regiao: 'misto',
+    estrada: 'loutraki', invertido: 0, nivelar: 1,
   };
   const temToque = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
@@ -67,6 +68,13 @@ import { Giro } from './giro.js';
     $('b-marchas').hidden = aj.cambio === 'auto';
     if (jogo.carro) jogo.carro.blipNaReducao = aj.cambio === 'auto';
     for (const b of document.querySelectorAll('[data-cambio]')) b.setAttribute('aria-checked', String(b.dataset.cambio === aj.cambio));
+    for (const b of document.querySelectorAll('[data-regiao]')) b.setAttribute('aria-checked', String(b.dataset.regiao === aj.regiao));
+    for (const b of document.querySelectorAll('[data-estrada]')) b.setAttribute('aria-checked', String(b.dataset.estrada === aj.estrada));
+    for (const b of document.querySelectorAll('[data-nivelar]')) b.setAttribute('aria-pressed', String(!!aj.nivelar));
+    $('invertido').checked = !!aj.invertido;
+    $('linha-estrada').hidden = aj.regiao !== 'grecia';
+    $('invertido').parentElement.hidden = aj.estrada === 'gerado';
+    $('linha-semente').hidden = aj.regiao === 'grecia' && aj.estrada !== 'gerado';
     $('b-centro').hidden = aj.direcao !== 'giro';
     som.definirVolume(aj.volume);
     if (imagem) { imagem.modoCamera = aj.camera; imagem.definirQualidade(aj.qualidade); }
@@ -83,15 +91,46 @@ import { Giro } from './giro.js';
   // ---------- estágio ----------
   const fmtKm = (m) => (m / 1000).toFixed(1).replace('.', ',') + ' km';
   let timerEstagio = 0;
+  const ehReal = () => aj.regiao === 'grecia' && aj.estrada !== 'gerado';
+  function pedirEstagio() {
+    salvar();
+    $('largar').disabled = true;
+    $('info-estagio').textContent = ehReal() ? 'Carregando a estrada…' : 'Gerando o estágio…';
+    clearTimeout(timerEstagio);
+    timerEstagio = setTimeout(() => montarEstagio(), 250);
+  }
   function trocarSemente(n) {
     n = Math.max(1, Math.min(99999, Math.round(Number(n) || 1)));
-    aj.semente = n; $('semente').value = String(n); salvar();
-    $('largar').disabled = true; $('info-estagio').textContent = 'Gerando o estágio…';
-    clearTimeout(timerEstagio);
-    timerEstagio = setTimeout(() => montarEstagio(n), 250);
+    aj.semente = n; $('semente').value = String(n);
+    pedirEstagio();
   }
-  function montarEstagio(n) {
-    const est = new Estagio(n, dados.superficies);
+  // Estradas de verdade (dados/estagios/*.json): baixadas uma vez por sessão
+  const estradas = new Map();
+  function lerEstrada(id) {
+    if (!estradas.has(id)) {
+      estradas.set(id, fetch(`dados/estagios/${id}.json`).then((r) => {
+        if (!r.ok) throw new Error(`não achei a estrada ${id}`);
+        return r.json();
+      }));
+    }
+    return estradas.get(id);
+  }
+  let pedidoEstagio = 0;
+  async function montarEstagio() {
+    const meu = ++pedidoEstagio;
+    let est, falhou = false;
+    if (ehReal()) {
+      try {
+        const D = await lerEstrada(aj.estrada);
+        if (meu !== pedidoEstagio) return;
+        est = new Estagio(0, dados.superficies, { real: D, invertido: !!aj.invertido });
+      } catch {
+        estradas.delete(aj.estrada);
+        if (meu !== pedidoEstagio) return;
+        falhou = true;
+      }
+    }
+    if (!est) est = new Estagio(aj.semente, dados.superficies, { tema: aj.regiao });
     jogo.est = est;
     jogo.notas = gerarNotas(est);
     jogo.copiloto = new Copiloto(jogo.notas);
@@ -100,8 +139,25 @@ import { Giro } from './giro.js';
     const total = est.fim - est.inicio;
     const asf = Math.max(0, est.sT - est.inicio);
     const curvas = jogo.notas.filter((x) => x.tipoNota === 'curva').length;
-    $('info-estagio').textContent = `${fmtKm(total)}: ${fmtKm(asf)} de asfalto e ${fmtKm(total - asf)} de cascalho, ${curvas} curvas` +
-      (est.sSalto > 0 ? ', um salto (bom a uns 75 km/h).' : '.');
+    $('fonte-estagio').hidden = !est.real;
+    if (est.real) {
+      const grampos = jogo.notas.filter((x) => x.tipo === 'hairpin').length;
+      let lo = Infinity, hi = -Infinity;
+      for (let i = est.inicio; i <= est.fim; i++) { lo = Math.min(lo, est.py[i]); hi = Math.max(hi, est.py[i]); }
+      $('info-estagio').textContent = `${est.nome}, ${est.local}: ${fmtKm(total)} de terra pela estrada de verdade, ${grampos} grampos, ` +
+        `${curvas} curvas, de ${Math.round(est.altitudeLargada + lo)} a ${Math.round(est.altitudeLargada + hi)} m de altitude. ${est.descricao}`;
+      $('fonte-estagio').textContent = 'Traçado: © colaboradores do OpenStreetMap (ODbL). Relevo: Copernicus DEM GLO-30 (UE e ESA).';
+    } else if (est.tema === 'grecia') {
+      const grampos = jogo.notas.filter((x) => x.tipo === 'hairpin').length;
+      let subida = 0;
+      for (let i = est.inicio + 1; i <= est.fim; i++) subida += Math.max(0, est.py[i] - est.py[i - 1]);
+      $('info-estagio').textContent = `${est.nome}: ${fmtKm(total)} de cascalho de montanha, ${grampos} grampos, ${curvas} curvas, ` +
+        `${Math.round(subida)} m de subida. Estrada estreita, pedra solta, barranco de um lado.` +
+        (falhou ? ' (A estrada de verdade não carregou, sem internet? Este é um estágio gerado.)' : '');
+    } else {
+      $('info-estagio').textContent = `${fmtKm(total)}: ${fmtKm(asf)} de asfalto e ${fmtKm(total - asf)} de cascalho, ${curvas} curvas` +
+        (est.sSalto > 0 ? ', um salto (bom a uns 75 km/h).' : '.');
+    }
     $('largar').disabled = false; $('largar').textContent = 'Largar';
     aplicarAjustes();
   }
@@ -121,7 +177,7 @@ import { Giro } from './giro.js';
   const emMoldura = (() => { try { return window.self !== window.top; } catch { return true; } })();
   let avisoGiro = false;
   function ligarGiro() {
-    if (!temToque || aj.direcao !== 'giro') return;
+    if (!temToque || (aj.direcao !== 'giro' && !aj.nivelar)) return;
     giro.ligar();
     // sem dados do sensor: esterça arrastando o dedo
     setTimeout(() => {
@@ -199,7 +255,7 @@ import { Giro } from './giro.js';
     const est = jogo.est;
     const media = (est.fim - est.inicio) / jogo.tempoFinal * 3.6;
     $('tempo-final').textContent = fmtTempo(jogo.tempoFinal);
-    $('resumo-final').textContent = `Estágio ${aj.semente} · média ${media.toFixed(1).replace('.', ',')} km/h · máxima ${Math.round(jogo.velMax)} km/h` +
+    $('resumo-final').textContent = `${est.real ? est.nome : est.nome ? est.nome + ' (Grécia ' + aj.semente + ')' : 'Estágio ' + aj.semente} · média ${media.toFixed(1).replace('.', ',')} km/h · máxima ${Math.round(jogo.velMax)} km/h` +
       (jogo.recolocacoes ? ` · ${jogo.recolocacoes} volta(s) à estrada` : '');
     $('c-aviso').textContent = '';
   }
@@ -216,7 +272,9 @@ import { Giro } from './giro.js';
   async function baixarTelemetria(saida) {
     if (!telemetria.linhas) { saida.textContent = 'Ainda não há telemetria gravada.'; return; }
     const blob = new Blob([telemetria.csv()], { type: 'text/csv' });
-    const nome = `rali_impreza_estagio${aj.semente}_${dataLocal()}.csv`;
+    const est = jogo.est;
+    const qual = est.real ? `${est.id}${est.invertido ? '_invertido' : ''}` : `${aj.regiao === 'grecia' ? 'grecia' : 'estagio'}${aj.semente}`;
+    const nome = `rali_impreza_${qual}_${dataLocal()}.csv`;
     if (downloads) {
       try {
         await downloads.save({ filename: nome, data: blob });
@@ -406,6 +464,7 @@ import { Giro } from './giro.js';
     }
     if (avisoRe) { avisoRe = false; aviso('Ré: o freio anda para trás, o acelerador volta à 1ª', 2.2); }
     orientar();
+    imagem.rolagem = rolagemTela();
     imagem.desenhar(c, dt);
     if (jogo.estado !== 'pausa' && jogo.estado !== 'menu') som.atualizar(c);
     if (jogo.estado !== 'menu') atualizarHud(dt);
@@ -416,6 +475,20 @@ import { Giro } from './giro.js';
   // em pé: o jogo se gira 90° sozinho. Durante o estágio o lado fica fixo, para
   // a imagem não virar quando o celular é girado como volante.
   let rotacao = 0, lado = 0, larguraAntes = 0, alturaAntes = 0;
+  // Imagem nivelada: quanto o celular está girado (sentido horário, rad) em relação à
+  // paisagem em pé, pela gravidade no plano da tela. A câmera gira junto, então a
+  // pista fica reta no mundo enquanto se esterça girando o aparelho.
+  function rolagemTela() {
+    if (!aj.nivelar || !giro.recebendo) return 0;
+    let L = lado;
+    if (!L) {
+      const o = typeof window.orientation === 'number' ? window.orientation : (screen.orientation?.angle ?? 0);
+      L = o === 90 ? 1 : (o === -90 || o === 270) ? -1 : 0;
+    }
+    if (!L) L = giro.ladoPaisagem(0);
+    return L ? L * Math.PI / 2 - giro.angulo : 0;
+  }
+
   function orientar() {
     const retrato = innerHeight > innerWidth;
     const emEstagio = jogo.estado === 'contagem' || jogo.estado === 'correndo' || jogo.estado === 'pausa' || jogo.estado === 'chegada';
@@ -507,7 +580,15 @@ import { Giro } from './giro.js';
   $('p-reiniciar').addEventListener('click', largar);
   $('p-menu').addEventListener('click', irMenu);
   $('c-repetir').addEventListener('click', largar);
-  $('c-proximo').addEventListener('click', () => { trocarSemente(aj.semente + 1); irMenu(); });
+  // próximo: nas estradas de verdade, o sentido invertido e depois a outra estrada
+  $('c-proximo').addEventListener('click', () => {
+    if (ehReal()) {
+      if (!aj.invertido) aj.invertido = 1;
+      else { aj.invertido = 0; aj.estrada = aj.estrada === 'loutraki' ? 'elatia' : 'loutraki'; }
+      aplicarAjustes(); pedirEstagio();
+    } else trocarSemente(aj.semente + 1);
+    irMenu();
+  });
   $('c-menu').addEventListener('click', irMenu);
   $('p-telemetria').addEventListener('click', () => baixarTelemetria({ set textContent(t) { aviso(t); } }));
   $('c-telemetria').addEventListener('click', () => baixarTelemetria($('c-aviso')));
@@ -519,6 +600,28 @@ import { Giro } from './giro.js';
     });
   }
   for (const b of document.querySelectorAll('[data-tela-cheia]')) b.addEventListener('click', alternarTelaCheia);
+  for (const b of document.querySelectorAll('[data-regiao]')) {
+    b.addEventListener('click', () => {
+      if (aj.regiao === b.dataset.regiao) return;
+      aj.regiao = b.dataset.regiao;
+      aplicarAjustes(); pedirEstagio();
+    });
+  }
+  for (const b of document.querySelectorAll('[data-estrada]')) {
+    b.addEventListener('click', () => {
+      if (aj.estrada === b.dataset.estrada) return;
+      aj.estrada = b.dataset.estrada;
+      aplicarAjustes(); pedirEstagio();
+    });
+  }
+  $('invertido').addEventListener('change', () => { aj.invertido = $('invertido').checked ? 1 : 0; aplicarAjustes(); pedirEstagio(); });
+  for (const b of document.querySelectorAll('[data-nivelar]')) {
+    b.addEventListener('click', () => {
+      aj.nivelar = aj.nivelar ? 0 : 1;
+      if (aj.nivelar && temToque) giro.ligar();
+      aplicarAjustes(); salvar();
+    });
+  }
   $('ajuda-fechar').addEventListener('click', () => { $('ajuda-tela').hidden = true; });
   $('ajuda-copiar').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(ENDERECO); $('ajuda-copiar').textContent = 'Endereço copiado'; }
@@ -537,17 +640,17 @@ import { Giro } from './giro.js';
     entrada.ligarToque($('toque'), { freio: $('barra-freio'), acelerador: $('barra-acel') });
     // o sensor de movimento só pode ser pedido dentro de um toque (iOS e Chrome
     // novos): pede no primeiro toque em qualquer lugar; onde não precisa, já liga
-    const pedirSensor = () => { if (temToque && aj.direcao === 'giro') giro.ligar(); };
+    const pedirSensor = () => { if (temToque && (aj.direcao === 'giro' || aj.nivelar)) giro.ligar(); };
     document.addEventListener('touchend', pedirSensor, { passive: true });
     document.addEventListener('click', pedirSensor);
-    if (temToque && aj.direcao === 'giro' && typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission !== 'function') giro.ligar();
+    if (temToque && (aj.direcao === 'giro' || aj.nivelar) && typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission !== 'function') giro.ligar();
     const ler = async (p) => { const r = await fetch(p); if (!r.ok) throw new Error(`não achei ${p}`); return r.json(); };
     dados = await carregarTudo(ler);
     params = montarParametros(dados.arq, dados.pneus, dados.superficies);
     entrada.volanteMax = params.relacaoVolante * params.direcaoMax;  // 6,5 x 30° = 195° no batente
     jogo.carro = new Carro(params);
     imagem.montarCarro(jogo.carro);
-    montarEstagio(aj.semente);
+    await montarEstagio();
     jogo.estado = 'menu';
     mostrarTela('menu');
     requestAnimationFrame(quadro);

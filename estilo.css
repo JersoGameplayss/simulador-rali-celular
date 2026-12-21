@@ -41,7 +41,8 @@ h1::after { content: ''; display: block; width: 92px; height: 6px; background: v
 h2 { font-size: 34px; }
 .sub { margin: 6px 0 14px; color: var(--suave); font-size: 15px; }
 .linha { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.linha label { font-weight: 600; }
+.linha label, .rotulo-linha { font-weight: 600; }
+.linha.regiao { margin-bottom: 10px; }
 .seletor { display: flex; gap: 8px; align-items: center; }
 .seletor input { width: 92px; height: 44px; font: 700 22px 'Saira Condensed', sans-serif; text-align: center;
   background: rgba(255, 255, 255, 0.1); color: var(--tinta); border: 2px solid rgba(255, 255, 255, 0.25); border-radius: 10px; }
@@ -62,6 +63,11 @@ button.texto { background: none; color: var(--amarelo); font-weight: 600; paddin
 .segmentado.largo { display: flex; }
 .segmentado.largo button { flex: 1; }
 .botao-tela::before { content: '⤢'; margin-right: 6px; font-weight: 700; }
+.botao-nivelar::before { content: '◯'; margin-right: 6px; font-weight: 700; }
+.botao-nivelar[aria-pressed=true]::before { content: '◉'; color: var(--amarelo); }
+.caixa { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; min-height: 40px; padding: 0 6px; }
+.caixa input { width: 20px; height: 20px; accent-color: var(--amarelo); }
+.info.fonte, .fonte { font-size: 12px; color: var(--suave); margin: -4px 0 8px; }
 .passos { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; }
 .passos b { color: var(--amarelo); font-weight: 600; }
 .tempo { font: 800 56px 'Saira Condensed', sans-serif; margin: 0; color: var(--amarelo); line-height: 1; }

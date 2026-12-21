@@ -2,7 +2,8 @@
 
 Simulador de rali para o navegador, feito para o iPhone: Subaru Impreza 555 de
 Grupo A (1995-96), física a 1 ms por passo, estágios de asfalto e cascalho
-gerados por número, notas do copiloto e cabine do carro de rali.
+gerados por número, estradas de terra de verdade da Grécia, notas do copiloto e
+cabine do carro de rali.
 
 Projeto pessoal, sem fins comerciais. Os valores do carro são provisórios, de
 fichas públicas; nada aqui vem dos arquivos do Assetto Corsa Rally.
@@ -12,7 +13,11 @@ fichas públicas; nada aqui vem dos arquivos do Assetto Corsa Rally.
 1. Abra https://jersogameplayss.github.io/simulador-rali-celular/ no Safari.
 2. Para usar o celular como volante, trave a rotação da tela em retrato
    (Central de Controle). O jogo se vira sozinho quando o celular fica deitado,
-   e a imagem não gira quando você esterça.
+   e a tela não troca de lado quando você esterça.
+   Com **Imagem nivelada** ligada (menu e pausa), a imagem gira ao contrário do
+   celular pelo sensor de movimento: o horizonte fica parado e a estrada continua
+   reta na sua frente enquanto você vira o volante. Desligada, a imagem gira
+   junto com o celular.
 3. Toque em **Largar** e permita o acesso a "Movimento e orientação".
 4. Segure o celular deitado na posição de volante reto durante a contagem: essa
    posição vira o centro. O botão ⊙ recentraliza a qualquer momento.
@@ -21,6 +26,44 @@ fichas públicas; nada aqui vem dos arquivos do Assetto Corsa Rally.
    como App Web" ligado) e jogue pelo ícone Rali. No Android, iPad e computador,
    o botão Tela cheia do menu e da pausa já resolve.
 6. Câmbio: Manual ou Automático logo abaixo do Largar (e na pausa).
+
+## Estágios
+
+- **Asfalto e terra:** estágio gerado pelo número (o mesmo número dá sempre o
+  mesmo estágio), começa no asfalto e passa para o cascalho.
+- **Grécia (terra):**
+  - **Loutraki** (Coríntia): 10,3 km de Kallithea, na beira de Loutraki, até
+    Nea Politia, subindo a serra Gerania de 270 a 584 m.
+  - **Elatia–Zeli** (Ftiótida): 11,5 km pela estrada de terra Elatia–Zeli, de
+    240 a 721 m.
+  - **Invertido:** as duas no sentido contrário.
+  - **Gerado:** estágio grego gerado pelo número, só de terra, com grampos,
+    corte na rocha de um lado e barranco do outro.
+
+As duas estradas da Grécia são as estradas reais, ponto a ponto: o traçado vem
+do OpenStreetMap e a altitude do relevo Copernicus (30 m). As curvas e o perfil
+foram só suavizados (o mapa é uma linha de pontos e o relevo tem um ponto a cada
+30 m). O terreno dos dois lados e os morros e o mar ao redor vêm do mesmo relevo.
+
+Fontes e licenças:
+
+- Traçado: © colaboradores do OpenStreetMap, lido do Overture Maps (tema
+  transportation). Os arquivos `dados/estagios/*.json` são derivados do
+  OpenStreetMap e ficam sob a [ODbL 1.0](https://www.openstreetmap.org/copyright).
+- Relevo: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 e © Airbus Defence and
+  Space GmbH 2014-2018, fornecido pelo programa COPERNICUS da União Europeia e
+  da ESA.
+
+Para montar de novo ou acrescentar outra estrada (Python com requests, numpy,
+scipy, pyarrow, shapely, tifffile e imagecodecs):
+
+```
+python ferramentas/estagio_real.py loutraki elatia
+```
+
+Na primeira vez baixa as estradas da área (uns 4 MB) e os quadrados do relevo
+(30 a 40 MB cada) para `ferramentas/geo_dados/`. Uma estrada nova é uma entrada
+em `ESTAGIOS`, com os pontos por onde ela passa.
 
 ## Comandos no toque
 
@@ -50,4 +93,6 @@ node --test testes/*.test.js
 Equilíbrio de forças e momentos do carro inteiro, simetria, transferência de
 carga, rolagem e arfagem, aderência por superfície, marchas, velocidade máxima,
 desaceleração livre, freio de mão, queda livre, círculo de atrito, convergência
-do passo de tempo, pista inclinada e energia.
+do passo de tempo, pista inclinada e energia. Nas estradas da Grécia: comprimento
+e altitude das estradas reais, terreno sem degraus, e o piloto automático de teste
+completa os dois sentidos sem sair da estrada.

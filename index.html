@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Simulador de rali</title>
-<meta name="claude:search" content="Simulador de rali com física realista para jogar no navegador do iPhone, com controle Bluetooth, toque ou teclado. O jogador pilota um Subaru Impreza Grupo A de 1993 em estágios de asfalto e cascalho gerados por semente, com notas de copiloto, som do motor e telemetria para baixar em CSV. Visual simples em 3D com o carro azul e amarelo; parecido com jogos de rali como simuladores de PC.">
+<meta name="claude:search" content="Simulador de rali com física realista para jogar no navegador do iPhone, com controle Bluetooth, toque ou teclado. O jogador pilota um Subaru Impreza Grupo A de 1993 em estágios de asfalto e cascalho gerados por semente, ou de terra na Grécia: Loutraki e Elatia–Zeli pelas estradas de verdade (OpenStreetMap e relevo de satélite) e estágios gerados no mesmo estilo, com notas de copiloto, som do motor e telemetria para baixar em CSV. Visual simples em 3D com o carro azul e amarelo; parecido com jogos de rali como simuladores de PC.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -66,7 +66,25 @@
       <h1>Simulador de rali</h1>
       <p class="sub">Subaru Impreza S3 Grupo A, 1993 · fase 1</p>
     </header>
-    <div class="linha">
+    <div class="linha regiao">
+      <span class="rotulo-linha" id="rotulo-regiao">Região</span>
+      <div class="segmentado" role="radiogroup" aria-labelledby="rotulo-regiao">
+        <button type="button" role="radio" data-regiao="misto" aria-checked="true">Asfalto e terra</button>
+        <button type="button" role="radio" data-regiao="grecia" aria-checked="false">Grécia (terra)</button>
+      </div>
+    </div>
+    <div class="linha" id="linha-estrada" hidden>
+      <span class="rotulo-linha" id="rotulo-estrada">Estágio</span>
+      <div class="seletor">
+        <div class="segmentado" role="radiogroup" aria-labelledby="rotulo-estrada">
+          <button type="button" role="radio" data-estrada="loutraki" aria-checked="true">Loutraki</button>
+          <button type="button" role="radio" data-estrada="elatia" aria-checked="false">Elatia–Zeli</button>
+          <button type="button" role="radio" data-estrada="gerado" aria-checked="false">Gerado</button>
+        </div>
+        <label class="caixa"><input type="checkbox" id="invertido"> Invertido</label>
+      </div>
+    </div>
+    <div class="linha" id="linha-semente">
       <label for="semente">Estágio nº</label>
       <div class="seletor">
         <button id="sem-menos" class="redondo" aria-label="Estágio anterior">−</button>
@@ -76,6 +94,7 @@
       </div>
     </div>
     <p id="info-estagio" class="info">Gerando o estágio…</p>
+    <p id="fonte-estagio" class="fonte" hidden></p>
     <button id="largar" class="principal" disabled>Carregando…</button>
     <div class="rapidos">
       <div class="segmentado" role="radiogroup" aria-label="Câmbio">
@@ -83,6 +102,7 @@
         <button type="button" role="radio" data-cambio="manual" aria-checked="true">Manual</button>
         <button type="button" role="radio" data-cambio="auto" aria-checked="false">Automático</button>
       </div>
+      <button type="button" class="botao-nivelar texto" data-nivelar aria-pressed="true">Imagem nivelada</button>
       <button type="button" class="botao-tela texto" data-tela-cheia>Tela cheia</button>
     </div>
     <p id="status-controle" class="info">Controle: não encontrado. Ligue o controle Bluetooth e aperte um botão.</p>
@@ -147,6 +167,7 @@
       <button type="button" role="radio" data-cambio="manual" aria-checked="true">Manual</button>
       <button type="button" role="radio" data-cambio="auto" aria-checked="false">Automático</button>
     </div>
+    <button type="button" class="secundario botao-nivelar" data-nivelar aria-pressed="true">Imagem nivelada</button>
     <button type="button" class="secundario botao-tela" data-tela-cheia>Tela cheia</button>
     <button id="p-telemetria" class="secundario baixar" hidden>Baixar telemetria (CSV)</button>
     <button id="p-menu" class="secundario">Menu e ajustes</button>

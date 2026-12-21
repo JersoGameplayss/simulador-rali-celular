@@ -4,21 +4,66 @@
 // esforço do aparelho vai para a física.
 
 import * as THREE from 'three';
-import { clamp } from './fisica/vetor.js';
+import { clamp, smoothstep } from './fisica/vetor.js';
 import { ruido2 } from './estagio.js';
 import { criarImpreza, criarReflexo } from './modelo.js';
 import { criarCabine } from './cabine.js';
 import * as TX from './texturas.js';
 
-const HORIZONTE = 0xc9d8e6, ZENITE = 0x5b8ccc;
+const HORIZONTE = 0xc9d8e6;
 const DIR_SOL = new THREE.Vector3(0.4, 1, 0.3);
+// Céu, luz, névoa e cores de cada tema: misto (mata fria e úmida) e Grécia (verão
+// seco: céu mais fundo, horizonte com bruma quente, sol forte, poeira clara)
+const VISUAL = {
+  misto: { horizonte: 0xc9d8e6, zenite: 0x5b8ccc, neblina: [80, 430], ceu: 0xdfe8f2, chao: 0x4a4030, hemi: 1.25, sol: 0xfff2dd,
+    solI: 1.6, longe: 0x33412a, poeira: 0xb8a586, poeiraOp: 0.5, montanhas: null, seco: [1.18, 1.07, 0.7] },
+  grecia: { horizonte: 0xe0dacb, zenite: 0x3c7bd0, neblina: [95, 470], ceu: 0xf2eee4, chao: 0x6e5c40, hemi: 1.2, sol: 0xfff1d6,
+    solI: 2.0, longe: 0x8f7d5a, poeira: 0xd8caa8, poeiraOp: 0.6, montanhas: [[184, 176, 166], [156, 144, 124], [128, 116, 90]], seco: [1.05, 1.02, 0.94] },
+};
 const PASSO = 2;          // metros entre seções da malha da estrada
-const LADO_PTS = 14;      // pontos de cada lado no perfil do terreno
+const OFS_GRECIA = [0, 0.5, 1.0, 1.6, 2.3, 3.1, 4.1, 5.4, 7, 9.5, 13, 19, 28, 42];
+const OFS_REAL = [...OFS_GRECIA, 62, 90, 125];
+const COR_MAR = 0x4f7fa6;
+// Mancha de pinhal no relevo ao redor das estradas de verdade (0 a 1): de longe o morro
+// coberto de pinheiro é verde-escuro, não capim. 'p' é o peso dos pinheiros do estágio.
+function floresta(x, z, p) {
+  const n = 0.5 + 0.5 * (0.7 * ruido2(x / 420, z / 420, 23) + 0.3 * ruido2(x / 130, z / 130, 24));
+  return smoothstep(0.66 - 0.4 * p, 0.8 - 0.4 * p, n);
+}
+const TINTA_FLORESTA = [0.46, 0.56, 0.36];
+// Até onde (m) cada tipo de instância é desenhado: além disso fica menor que um pixel
+// ou some na neblina (a 10 m do chão uma pedra de 20 cm já não aparece a 150 m)
+const ALCANCE = { arvore: 1500, arbusto: 600, sombra: 160, capim: 160, pedrinha: 140, pedra: 500 };
 
 // Pseudoaleatório simples e repetível
 function sorteio(semente) {
   let s = (Math.abs(Math.floor(semente)) % 2147483646) + 1;
   return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+}
+
+// Dois planos cruzados, base em y = 0, com as duas faces na malha. Normais "de
+// cone" (para fora do tronco e para cima: o lado do sol fica mais claro e a
+// árvore ganha volume) ou todas para cima (capim, com a mesma luz do chão).
+function planosCruzados(w, h, u0, u1, cone) {
+  const pos = [], nor = [], uv = [];
+  for (const giro of [0, Math.PI / 2]) {
+    const c = Math.cos(giro), sn = Math.sin(giro);
+    const N = (x, y) => {
+      if (!cone) return [0, 1, 0];
+      const nx = x * c * 1.8 / w, nz = -x * sn * 1.8 / w, ny = 0.5 + 0.35 * y / h, l = Math.hypot(nx, ny, nz);
+      return [nx / l, ny / l, nz / l];
+    };
+    const v = [[-w / 2, 0, u0, 0], [w / 2, 0, u1, 0], [w / 2, h, u1, 1], [-w / 2, h, u0, 1]];
+    for (const k of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) {
+      const [x, y, uu, vv] = v[k];
+      pos.push(x * c, y, -x * sn); nor.push(...N(x, y)); uv.push(uu, vv);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return geo;
 }
 
 export class Imagem {
@@ -29,10 +74,14 @@ export class Imagem {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(HORIZONTE, 80, 430);
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 520);
-    this.scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x4a4030, 1.25));
+    this.hemi = new THREE.HemisphereLight(0xdfe8f2, 0x4a4030, 1.25);
+    this.scene.add(this.hemi);
     const sol = new THREE.DirectionalLight(0xfff2dd, 1.6);
     sol.position.copy(DIR_SOL);
     this.scene.add(sol);
+    this.sol = sol;
+    this.temaAtual = 'misto';
+    this.texG = null;
 
     // texturas: desenhadas uma vez na largada (cerca de meio segundo)
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
@@ -57,9 +106,15 @@ export class Imagem {
     this._v2 = new THREE.Vector3();
     this._m = new THREE.Matrix4();
     this._dica = { i: 0 };
+    this.rolagem = 0;           // giro do celular (rad, horário) para a imagem nivelada
     this._chao = { y: 0, nx: 0, ny: 1, nz: 0, sup: '', grip: 1, s: 0, d: 0 };
     this.estagioGrupo = null;
-    this._ceu();
+    this._ceu(VISUAL.misto);
+    // chão distante, por baixo de tudo, para não sobrar buraco além do terreno
+    const chao = new THREE.Mesh(new THREE.CircleGeometry(470, 24), new THREE.MeshBasicMaterial({ color: VISUAL.misto.longe }));
+    chao.rotation.x = -Math.PI / 2;
+    this.chaoLonge = chao;
+    this.scene.add(chao);
     this._criarSombra();
     this._poeira();
     this.redimensionar();
@@ -82,14 +137,17 @@ export class Imagem {
     const T = this.tex;
     // terreno: mistura grama e terra conforme um atributo por vértice
     const terreno = new THREE.MeshLambertMaterial({ map: T.grama, vertexColors: true });
+    this.uTerra = { value: T.terra };
+    this.uSeco = { value: new THREE.Vector3(...VISUAL.misto.seco) };
     terreno.onBeforeCompile = (sh) => {
-      sh.uniforms.mapaTerra = { value: T.terra };
+      sh.uniforms.mapaTerra = this.uTerra;
       sh.uniforms.mapaMacro = { value: T.macro };
+      sh.uniforms.fatorSeco = this.uSeco;
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float mistura;\nvarying float vMistura;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMistura = mistura;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D mapaTerra;\nuniform sampler2D mapaMacro;\nvarying float vMistura;')
+        .replace('#include <common>', '#include <common>\nuniform sampler2D mapaTerra;\nuniform sampler2D mapaMacro;\nuniform vec3 fatorSeco;\nvarying float vMistura;')
         .replace('#include <map_fragment>', `#ifdef USE_MAP
           // variação em duas escalas grandes (122 m e 634 m): tom, partes secas e
           // mistura de duas escalas da grama, para a repetição não aparecer
@@ -97,7 +155,7 @@ export class Imagem {
           vec3 mac2 = texture2D( mapaMacro, vMapUv * 0.0071 + vec2( 0.31, 0.57 ) ).rgb;
           vec4 corGrama = mix( texture2D( map, vMapUv ), texture2D( map, vMapUv * 0.37 + vec2( 0.13, 0.71 ) ), smoothstep( 0.35, 0.65, mac.b ) );
           float seco = smoothstep( 0.5, 0.8, mac2.b * 0.7 + mac.g * 0.3 );
-          corGrama.rgb *= mix( vec3( 1.0 ), vec3( 1.18, 1.07, 0.7 ), seco );
+          corGrama.rgb *= mix( vec3( 1.0 ), fatorSeco, seco );
           vec4 corTerra = texture2D( mapaTerra, vMapUv * 0.8 );
           float brilho = mix( 0.84, 1.12, mac.r * 0.6 + mac2.g * 0.4 );
           diffuseColor *= mix( corGrama, corTerra, clamp( vMistura, 0.0, 1.0 ) ) * brilho;
@@ -119,11 +177,11 @@ export class Imagem {
   }
 
   // ---------- Céu: cúpula em degradê, montanhas com névoa na base e nuvens ----------
-  _ceu() {
+  _ceu(V) {
     const g = new THREE.Group();
     const R = 480;
     const geo = new THREE.SphereGeometry(R, 24, 12);
-    const cz = new THREE.Color(ZENITE), ch = new THREE.Color(HORIZONTE), c = new THREE.Color(), cores = [];
+    const cz = new THREE.Color(V.zenite), ch = new THREE.Color(V.horizonte), c = new THREE.Color(), cores = [];
     for (let i = 0; i < geo.attributes.position.count; i++) {
       const y = geo.attributes.position.getY(i) / R;
       c.copy(ch).lerp(cz, Math.pow(Math.max(0, y), 0.5));
@@ -133,7 +191,7 @@ export class Imagem {
     const cupula = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
     cupula.renderOrder = -3;
     g.add(cupula);
-    const tm = TX.texMontanhas(1024, 256, HORIZONTE);
+    const tm = TX.texMontanhas(1024, 256, V.horizonte, V.montanhas);
     tm.repeat.set(3, 1);
     const anel = new THREE.Mesh(new THREE.CylinderGeometry(440, 440, 80, 48, 1, true),
       new THREE.MeshBasicMaterial({ map: tm, transparent: true, side: THREE.BackSide, fog: false, depthWrite: false }));
@@ -164,11 +222,41 @@ export class Imagem {
     });
     this.ceu = g;
     this.scene.add(g);
-    // chão distante, por baixo de tudo, para não sobrar buraco além do terreno
-    const chao = new THREE.Mesh(new THREE.CircleGeometry(470, 24), new THREE.MeshBasicMaterial({ color: 0x33412a }));
-    chao.rotation.x = -Math.PI / 2;
-    this.chaoLonge = chao;
-    this.scene.add(chao);
+  }
+
+  // Troca céu, luz, névoa e texturas para o tema do estágio. As texturas da Grécia
+  // são desenhadas só na primeira vez (cerca de meio segundo).
+  aplicarTema(tema) {
+    if (tema !== 'grecia') tema = 'misto';
+    if (tema === this.temaAtual) return;
+    this.temaAtual = tema;
+    const V = VISUAL[tema];
+    let T = this.tex;
+    if (tema === 'grecia') {
+      if (!this.texG) {
+        const G = TX.texturasGrecia();
+        const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+        for (const t of [G.grama, G.terra, G.cascalho, G.cascalho.normal]) t.anisotropy = aniso;
+        this.texG = { ...this.tex, ...G };
+      }
+      T = this.texG;
+    }
+    this.mat.terreno.map = T.grama;
+    this.uTerra.value = T.terra;
+    this.uSeco.value.set(...V.seco);
+    this.mat.cascalho.map = T.cascalho; this.mat.cascalho.normalMap = T.cascalho.normal;
+    this.mat.arvore.map = T.arvores; this.mat.capim.map = T.capim; this.mat.pedra.map = T.rocha;
+    this.renderer.setClearColor(V.horizonte);
+    this.scene.fog.color.set(V.horizonte); this.scene.fog.near = V.neblina[0]; this.scene.fog.far = V.neblina[1];
+    this.hemi.color.set(V.ceu); this.hemi.groundColor.set(V.chao); this.hemi.intensity = V.hemi;
+    this.sol.color.set(V.sol); this.sol.intensity = V.solI;
+    this.chaoLonge.material.color.set(V.longe);
+    this.poeira.material.color.set(V.poeira); this.poeira.material.opacity = V.poeiraOp;
+    if (this.ceu) {
+      this.scene.remove(this.ceu);
+      this.ceu.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } });
+    }
+    this._ceu(V);
   }
 
   // ---------- Estágio ----------
@@ -177,6 +265,7 @@ export class Imagem {
       this.scene.remove(this.estagioGrupo);
       this.estagioGrupo.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     }
+    this.aplicarTema(est.tema);
     this.est = est;
     this._dica.i = 0;
     const g = new THREE.Group();
@@ -198,20 +287,48 @@ export class Imagem {
 
     let yMin = Infinity;
     for (let i = 0; i < est.n; i++) yMin = Math.min(yMin, est.py[i]);
-    this.chaoLonge.position.y = yMin - 6;
+    this.chaoLonge.position.y = yMin - (est.tema === 'grecia' ? 40 : 6);
+    // estrada de verdade: o relevo ao redor aparece de longe (névoa leve de verão), e o
+    // chão distante vira o mar ou o vale mais baixo
+    const V = VISUAL[this.temaAtual];
+    this.chaoLonge.material.color.set(V.longe);
+    this.chaoLonge.scale.setScalar(1);
+    if (est.real) {
+      this.scene.fog.near = 350; this.scene.fog.far = 7500; this.camera.far = 9000;
+      const R = est.relevo;
+      let hMin = Infinity;
+      for (let k = 0; k < R.dm.length; k++) hMin = Math.min(hMin, R.dm[k] / 10);
+      const mar = hMin <= est.nivelMar + 1;
+      this.chaoLonge.position.y = mar ? est.nivelMar + 0.15 : hMin - 4;
+      if (mar) this.chaoLonge.material.color.set(COR_MAR);
+      this.chaoLonge.scale.setScalar(22);
+    } else {
+      this.scene.fog.near = V.neblina[0]; this.scene.fog.far = V.neblina[1]; this.camera.far = 520;
+    }
+    this.camera.updateProjectionMatrix();
 
     const POR_PEDACO = 50;
+    const perto = [];  // vértices do terreno detalhado e da pista: o relevo fica abaixo deles
     for (let c = 0; c < estacoes.length - 1; c += POR_PEDACO) {
       const lista = estacoes.slice(c, Math.min(estacoes.length, c + POR_PEDACO + 1));
-      g.add(new THREE.Mesh(this._terreno(est, lista), this.mat.terreno));
+      const ter = this._terreno(est, lista);
+      perto.push(ter.attributes.position.array);
+      g.add(new THREE.Mesh(ter, this.mat.terreno));
       const asf = lista.filter((s) => s <= est.sT + PASSO - 1);
       const cas = lista.filter((s) => s >= est.sT - PASSO + 1);
-      if (asf.length > 1) g.add(new THREE.Mesh(this._pista(est, asf), this.mat.asfalto));
-      if (cas.length > 1) g.add(new THREE.Mesh(this._pista(est, cas), this.mat.cascalho));
+      for (const [trecho, mat] of [[asf, this.mat.asfalto], [cas, this.mat.cascalho]]) {
+        if (trecho.length < 2) continue;
+        const pis = this._pista(est, trecho);
+        perto.push(pis.attributes.position.array);
+        g.add(new THREE.Mesh(pis, mat));
+      }
     }
+    if (est.real) for (const m of this._relevo(est, perto)) g.add(m);
     g.add(this._faixaCentral(est));
     g.add(this._marcos(est));
     for (const m of this._vegetacao(est)) g.add(m);
+    this._comAlcance = [];
+    g.traverse((o) => { if (o.userData.alcance) this._comAlcance.push(o); });
     g.add(this._portico(est, est.inicio, 0x1d4ed8, 'LARGADA'));
     g.add(this._portico(est, est.fim, 0xc81e1e, 'CHEGADA'));
     this.scene.add(g);
@@ -223,6 +340,19 @@ export class Imagem {
     const hw = est.larg[i] / 2;
     const k = est.kap[i];
     const limDentro = Math.max(hw + 3, this.raioMin[i] * 0.85);
+    if (est.tema === 'grecia') {
+      // pontos mais juntos perto da pista, onde ficam o corte na rocha e a borda do barranco;
+      // na estrada de verdade vai até 125 m, onde encontra o relevo ao redor, sem passar
+      // da metade do caminho até outro trecho da estrada (grampos, zigue-zagues)
+      const OFS = est.real ? OFS_REAL : OFS_GRECIA;
+      const lado = (sinal) => {
+        const dentro = (sinal > 0 && k > 0) || (sinal < 0 && k < 0);
+        const lim = Math.min(dentro ? limDentro : 1e9, est.folgaLado(i, sinal));
+        return OFS.map((o) => [sinal * Math.min(hw + o, Math.max(lim, hw + 0.6)), o === 0 ? 'borda' : 'encosta']);
+      };
+      const meio = [[-hw, 'pista'], [-hw / 2, 'pista'], [0, 'pista'], [hw / 2, 'pista'], [hw, 'pista']];
+      return [...lado(-1).reverse(), ...meio, ...lado(1)];
+    }
     const lado = (sinal, tal) => {
       const dentro = (sinal > 0 && k > 0) || (sinal < 0 && k < 0);
       const lim = dentro ? limDentro : 1e9;
@@ -257,7 +387,7 @@ export class Imagem {
   }
 
   _terreno(est, lista) {
-    const pos = [], cor = [], uv = [], mis = [], idx = [];
+    const pos = [], cor = [], uv = [], mis = [], idx = [], fora = [];
     let nPorLinha = 0;
     for (let a = 0; a < lista.length; a++) {
       const i = Math.min(lista[a], est.n - 2);
@@ -266,14 +396,29 @@ export class Imagem {
       const x0 = est.px[i], z0 = est.pz[i], tx = est.tx[i], tz = est.tz[i];
       const asf = est.sup[i] === 0;
       const hw = est.larg[i] / 2;
+      const grecia = est.tema === 'grecia';
       for (const [d, tipo] of perfil) {
         const y = est.alturaSD(i, 0, d, false);
         const x = x0 - tz * d, z = z0 + tx * d;
         pos.push(x, y, z);
+        fora.push(Math.abs(d) - hw);
         uv.push(x / 4.5, z / 4.5);
         const e = Math.abs(d) - hw;
         const n1 = ruido2(x / 9, z / 9, 3), n2 = ruido2(x / 2.5, z / 2.5, 4);
         let m, t;
+        if (grecia && tipo === 'encosta') {
+          const { enc, W } = est.taludeLado(i, Math.sign(d)), ac = est.acost[i], ee = e - ac;
+          if (ee <= 0.05) { m = 1; t = 0.98; }                                                   // acostamento de pedra solta
+          else if (enc > 0.25 && ee < W + 0.4) {                                                  // corte na rocha: cinza-claro
+            m = 1; const v = (0.84 + 0.06 * n1) * (0.94 + 0.08 * n2);
+            mis.push(1); cor.push(v * 0.98, v * 0.97, v * 0.95); continue;
+          } else if (enc < -0.25 && ee < W) { m = 0.6 + 0.3 * n1; t = 0.95; }                    // barranco: cascalho e terra
+          else { m = 0.18 + 0.35 * n1 + 0.1 * n2; t = 1; }                                       // encosta de capim seco
+          mis.push(clamp(m + 0.12 * n2, 0, 1));
+          const v = t * (0.92 + 0.1 * n2);
+          cor.push(v, v * (1 + 0.02 * n1), v * 0.97);
+          continue;
+        }
         if (tipo === 'pista' || tipo === 'borda') { m = 1; t = 0.95; }
         else if (tipo === 'vala') { m = asf ? clamp(1 - e / 0.9, 0.2, 1) : clamp(1.15 - e / 2.5, 0.35, 1); t = 0.92; }
         else if (tipo === 'grama') { m = (asf ? 0.08 : 0.2) + 0.25 * n1; t = 1; }
@@ -284,7 +429,15 @@ export class Imagem {
         cor.push(v, v * (1 + 0.04 * n1), v * 0.97);
       }
     }
-    const L = LADO_PTS;
+    if (est.real) {
+      // longe da pista a cor vai para a do relevo ao redor (pinhal), para não ter emenda
+      const p = est.vegetacao.pinheiros ?? 0.3;
+      for (let q = 0; q < fora.length; q++) {
+        const f = 0.8 * floresta(pos[3 * q], pos[3 * q + 2], p) * smoothstep(35, 110, fora[q]);
+        for (let c = 0; c < 3; c++) cor[3 * q + c] *= 1 + (TINTA_FLORESTA[c] - 1) * f;
+      }
+    }
+    const L = (nPorLinha - 5) / 2;   // pontos de cada lado (os 5 do meio são a pista)
     for (let a = 0; a < lista.length - 1; a++) {
       for (let j = 0; j < nPorLinha - 1; j++) {
         if (j >= L - 1 && j < L + 5) continue; // pista e emendas de largura zero
@@ -315,7 +468,7 @@ export class Imagem {
         pos.push(x0 - tz * d, est.alturaSD(i, 0, d, false), z0 + tx * d);
         uv.push(u, lista[a] / 7);
         // variação lenta de tom para a repetição não aparecer
-        const v = 0.9 + 0.07 * ruido2(lista[a] / 40, u * 2, 21) + 0.05 * ruido2(lista[a] / 9, u * 4, 22);
+        const v = (0.9 + 0.07 * ruido2(lista[a] / 40, u * 2, 21) + 0.05 * ruido2(lista[a] / 9, u * 4, 22)) * (est.sup[i] === 2 ? 1.05 : 1);
         cor.push(v, v, v);
       }
     }
@@ -387,6 +540,7 @@ export class Imagem {
 
   // Pinheiros (dois desenhos), capim na beira e pedras, tudo instanciado: 4 chamadas de desenho
   _vegetacao(est) {
+    if (est.tema === 'grecia') return this._vegetacaoGrecia(est);
     const r = sorteio(est.semente * 31 + 7);
     const arvores = [[], [], [], []], capim = [], pedras = [];
     const hVis = (s, d) => {
@@ -456,83 +610,262 @@ export class Imagem {
     }
     const malhas = [];
     const o = new THREE.Object3D(), cor = new THREE.Color();
-    // Dois planos cruzados, base em y = 0, com as duas faces na malha. Normais "de
-    // cone" (para fora do tronco e para cima: o lado do sol fica mais claro e a
-    // árvore ganha volume) ou todas para cima (capim, com a mesma luz do chão).
-    const cruzado = (w, h, u0, u1, cone) => {
-      const pos = [], nor = [], uv = [];
-      for (const giro of [0, Math.PI / 2]) {
-        const c = Math.cos(giro), sn = Math.sin(giro);
-        const N = (x, y) => {
-          if (!cone) return [0, 1, 0];
-          const nx = x * c * 1.8 / w, nz = -x * sn * 1.8 / w, ny = 0.5 + 0.35 * y / h, l = Math.hypot(nx, ny, nz);
-          return [nx / l, ny / l, nz / l];
-        };
-        const v = [[-w / 2, 0, u0, 0], [w / 2, 0, u1, 0], [w / 2, h, u1, 1], [-w / 2, h, u0, 1]];
-        for (const k of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) {
-          const [x, y, uu, vv] = v[k];
-          pos.push(x * c, y, -x * sn); nor.push(...N(x, y)); uv.push(uu, vv);
-        }
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      return geo;
-    };
+    const cruzado = planosCruzados;
     const pes = [];
     arvores.forEach((lista, esp) => {
       if (!lista.length) return;
-      const m = new THREE.InstancedMesh(cruzado(0.5, 1, esp / 4 + 0.001, (esp + 1) / 4 - 0.001, true), this.mat.arvore, lista.length);
-      lista.forEach(([x, y, z, alt, giro, q, perto], k) => {
-        o.position.set(x, y, z); o.rotation.set(0, giro, 0); o.scale.set(alt, alt, alt); o.updateMatrix();
-        m.setMatrixAt(k, o.matrix);
-        // cada árvore com um tom um pouco diferente
-        const b = 0.84 + q * 0.3;
-        m.setColorAt(k, cor.setRGB(b * (0.94 + q * 0.12), b, b * (1.05 - q * 0.14)));
-        if (perto) pes.push([x, y + 0.3, z, alt * (esp === 2 ? 0.36 : 0.3)]);
-      });
-      malhas.push(m);
+      malhas.push(...this._instancias(cruzado(0.5, 1, esp / 4 + 0.001, (esp + 1) / 4 - 0.001, true), this.mat.arvore, lista, ALCANCE.arvore,
+        (m, [x, y, z, alt, giro, q, perto], k) => {
+          o.position.set(x, y, z); o.rotation.set(0, giro, 0); o.scale.set(alt, alt, alt); o.updateMatrix();
+          m.setMatrixAt(k, o.matrix);
+          // cada árvore com um tom um pouco diferente
+          const b = 0.84 + q * 0.3;
+          m.setColorAt(k, cor.setRGB(b * (0.94 + q * 0.12), b, b * (1.05 - q * 0.14)));
+        }));
+      for (const [x, y, z, alt, , , perto] of lista) if (perto) pes.push([x, y + 0.3, z, alt * (esp === 2 ? 0.36 : 0.3)]);
     });
     // sombra macia no pé das árvores perto da estrada (prende a árvore no chão)
     if (pes.length) {
       const g = new THREE.PlaneGeometry(2, 2); g.rotateX(-Math.PI / 2);
-      const m = new THREE.InstancedMesh(g, this.mat.sombraPe, pes.length);
-      pes.forEach(([x, y, z, raio], k) => {
+      malhas.push(...this._instancias(g, this.mat.sombraPe, pes, ALCANCE.sombra, (m, [x, y, z, raio], k) => {
         o.position.set(x, y + 0.06, z); o.rotation.set(0, 0, 0); o.scale.set(raio, 1, raio); o.updateMatrix();
         m.setMatrixAt(k, o.matrix);
-      });
-      m.renderOrder = 1;
-      malhas.push(m);
+      }, 1));
     }
     if (capim.length) {
-      const m = new THREE.InstancedMesh(cruzado(1, 0.5, 0, 1, false), this.mat.capim, capim.length);
-      capim.forEach(([x, y, z, e, giro], k) => {
+      malhas.push(...this._instancias(cruzado(1, 0.5, 0, 1, false), this.mat.capim, capim, ALCANCE.capim, (m, [x, y, z, e, giro], k) => {
         o.position.set(x, y, z); o.rotation.set(0, giro, 0); o.scale.set(e * 1.4, e, e * 1.4); o.updateMatrix();
         m.setMatrixAt(k, o.matrix);
-      });
-      malhas.push(m);
+      }));
     }
-    if (pedras.length) {
-      const m = new THREE.InstancedMesh(this._geoPedra(), this.mat.pedra, pedras.length);
-      pedras.forEach(([x, y, z, e, q], k) => {
-        o.position.set(x, y - e * 0.3, z);
-        o.rotation.set((q - 0.5) * 0.6, q * 17.3, (q - 0.5) * 0.5);
-        o.scale.set(e * (1 + q * 0.6), e * (0.6 + q * 0.3), e * (1.2 - q * 0.3));
-        o.updateMatrix();
+    malhas.push(...this._pedras(pedras, true, (q) => cor.setRGB((0.82 + q * 0.3) * 1.03, 0.82 + q * 0.3, (0.82 + q * 0.3) * 0.93)));
+    return malhas;
+  }
+
+
+  // Grécia: arbustos do mato baixo por toda parte, capim seco na beira, oliveiras em
+  // manchas (no barranco e no plano), pinheiros no morro acima do corte, ciprestes
+  // soltos perto da estrada; pedras soltas no acostamento e na beira da pista, blocos
+  // no corte e no barranco. Tudo instanciado, como na mata.
+  _vegetacaoGrecia(est) {
+    const r = sorteio(est.semente * 31 + 11);
+    const esp = [[], [], [], []];   // 0 oliveira, 1 cipreste, 2 pinheiro, 3 arbusto
+    const capim = [], pedras = [];
+    const hVis = (s, d) => {
+      const i0 = Math.floor(s / PASSO) * PASSO, i1 = Math.min(i0 + PASSO, est.n - 2);
+      const h0 = this._alturaVisual(est, i0, d), h1 = this._alturaVisual(est, i1, d);
+      if (h0 === null || h1 === null) return null;
+      const t = (s - i0) / PASSO;
+      return h0 * (1 - t) + h1 * t;
+    };
+    const sr = est.sementeInterna % 1000;
+    // estrada de verdade: quantidade de cada planta pelo lugar (pinhal na Gerania,
+    // mato baixo e oliveiras em Elatia); estágio gerado: as quantidades de sempre
+    const VG = est.vegetacao || {};
+    const fArb = VG.arbustos ?? 1, fOli = VG.oliveiras ?? 1, fCip = VG.ciprestes ?? 0.035;
+    const pPinho = (enc) => (VG.pinheiros !== undefined ? VG.pinheiros * (enc > 0.25 ? 0.5 : 0.32) : (enc > 0.25 ? 0.28 : 0.08));
+    for (let s = 2; s < est.n - 4; s += 2) {
+      const i = Math.floor(s), hw = est.larg[i] / 2, k = est.kap[i], ac = est.acost[i];
+      const bosque = ruido2(s / 160, 0.5, sr + 11);
+      for (const lado of [-1, 1]) {
+        const dentro = (lado > 0 && k > 0) || (lado < 0 && k < 0);
+        const limite = Math.min(dentro ? this.raioMin[i] * 0.8 : 1e9, est.folgaLado(i, lado) - 2);
+        const { enc, W } = est.taludeLado(i, lado);
+        const add = (lista, d, margem, ...resto) => {
+          const ss = s + r() * 2;
+          if (d > limite) return;
+          const y = hVis(ss, lado * d);
+          if (y === null) return;
+          const p = est.pontoCentral(ss, lado * d);
+          if (est.real && est.pertoDeOutroTrecho(p.x, p.z, i, d, margem)) return;
+          lista.push([p.x, y, p.z, ...resto]);
+        };
+        const nA = r() < 0.75 * Math.min(1, fArb) ? (r() < 0.4 * fArb ? 2 : 1) : 0;
+        for (let a = 0; a < nA; a++) { const h = 0.7 + r() * 1.1; add(esp[3], hw + ac + 0.6 + r() * 14, 1.5, h * 4, r() * Math.PI, r(), h * 0.75); }
+        if (r() < 0.7) add(capim, hw + 0.2 + r() * (ac + 1.8), 0.6, 0.45 + r() * 0.5, r() * Math.PI);
+        if (bosque > 0.05 && enc < 0.4 && r() < 0.45 * fOli) { const h = 3.5 + r() * 2.8; add(esp[0], hw + ac + W * 0.4 + 3 + r() * 26, 3, h * 2, r() * Math.PI, r(), h * 0.55); }
+        if (r() < pPinho(enc)) { const h = 7 + r() * 7; add(esp[2], hw + ac + W + 2 + r() * 28, 3.5, h, r() * Math.PI, r(), h * 0.25); }
+        if (r() < fCip) { const h = 8 + r() * 7; add(esp[1], hw + ac + (enc > 0.25 ? W + 1 : 2) + r() * 6, 2.5, h, r() * Math.PI, r(), h * 0.09); }
+        if (r() < 0.5) add(pedras, hw + 0.1 + r() * ac, 0.2, 0.05 + r() * r() * 0.16, r());
+        if (r() < 0.12) add(pedras, hw - 0.15 - r() * 0.8, -0.3, 0.035 + r() * 0.05, r());
+        if (W > 0 && r() < 0.16) add(pedras, hw + ac + 0.4 + r() * W, 0.5, 0.45 + r() * 0.9, r());
+        // pinhal fechado: mais pinheiros de 30 a 110 m, onde o terreno vai até o relevo
+        if (est.real && (VG.pinheiros ?? 0) > 0.4 && bosque > -0.25 && r() < VG.pinheiros * 0.55) {
+          const h = 9 + r() * 7; add(esp[2], hw + 30 + r() * 80, 4, h, r() * Math.PI, r(), h * 0.25);
+        }
+      }
+    }
+    const malhas = [];
+    const o = new THREE.Object3D(), cor = new THREE.Color();
+    const pes = [];
+    esp.forEach((lista, e) => {
+      if (!lista.length) return;
+      malhas.push(...this._instancias(planosCruzados(0.5, 1, e / 4 + 0.001, (e + 1) / 4 - 0.001, true), this.mat.arvore, lista,
+        e === 3 ? ALCANCE.arbusto : ALCANCE.arvore, (m, [x, y, z, alt, giro, q], k) => {
+          o.position.set(x, y - 0.2, z); o.rotation.set(0, giro, 0); o.scale.set(alt, alt, alt); o.updateMatrix();
+          m.setMatrixAt(k, o.matrix);
+          const b = 0.86 + q * 0.26;
+          m.setColorAt(k, cor.setRGB(b * (0.96 + q * 0.08), b, b * (1.03 - q * 0.1)));
+        }));
+      for (const [x, y, z, , , q, raio] of lista) if (e !== 3 || q < 0.3) pes.push([x, y, z, raio]);
+    });
+    if (pes.length) {
+      const g = new THREE.PlaneGeometry(2, 2); g.rotateX(-Math.PI / 2);
+      malhas.push(...this._instancias(g, this.mat.sombraPe, pes, ALCANCE.sombra, (m, [x, y, z, raio], k) => {
+        o.position.set(x, y + 0.06, z); o.rotation.set(0, 0, 0); o.scale.set(raio, 1, raio); o.updateMatrix();
         m.setMatrixAt(k, o.matrix);
-        const tom = 0.82 + q * 0.3;
-        m.setColorAt(k, cor.setRGB(tom * 1.03, tom, tom * 0.93));
-      });
+      }, 1));
+    }
+    if (capim.length) {
+      malhas.push(...this._instancias(planosCruzados(1, 0.5, 0, 1, false), this.mat.capim, capim, ALCANCE.capim, (m, [x, y, z, e, giro], k) => {
+        o.position.set(x, y - 0.04, z); o.rotation.set(0, giro, 0); o.scale.set(e * 1.4, e, e * 1.4); o.updateMatrix();
+        m.setMatrixAt(k, o.matrix);
+      }));
+    }
+    malhas.push(...this._pedras(pedras, false, (q) => cor.setRGB((0.9 + q * 0.2) * 1.02, 0.9 + q * 0.2, (0.9 + q * 0.2) * 0.95)));
+    return malhas;
+  }
+
+  // Instâncias em pedaços de 400 x 400 m: a câmera só desenha os pedaços que estão na
+  // frente dela, e cada tipo só até o seu alcance (a pedrinha some antes da árvore).
+  _instancias(geo, mat, lista, alcance, por, ordem = 0) {
+    const grupos = new Map();
+    for (const it of lista) {
+      const k = Math.floor(it[0] / 400) * 65536 + Math.floor(it[2] / 400);
+      if (!grupos.has(k)) grupos.set(k, []);
+      grupos.get(k).push(it);
+    }
+    const malhas = [];
+    for (const itens of grupos.values()) {
+      const m = new THREE.InstancedMesh(geo, mat, itens.length);
+      itens.forEach((it, k) => por(m, it, k));
+      m.computeBoundingSphere();
+      m.userData.alcance = alcance;
+      m.renderOrder = ordem;
       malhas.push(m);
     }
     return malhas;
   }
 
+  // Pedras: as pequenas (beira da pista) com 20 triângulos, as grandes com 80
+  _pedras(pedras, musgoso, tom) {
+    const o = new THREE.Object3D(), malhas = [];
+    for (const grande of [false, true]) {
+      const lista = pedras.filter((p) => (p[3] > 0.3) === grande);
+      if (!lista.length) continue;
+      malhas.push(...this._instancias(this._geoPedra(musgoso, grande ? 1 : 0), this.mat.pedra, lista, grande ? ALCANCE.pedra : ALCANCE.pedrinha,
+        (m, [x, y, z, e, q], k) => {
+          o.position.set(x, y - e * 0.3, z);
+          o.rotation.set((q - 0.5) * 0.6, q * 17.3, (q - 0.5) * 0.5);
+          o.scale.set(e * (1 + q * 0.6), e * (0.6 + q * 0.3), e * (1.2 - q * 0.3));
+          o.updateMatrix();
+          m.setMatrixAt(k, o.matrix);
+          m.setColorAt(k, tom(q));
+        }));
+    }
+    return malhas;
+  }
+
+  // Relevo ao redor de uma estrada de verdade (grade de 60 m do Copernicus DEM): as
+  // montanhas, os vales e o mar que se vê do estágio. Perto da estrada afunda uns
+  // metros, por baixo do terreno detalhado da faixa; usa o mesmo material do terreno.
+  _relevo(est, perto) {
+    const R = est.relevo, { nx, nz, passo, x0, z0, dm } = R;
+    const mar = est.nivelMar;
+    const Y = new Float32Array(nx * nz), agua = new Uint8Array(nx * nz);
+    for (let k = 0; k < nx * nz; k++) {
+      Y[k] = dm[k] / 10;
+      if (Y[k] <= mar + 0.5) { agua[k] = 1; Y[k] = mar - 1.5; }
+    }
+    // A grade tem 60 m: nos grampos e nos cortes do morro um triângulo dela passaria
+    // por cima da estrada. Cada vértice do terreno detalhado e da pista empurra para
+    // baixo os três vértices do triângulo da grade em que cai, o mínimo para ficar
+    // 1,5 m abaixo dele (como só desce, uma passada basta). Longe da estrada o relevo
+    // fica como o mapa.
+    for (const P of perto) {
+      for (let q = 0; q < P.length; q += 3) {
+        const fx = (P[q] - x0) / passo, fz = (P[q + 2] - z0) / passo;
+        const gx = Math.floor(fx), gz = Math.floor(fz);
+        if (gx < 0 || gz < 0 || gx >= nx - 1 || gz >= nz - 1) continue;
+        const u = fx - gx, v = fz - gz, a = gz * nx + gx;
+        // triângulos (a, c, b) e (b, c, d), divididos pela diagonal b-c
+        let k0, k1, k2, w0, w1, w2;
+        if (u + v <= 1) { k0 = a; k1 = a + 1; k2 = a + nx; w0 = 1 - u - v; w1 = u; w2 = v; }
+        else { k0 = a + nx + 1; k1 = a + nx; k2 = a + 1; w0 = u + v - 1; w1 = 1 - u; w2 = 1 - v; }
+        const exc = w0 * Y[k0] + w1 * Y[k1] + w2 * Y[k2] - (P[q + 1] - 1.5);
+        if (exc <= 0) continue;
+        const f = exc / (w0 * w0 + w1 * w1 + w2 * w2);
+        Y[k0] -= f * w0; Y[k1] -= f * w1; Y[k2] -= f * w2;
+      }
+    }
+    const pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2);
+    const cor = new Float32Array(nx * nz * 3), mis = new Float32Array(nx * nz);
+    const pinho = est.vegetacao.pinheiros ?? 0.3;
+    for (let gz = 0; gz < nz; gz++) {
+      for (let gx = 0; gx < nx; gx++) {
+        const k = gz * nx + gx, x = x0 + gx * passo, z = z0 + gz * passo, y = Y[k];
+        pos[3 * k] = x; pos[3 * k + 1] = y; pos[3 * k + 2] = z;
+        uv[2 * k] = x / 4.5; uv[2 * k + 1] = z / 4.5;
+        const n1 = ruido2(x / 700, z / 700, 21), n2 = ruido2(x / 180, z / 180, 22);
+        mis[k] = clamp(0.25 + 0.3 * n1 + 0.15 * n2, 0, 1);
+        const v = 0.9 + 0.08 * n2;
+        const f = 0.8 * floresta(x, z, pinho);
+        cor[3 * k] = v * (1 + (TINTA_FLORESTA[0] - 1) * f);
+        cor[3 * k + 1] = v * (1 + 0.03 * n1) * (1 + (TINTA_FLORESTA[1] - 1) * f);
+        cor[3 * k + 2] = v * 0.96 * (1 + (TINTA_FLORESTA[2] - 1) * f);
+      }
+    }
+    const idx = [], idxMar = [];
+    for (let gz = 0; gz < nz - 1; gz++) {
+      for (let gx = 0; gx < nx - 1; gx++) {
+        const a = gz * nx + gx, b = a + 1, c = a + nx, d = c + 1;
+        if (agua[a] && agua[b] && agua[c] && agua[d]) idxMar.push(a, c, b, b, c, d);
+        else idx.push(a, c, b, b, c, d);
+      }
+    }
+    const malhas = [];
+    // em pedaços, para a câmera desenhar só o que vê
+    const PED = 48;
+    for (let bz = 0; bz < nz - 1; bz += PED) {
+      for (let bx = 0; bx < nx - 1; bx += PED) {
+        const sel = [];
+        for (let gz = bz; gz < Math.min(nz - 1, bz + PED); gz++) {
+          for (let gx = bx; gx < Math.min(nx - 1, bx + PED); gx++) {
+            const a = gz * nx + gx, b = a + 1, c = a + nx, d = c + 1;
+            if (!(agua[a] && agua[b] && agua[c] && agua[d])) sel.push(a, c, b, b, c, d);
+          }
+        }
+        if (!sel.length) continue;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(cor, 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        geo.setAttribute('mistura', new THREE.BufferAttribute(mis, 1));
+        geo.setIndex(sel);
+        geo.computeVertexNormals();
+        geo.computeBoundingSphere();
+        const m = new THREE.Mesh(geo, this.mat.terreno);
+        m.name = 'relevo';
+        malhas.push(m);
+      }
+    }
+    if (idxMar.length) {
+      const geo = new THREE.BufferGeometry();
+      const pm = Float32Array.from(pos);
+      for (let k = 0; k < nx * nz; k++) pm[3 * k + 1] = mar + 0.15;
+      geo.setAttribute('position', new THREE.BufferAttribute(pm, 3));
+      geo.setIndex(idxMar);
+      geo.computeVertexNormals();
+      malhas.push(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: COR_MAR })));
+    }
+    return malhas;
+  }
+
   // Pedra angulosa: icosaedro subdividido e deformado por ruído, facetado, mais
-  // escuro embaixo e com musgo em cima (cores por vértice) e textura de rocha
-  _geoPedra() {
-    const g = new THREE.IcosahedronGeometry(1, 1);
+  // escuro embaixo e com musgo em cima (cores por vértice) e textura de rocha.
+  // Sem musgo: calcário seco da Grécia.
+  _geoPedra(musgoso = true, detalhe = 1) {
+    const g = new THREE.IcosahedronGeometry(1, detalhe);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -544,7 +877,7 @@ export class Imagem {
     for (let i = 0; i < p.count; i++) {
       const y = p.getY(i), ny = nrm.getY(i);
       const ao = 0.62 + 0.38 * Math.min(1, Math.max(0, (y + 0.7) / 1.4));
-      const musgo = Math.max(0, (ny - 0.72) * 3.5);
+      const musgo = musgoso ? Math.max(0, (ny - 0.72) * 3.5) : 0;
       cores.push(ao * (1 - musgo * 0.45) + 0.42 * musgo * 0.45, ao * (1 - musgo * 0.45) + 0.55 * musgo * 0.45, ao * (1 - musgo * 0.45) + 0.25 * musgo * 0.45);
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(cores, 3));
@@ -654,7 +987,7 @@ export class Imagem {
     const cp = this.camera.position;
     const v = carro.velocidade;
     for (const r of [carro.rodas[2], carro.rodas[3], carro.rodas[0], carro.rodas[1]]) {
-      if (!r.contato || (r.sup !== 'cascalho' && r.sup !== 'grama')) continue;
+      if (!r.contato || r.sup === 'asfalto') continue;
       const taxa = (v * 0.6 + Math.abs(r.e.sx) * 40 + Math.abs(r.e.sy) * 30) * dt;
       let n = Math.floor(taxa + Math.random());
       while (n-- > 0) {
@@ -743,10 +1076,18 @@ export class Imagem {
       this.cam.iniciada = false;
     }
     if (this.modoCamera !== 2) { cam.near = 0.1; this._cab.ini = false; }
+    // imagem nivelada: a câmera gira junto com o celular, e a pista fica reta no mundo
+    if (this.rolagem) cam.rotateZ(-this.rolagem);
     cam.updateProjectionMatrix();
     this.ceu.position.copy(cam.position);
     this.chaoLonge.position.x = cam.position.x;
     this.chaoLonge.position.z = cam.position.z;
+    if (this._comAlcance) {
+      for (const m of this._comAlcance) {
+        const b = m.boundingSphere;
+        m.visible = cam.position.distanceTo(b.center) - b.radius < m.userData.alcance;
+      }
+    }
     this.renderer.render(this.scene, cam);
   }
 

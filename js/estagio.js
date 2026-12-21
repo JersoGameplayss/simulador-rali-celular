@@ -1,6 +1,10 @@
 // Estágio: estrada gerada por semente (traçado com transições suaves, perfil
 // com lombadas, cristas e um salto, inclinação lateral, valetas) e consulta de
 // altura, normal e superfície para a física. A mesma geometria alimenta a imagem.
+// Dois temas: "misto" (asfalto e depois cascalho, entre barrancos e mata) e
+// "grecia" (só cascalho: estrada estreita de montanha, grampos, subidas fortes,
+// pedra solta, corte na rocha de um lado e barranco do outro). Os estágios da
+// Grécia são originais, no estilo dos ralis de lá; não copiam traçado de jogo.
 
 import { clamp, smoothstep } from './fisica/vetor.js';
 
@@ -37,8 +41,24 @@ export function ruido2(x, y, s = 0) {
   return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
 }
 
-const SUP_ASFALTO = 0, SUP_CASCALHO = 1;
-export const NOMES_SUP = ['asfalto', 'cascalho'];
+const SUP_ASFALTO = 0, SUP_CASCALHO = 1, SUP_SOLTO = 2;
+export const NOMES_SUP = ['asfalto', 'cascalho', 'cascalho_solto'];
+
+export const TEMAS = {
+  misto: { comprimento: 4000, parteAsfalto: 0.42 },
+  grecia: { comprimento: 4600, parteAsfalto: 0, irregularidade: 1.3, detritos: 0.26 },
+};
+
+// Nomes dos estágios da Grécia (palavras gregas comuns: olival, morro de pedra,
+// moinho, pinhal...), um por número de estágio
+const NOMES_GRECIA = ['Elaiónas', 'Petrólofos', 'Anemómylos', 'Kalamiá', 'Pefkiás', 'Lithári', 'Vrachiá', 'Skoniá',
+  'Asprópetra', 'Thymári', 'Kokkinóchoma', 'Spartiá', 'Agriólefka', 'Melíssi', 'Kyparíssi', 'Rodákino'];
+export function nomeEstagio(tema, semente) {
+  if (tema !== 'grecia') return '';
+  const k = Math.max(0, Math.round(semente) - 1);
+  const volta = Math.floor(k / NOMES_GRECIA.length);
+  return NOMES_GRECIA[k % NOMES_GRECIA.length] + (volta ? ' ' + (volta + 1) : '');
+}
 
 export class Estagio {
   /**
@@ -48,11 +68,19 @@ export class Estagio {
    */
   constructor(semente, superficies, opcoes = {}) {
     this.superficies = superficies;
-    this.comprimentoAlvo = opcoes.comprimento ?? 4000;
-    this.parteAsfalto = opcoes.parteAsfalto ?? 0.42;
+    if (opcoes.real) { this._carregarReal(opcoes.real, !!opcoes.invertido); return; }
+    this.real = false;
+    this.tema = opcoes.tema === 'grecia' ? 'grecia' : 'misto';
+    const T = TEMAS[this.tema];
+    this.comprimentoAlvo = opcoes.comprimento ?? T.comprimento;
+    this.parteAsfalto = opcoes.parteAsfalto ?? T.parteAsfalto;
+    this.fatorIrreg = T.irregularidade ?? 1;
+    this.detritos = T.detritos ?? null;
+    this.nome = nomeEstagio(this.tema, semente);
     // Se a estrada passar perto dela mesma, tenta de novo com uma variação da
     // semente; cada semente pedida continua gerando sempre o mesmo estágio.
-    for (let tent = 0; tent < 60; tent++) {
+    const tentativas = this.tema === 'grecia' ? 300 : 60;
+    for (let tent = 0; tent < tentativas; tent++) {
       if (this._gerar(((semente >>> 0) * 7919 + tent * 104729) >>> 0)) break;
     }
     this.semente = semente;
@@ -71,19 +99,41 @@ export class Estagio {
     addConst(0, 90);
     let rumo = 0; // soma do ângulo de rumo
     const contraCamber = [];
+    const grecia = this.tema === 'grecia';
+    let depoisDoGrampo = 0;   // lado da curva obrigatória depois de um grampo (Grécia)
     while (kap.length < L - 120) {
       const p = r();
-      if (p > 0.4) addConst(0, Math.round(12 + Math.pow(r(), 1.8) * 170));
       // escolhe a curva
       const t = r();
-      let R, ang;
-      if (t < 0.08) { R = 14 + r() * 8; ang = (140 + r() * 35) * Math.PI / 180; }
-      else if (t < 0.32) { R = 22 + r() * 20; ang = (50 + r() * 55) * Math.PI / 180; }
-      else if (t < 0.68) { R = 42 + r() * 50; ang = (30 + r() * 55) * Math.PI / 180; }
-      else { R = 92 + r() * 120; ang = (15 + r() * 35) * Math.PI / 180; }
+      let R, ang, ladoForcado = 0;
+      if (grecia && depoisDoGrampo) {
+        // logo depois de um grampo, uma curva para o outro lado afasta a estrada
+        // do trecho de antes (senão as duas pernas correm lado a lado)
+        addConst(0, Math.round(r() * 22));
+        R = 18 + r() * 24; ang = (80 + r() * 40) * Math.PI / 180; ladoForcado = depoisDoGrampo;
+        depoisDoGrampo = 0;
+      } else if (grecia) {
+        // montanha: poucas retas e curtas, grampos, esquinas e curvas médias emendadas
+        if (p > 0.55) addConst(0, Math.round(8 + Math.pow(r(), 2.2) * 130));
+        if (t < 0.13) { R = 9 + r() * 6; ang = (150 + r() * 32) * Math.PI / 180; }
+        else if (t < 0.3) { R = 15 + r() * 9; ang = (70 + r() * 35) * Math.PI / 180; }
+        else if (t < 0.72) { R = 24 + r() * 32; ang = (35 + r() * 60) * Math.PI / 180; }
+        else { R = 56 + r() * 80; ang = (18 + r() * 40) * Math.PI / 180; }
+      } else {
+        if (p > 0.4) addConst(0, Math.round(12 + Math.pow(r(), 1.8) * 170));
+        if (t < 0.08) { R = 14 + r() * 8; ang = (140 + r() * 35) * Math.PI / 180; }
+        else if (t < 0.32) { R = 22 + r() * 20; ang = (50 + r() * 55) * Math.PI / 180; }
+        else if (t < 0.68) { R = 42 + r() * 50; ang = (30 + r() * 55) * Math.PI / 180; }
+        else { R = 92 + r() * 120; ang = (15 + r() * 35) * Math.PI / 180; }
+      }
       let lado = r() < 0.5 ? -1 : 1;
-      // mantém o rumo geral para a estrada não voltar sobre si mesma
-      if (Math.abs(rumo) > Math.PI * 0.45) lado = -Math.sign(rumo);
+      // mantém o rumo geral para a estrada não voltar sobre si mesma; na montanha,
+      // com tanta curva, segura mais e puxa de leve de volta para o rumo
+      const limRumo = Math.PI * (grecia ? 0.33 : 0.45);
+      if (grecia && rumo !== 0 && r() < 0.35 * Math.min(1, Math.abs(rumo) / limRumo)) lado = -Math.sign(rumo);
+      if (Math.abs(rumo) > limRumo) lado = -Math.sign(rumo);
+      if (ladoForcado) lado = ladoForcado;
+      if (grecia && ang > 2.5) depoisDoGrampo = -lado;
       const k = lado / R;
       const trans = Math.round(clamp(R * 0.4, 10, 35));
       const arco = Math.max(4, Math.round(R * ang - trans));
@@ -92,7 +142,7 @@ export class Estagio {
       addConst(k, arco);
       addRampa(k, 0, trans);
       rumo += k * (arco + trans);
-      if (r() < 0.12) contraCamber.push([i0, kap.length]);
+      if (r() < (grecia ? 0.18 : 0.12)) contraCamber.push([i0, kap.length]);
     }
     addConst(0, 120);
     const n = kap.length;
@@ -132,17 +182,27 @@ export class Estagio {
     const py = new Float64Array(n);
     const sr = semente % 1000;
     for (let i = 0; i < n; i++) {
-      py[i] = 14 * ruido1(i / 700, sr) + 5 * ruido1(i / 230, sr + 1) + 1.3 * ruido1(i / 70, sr + 2);
+      py[i] = grecia
+        ? 85 * ruido1(i / 1100, sr) + 24 * ruido1(i / 380, sr + 1) + 2.5 * ruido1(i / 90, sr + 2)
+        : 14 * ruido1(i / 700, sr) + 5 * ruido1(i / 230, sr + 1) + 1.3 * ruido1(i / 70, sr + 2);
     }
-    let maxRampa = 0;
-    for (let i = 1; i < n; i++) maxRampa = Math.max(maxRampa, Math.abs(py[i] - py[i - 1]));
-    if (maxRampa > 0.08) { const f = 0.08 / maxRampa; for (let i = 0; i < n; i++) py[i] *= f; }
+    // rampa máxima: 8% no misto (escala o perfil todo); na montanha corta só onde
+    // passa de 10%, para ficar com subidas e descidas longas e fortes
+    const rampaMax = grecia ? 0.10 : 0.08;
+    if (grecia) {
+      const alvo = Float64Array.from(py);
+      for (let i = 1; i < n; i++) py[i] = py[i - 1] + clamp(alvo[i] - alvo[i - 1], -rampaMax, rampaMax);
+    } else {
+      let maxRampa = 0;
+      for (let i = 1; i < n; i++) maxRampa = Math.max(maxRampa, Math.abs(py[i] - py[i - 1]));
+      if (maxRampa > rampaMax) { const f = rampaMax / maxRampa; for (let i = 0; i < n; i++) py[i] *= f; }
+    }
     const sT = Math.round(n * this.parteAsfalto);
     // cristas
-    const nCristas = 4;
+    const nCristas = grecia ? 5 : 4;
     const cristas = [];
     for (let c = 0; c < nCristas; c++) {
-      const s0 = 200 + r() * (n - 400), h = 0.8 + r() * 1.0, w = 16 + r() * 12;
+      const s0 = 200 + r() * (n - 400), h = grecia ? 0.5 + r() * 0.7 : 0.8 + r() * 1.0, w = (grecia ? 20 : 16) + r() * 12;
       cristas.push(Math.round(s0));
       for (let i = Math.max(0, Math.floor(s0 - 3 * w)); i < Math.min(n, s0 + 3 * w); i++) {
         py[i] += h * Math.exp(-(((i - s0) / w) ** 2));
@@ -150,7 +210,7 @@ export class Estagio {
     }
     // salto no cascalho, numa reta
     let sSalto = -1;
-    for (let tent = 0; tent < 200 && sSalto < 0; tent++) {
+    for (let tent = 0; tent < (grecia ? 0 : 200) && sSalto < 0; tent++) {
       const s0 = Math.floor(sT + 150 + r() * (n - sT - 400));
       let reto = true;
       for (let i = s0 - 30; i < s0 + 50; i++) if (Math.abs(kap[i]) > 1 / 250) { reto = false; break; }
@@ -188,7 +248,26 @@ export class Estagio {
       for (let j = Math.max(0, i - 10); j <= Math.min(n - 1, i + 10); j++) { soma += tb[j]; cnt++; }
       banco[i] = soma / cnt;
       sup[i] = i < sT ? SUP_ASFALTO : SUP_CASCALHO;
-      larg[i] = 6.2 + (5.4 - 6.2) * smoothstep(sT - 20, sT + 20, i);
+      larg[i] = grecia
+        // estreita (5,1 a 5,9 m) e mais larga nos grampos, como nas estradas de montanha
+        ? 5.1 + 0.8 * (0.5 + 0.5 * ruido1(i / 150, sr + 6))
+        : 6.2 + (5.4 - 6.2) * smoothstep(sT - 20, sT + 20, i);
+    }
+    if (grecia) {
+      // alargamento nos grampos, pela curvatura suavizada
+      const ks = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        let m = 0;
+        for (let j = Math.max(0, i - 15); j <= Math.min(n - 1, i + 15); j++) m = Math.max(m, Math.abs(kap[j]));
+        ks[i] = m;
+      }
+      for (let i = 0; i < n; i++) larg[i] += 1.6 * smoothstep(1 / 32, 1 / 11, ks[i]);
+      // trechos de pedra solta (cascalho solto) de 40 a 150 m, uns 20% do estágio
+      let i = 60;
+      while (i < n) {
+        if (r() < 0.32) { const len = Math.round(40 + r() * 110); for (let j = i; j < Math.min(n, i + len); j++) sup[j] = SUP_SOLTO; i += len; }
+        else i += Math.round(80 + r() * 240);
+      }
     }
 
     // Barrancos dos dois lados: começam de 6 a 16 m depois da valeta (mais perto
@@ -219,6 +298,31 @@ export class Estagio {
     };
     suaviza(talE); suaviza(talD);
 
+    // Grécia: encosta. Positivo = o morro sobe à direita (corte na rocha) e o terreno
+    // cai à esquerda (barranco); negativo, o contrário. Troca de lado devagar ao longo
+    // do estágio e fica neutro nos grampos.
+    const encosta = new Float64Array(n), parede = new Float64Array(n), queda = new Float64Array(n), acost = new Float64Array(n);
+    if (grecia) {
+      const ks = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        let m = 0;
+        for (let j = Math.max(0, i - 20); j <= Math.min(n - 1, i + 20); j += 2) m = Math.max(m, Math.abs(kap[j]));
+        ks[i] = m;
+      }
+      for (let i = 0; i < n; i++) {
+        encosta[i] = clamp(2.4 * ruido1(i / 430, sr + 7), -1, 1) * (1 - smoothstep(1 / 45, 1 / 24, ks[i]));
+        parede[i] = 2.5 + 4.5 * (0.5 + 0.5 * ruido1(i / 120, sr + 8));
+        queda[i] = 4 + 11 * (0.5 + 0.5 * ruido1(i / 160, sr + 9));
+        acost[i] = 0.4 + 0.8 * (0.5 + 0.5 * ruido1(i / 60, sr + 10));
+      }
+      const t = Float64Array.from(encosta);
+      for (let i = 0; i < n; i++) {
+        let soma = 0, c = 0;
+        for (let j = Math.max(0, i - 20); j <= Math.min(n - 1, i + 20); j++) { soma += t[j]; c++; }
+        encosta[i] = soma / c;
+      }
+    }
+
     // Segmentos pré-calculados para a busca rápida
     const segX = new Float64Array(n), segZ = new Float64Array(n), segInvL2 = new Float64Array(n), segInvL = new Float64Array(n);
     for (let i = 0; i < n - 1; i++) {
@@ -228,9 +332,203 @@ export class Estagio {
     }
     Object.assign(this, {
       n, kap: Float64Array.from(kap), px, pz, tx, tz, py, banco, larg, sup, sT,
-      talE, talD, altTal, segX, segZ, segInvL2, segInvL,
+      talE, talD, altTal, encosta, parede, queda, acost, segX, segZ, segInvL2, segInvL,
     });
     return true;
+  }
+
+  // ---------- Estrada de verdade ----------
+  // dados/estagios/<id>.json, montado por ferramentas/estagio_real.py: traçado do
+  // OpenStreetMap e relevo do Copernicus DEM. Linha central a cada 1 m, seções do
+  // terreno natural a cada 4 m (altura em relação à pista, dos dois lados) e uma
+  // grade do relevo ao redor para as montanhas e o mar.
+  _carregarReal(D, inv) {
+    const T = TEMAS.grecia;
+    this.tema = 'grecia'; this.real = true; this.invertido = inv; this.id = D.id;
+    this.fatorIrreg = T.irregularidade; this.detritos = T.detritos;
+    this.nome = inv ? (D.nome_invertido || `${D.nome} (invertido)`) : D.nome;
+    this.local = D.local; this.fonte = D.fonte;
+    this.descricao = inv && D.descricao_invertida ? D.descricao_invertida : D.descricao;
+    this.vegetacao = D.vegetacao || {};
+    this.nivelMar = D.nivel_mar; this.altitudeLargada = D.altitude_largada;
+    const n = D.px.length;
+    const ordem = (a) => (inv ? Array.from(a).reverse() : Array.from(a));
+    const px = Float64Array.from(ordem(D.px)), pz = Float64Array.from(ordem(D.pz)), py = Float64Array.from(ordem(D.py));
+    const larg = Float64Array.from(ordem(D.larg));
+    // o mapa só diz se é terra ou asfalto; no estágio fica tudo de terra
+    const sup = Uint8Array.from(ordem(D.sup), (c) => (+c === 2 ? SUP_SOLTO : SUP_CASCALHO));
+    // direção (diferença central) e curvatura (variação do rumo, média de ±3 m)
+    const tx = new Float64Array(n), tz = new Float64Array(n), psi = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+      const dx = px[b] - px[a], dz = pz[b] - pz[a], l = Math.hypot(dx, dz) || 1;
+      tx[i] = dx / l; tz[i] = dz / l;
+      let ang = Math.atan2(tz[i], tx[i]);
+      if (i > 0) {
+        while (ang - psi[i - 1] > Math.PI) ang -= 2 * Math.PI;
+        while (ang - psi[i - 1] < -Math.PI) ang += 2 * Math.PI;
+      }
+      psi[i] = ang;
+    }
+    const k0 = new Float64Array(n), kap = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2); k0[i] = (psi[b] - psi[a]) / (b - a); }
+    for (let i = 0; i < n; i++) {
+      let soma = 0, c = 0;
+      for (let j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) { soma += k0[j]; c++; }
+      kap[i] = soma / c;
+    }
+    const banco = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      let soma = 0, c = 0;
+      for (let j = Math.max(0, i - 10); j <= Math.min(n - 1, i + 10); j++) { soma += clamp(kap[j] * 5, -0.07, 0.07); c++; }
+      banco[i] = soma / c;
+    }
+    // seções: no sentido invertido, reamostra de trás para frente e troca os lados
+    const S = D.secoes, no = S.ofs.length, ne = S.dir.length, passo = S.passo;
+    const nE = Math.floor((n - 1) / passo) + 1;
+    const dir = new Float32Array(nE * no), esq = new Float32Array(nE * no);
+    const folgaD = new Float32Array(nE), folgaE = new Float32Array(nE);
+    const [A, B, FA, FB] = inv ? [S.esq, S.dir, S.folgaE, S.folgaD] : [S.dir, S.esq, S.folgaD, S.folgaE];
+    for (let k = 0; k < nE; k++) {
+      const so = inv ? n - 1 - k * passo : k * passo;
+      const q = so / passo, a = clamp(Math.floor(q), 0, ne - 2), t = clamp(q - a, 0, 1);
+      for (let j = 0; j < no; j++) {
+        dir[k * no + j] = A[a][j] * (1 - t) + A[a + 1][j] * t;
+        esq[k * no + j] = B[a][j] * (1 - t) + B[a + 1][j] * t;
+      }
+      folgaD[k] = Math.min(FA[a], FA[a + 1]); folgaE[k] = Math.min(FB[a], FB[a + 1]);
+    }
+    this.secoes = { passo, ofs: Float32Array.from(S.ofs), no, nE, dir, esq, folgaD, folgaE };
+    // relevo ao redor: alturas em decímetros (Int16, little-endian, em base64)
+    const R = D.relevo, bin = atob(R.dm), dm = new Int16Array(bin.length >> 1);
+    for (let i = 0; i < dm.length; i++) {
+      const v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+      dm[i] = v >= 32768 ? v - 65536 : v;
+    }
+    this.relevo = { x0: R.x0, z0: R.z0, passo: R.passo, nx: R.nx, nz: R.nz, dm };
+    const acost = new Float64Array(n);
+    for (let i = 0; i < n; i++) acost[i] = 0.4 + 0.8 * (0.5 + 0.5 * ruido1(i / 60, 10));
+    const zeros = () => new Float64Array(n);
+    const segX = new Float64Array(n), segZ = new Float64Array(n), segInvL2 = new Float64Array(n), segInvL = new Float64Array(n);
+    for (let i = 0; i < n - 1; i++) {
+      segX[i] = px[i + 1] - px[i]; segZ[i] = pz[i + 1] - pz[i];
+      const l2 = segX[i] * segX[i] + segZ[i] * segZ[i] || 1e-6;
+      segInvL2[i] = 1 / l2; segInvL[i] = 1 / Math.sqrt(l2);
+    }
+    let semente = 0;
+    for (const c of D.id) semente = (semente * 31 + c.charCodeAt(0)) >>> 0;
+    semente = (semente % 9000) + 1 + (inv ? 4500 : 0);
+    Object.assign(this, {
+      n, kap, px, pz, tx, tz, py, banco, larg, sup, sT: 0, acost,
+      talE: zeros(), talD: zeros(), altTal: zeros(), encosta: zeros(), parede: zeros(), queda: zeros(),
+      segX, segZ, segInvL2, segInvL, semente, sementeInterna: semente, sSalto: -1,
+      comprimentoAlvo: D.chegada - D.largada,
+    });
+    this.cristas = (D.cristas || []).map((c) => (inv ? n - 1 - c : c)).sort((a, b) => a - b);
+    this.inicio = inv ? n - 1 - D.chegada : D.largada;
+    this.fim = inv ? n - 1 - D.largada : D.chegada;
+    // talude de cada lado (corte > 0 ou aterro < 0, largura em m), para pintar e espalhar a vegetação
+    const taludeD = new Float32Array(n), taludeE = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      for (const lado of [1, -1]) {
+        let w = 0, tipo = 0;
+        for (let ee = 0.25; ee < 30; ee += 0.5) {
+          const t = this._tipoFora(i, lado * (larg[i] / 2 + acost[i] + ee));
+          if (t === 0) break;
+          tipo = t; w = ee;
+        }
+        (lado > 0 ? taludeD : taludeE)[i] = tipo === 1 ? w : -w;
+      }
+    }
+    this.taludeD = taludeD; this.taludeE = taludeE;
+    // espalhamento dos pontos da estrada (células de 20 m), para saber se algo cai em cima de outro trecho
+    const cel = new Map();
+    for (let j = 0; j < n; j += 2) {
+      const k = Math.floor(px[j] / 20) * 65536 + Math.floor(pz[j] / 20);
+      if (!cel.has(k)) cel.set(k, []);
+      cel.get(k).push(j);
+    }
+    this._celulas = cel;
+  }
+
+  // Altura do terreno natural (relevo) no lado 'lado' a 'o' metros do eixo, em relação ao eixo
+  _secao(s, lado, o) {
+    const S = this.secoes, no = S.no, ofs = S.ofs;
+    const q = s / S.passo, k0 = clamp(Math.floor(q), 0, S.nE - 2), t = clamp(q - k0, 0, 1);
+    const tab = lado > 0 ? S.dir : S.esq;
+    const a = k0 * no, b = a + no;
+    if (o <= ofs[0]) return (tab[a] * (1 - t) + tab[b] * t) * o / ofs[0];
+    let j = 0;
+    while (j < no - 2 && o > ofs[j + 1]) j++;
+    const f = clamp((o - ofs[j]) / (ofs[j + 1] - ofs[j]), 0, 1);
+    const h0 = tab[a + j] * (1 - f) + tab[a + j + 1] * f, h1 = tab[b + j] * (1 - f) + tab[b + j + 1] * f;
+    return h0 * (1 - t) + h1 * t;
+  }
+
+  // Fora da pista numa estrada de verdade: acostamento de pedra solta e depois o terreno
+  // do relevo, mas com o corte na rocha (até ~53°) onde o morro sobe e o aterro (~39°)
+  // onde ele cai, como a estrada aberta na encosta.
+  _foraReal(i, u, s, d, lado, e, yEdge, comRuido) {
+    const j = Math.min(i + 1, this.n - 1);
+    const ac = this.acost[i] + (this.acost[j] - this.acost[i]) * u;
+    const yS = yEdge - 0.04 * Math.min(e, ac);
+    if (e <= ac) return yS;
+    const ee = e - ac;
+    const yc = this.py[i] + (this.py[j] - this.py[i]) * u;
+    const nat = yc + this._secao(s, lado, Math.abs(d));
+    let y = Math.min(yS + 1.35 * ee, Math.max(yS - 0.8 * ee, nat));
+    if (comRuido) y += 0.06 * ruido2(s / 1.5, d / 1.5, 13) * Math.min(1, ee);
+    y += 0.5 * ruido2(s / 25, d / 25, 17) * Math.min(1, ee / 8) * (1 - smoothstep(30, 90, ee));
+    return y;
+  }
+
+  // 0 terreno natural, 1 corte na rocha, 2 aterro, 3 acostamento (sem ruído)
+  _tipoFora(i, d) {
+    const hw = this.larg[i] / 2, ad = Math.abs(d), e = ad - hw, ac = this.acost[i];
+    if (e <= ac) return 3;
+    const lado = Math.sign(d), ee = e - ac;
+    const yS = this.py[i] - this.banco[i] * lado * hw - 0.04 * ac;
+    const nat = this.py[i] + this._secao(i, lado, ad);
+    if (nat > yS + 1.35 * ee) return 1;
+    if (nat < yS - 0.8 * ee) return 2;
+    return 0;
+  }
+
+  // Talude de cada lado, para pintar o terreno e espalhar a vegetação: enc > 0 corte
+  // que sobe, enc < 0 barranco que desce; W = largura dele a partir do acostamento.
+  taludeLado(i, lado) {
+    if (this.real) {
+      const t = (lado > 0 ? this.taludeD : this.taludeE)[i];
+      if (t > 0.3) return { enc: Math.min(1, 0.35 + t / 5), W: t };
+      if (t < -0.3) return { enc: -Math.min(1, 0.35 - t / 8), W: -t };
+      return { enc: 0, W: 0 };
+    }
+    const enc = this.encosta[i] * lado;
+    return { enc, W: enc > 0 ? 1.25 * this.parede[i] * enc + 0.5 : enc < 0 ? 4 + 0.9 * this.queda[i] * -enc : 0 };
+  }
+
+  // Até onde (m do eixo) o terreno deste lado pode ir sem cobrir outro trecho da estrada
+  folgaLado(i, lado) {
+    if (!this.real) return 1e9;
+    const S = this.secoes, k = clamp(Math.round(i / S.passo), 0, S.nE - 1);
+    return (lado > 0 ? S.folgaD : S.folgaE)[k];
+  }
+
+  // Verdadeiro se (x, z) cai a menos de 'margem' m da beira de outro trecho da estrada
+  // (longe do trecho i, onde o objeto foi posto a 'd' m do eixo)
+  pertoDeOutroTrecho(x, z, i, d, margem) {
+    if (!this._celulas) return false;
+    const cx = Math.floor(x / 20), cz = Math.floor(z / 20), janela = 30 + 2.5 * Math.abs(d);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const lista = this._celulas.get((cx + a) * 65536 + cz + b);
+      if (!lista) continue;
+      for (const j of lista) {
+        if (Math.abs(j - i) < janela) continue;
+        const lim = this.larg[j] / 2 + margem;
+        if ((x - this.px[j]) ** 2 + (z - this.pz[j]) ** 2 < lim * lim) return true;
+      }
+    }
+    return false;
   }
 
   // Localiza (x, z) na estrada: índice, fração, distância ao longo (s) e lateral (d).
@@ -248,11 +546,21 @@ export class Estagio {
       i = clamp(i, 0, n - 2);
     }
     const segX = this.segX, segZ = this.segZ;
-    let u = 0;
+    // Do lado de fora de uma curva, perto de cada vértice, há uma cunha onde o ponto
+    // passa do fim de um segmento e fica antes do começo do seguinte: ali o ponto vai
+    // para o vértice (sem isso a busca ia e voltava e usava o u do outro segmento,
+    // um degrau do tamanho da rampa em 1 m, que fazia as rodas pularem).
+    let u = 0, sentido = 0;
     for (let it = 0; it < 80; it++) {
       u = ((x - px[i]) * segX[i] + (z - pz[i]) * segZ[i]) * this.segInvL2[i];
-      if (u < 0 && i > 0) { i--; continue; }
-      if (u > 1 && i < n - 2) { i++; continue; }
+      if (u < 0 && i > 0) {
+        if (sentido > 0) { u = 0; break; }
+        sentido = -1; i--; continue;
+      }
+      if (u > 1 && i < n - 2) {
+        if (sentido < 0) { u = 1; break; }
+        sentido = 1; i++; continue;
+      }
       break;
     }
     dica.i = i;
@@ -279,7 +587,7 @@ export class Estagio {
     if (ad <= hw) {
       let y = yc - b * d;
       if (comRuido) {
-        const amp = supRoad === SUP_ASFALTO ? this.superficies.asfalto.irregularidade_m : this.superficies.cascalho.irregularidade_m;
+        const amp = this.superficies[NOMES_SUP[supRoad]].irregularidade_m * (supRoad === SUP_ASFALTO ? 1 : this.fatorIrreg);
         const taper = 1 - smoothstep(hw - 0.3, hw, ad);
         y += amp * taper * (0.65 * ruido2(s / 3.0, d / 1.6, 7) + 0.35 * ruido2(s / 0.9, d / 0.7, 11));
       }
@@ -288,6 +596,8 @@ export class Estagio {
     const lado = Math.sign(d);
     const e = ad - hw;
     const yEdge = yc - b * lado * hw;
+    if (this.real) return this._foraReal(i, u, s, d, lado, e, yEdge, comRuido);
+    if (this.tema === 'grecia') return this._foraGrecia(i, u, s, d, lado, e, yEdge, comRuido);
     const valaL = 1.8, valaP = supRoad === SUP_ASFALTO ? 0.22 : 0.35;
     if (e < valaL) return yEdge - valaP * Math.sin(Math.PI * e / valaL);
     const inclin = 0.12 * ruido1(s / 260 + (lado > 0 ? 40 : 90), 5); // sobe ou desce de leve
@@ -298,6 +608,31 @@ export class Estagio {
     // barranco
     const tal = (lado > 0 ? this.talD[i] : this.talE[i]);
     if (ee > tal) y += this.altTal[i] * smoothstep(tal, tal + 4.5, ee) + 0.15 * (ee - tal);
+    return y;
+  }
+
+  // Grécia, fora da pista: acostamento de pedra solta; do lado do morro um corte na
+  // rocha que sobe rápido (até uns 50°) e depois a encosta; do outro, o barranco que
+  // cai forte e segue descendo. Nos trechos neutros (grampos), ondulação leve.
+  _foraGrecia(i, u, s, d, lado, e, yEdge, comRuido) {
+    const j = Math.min(i + 1, this.n - 1);
+    const lerp = (a) => a[i] + (a[j] - a[i]) * u;
+    const enc = lerp(this.encosta) * lado;   // > 0: este lado sobe; < 0: desce
+    const ac = lerp(this.acost);
+    let y = yEdge - 0.04 * Math.min(e, ac);
+    if (e <= ac) return y;
+    const ee = e - ac;
+    if (enc > 0) {
+      const h = lerp(this.parede) * enc, W = 1.25 * h + 0.5;
+      y += h * smoothstep(0, W, ee) + 0.22 * enc * Math.max(0, ee - W);
+    } else if (enc < 0) {
+      const q = lerp(this.queda) * -enc, W = 4 + 0.9 * q;
+      y -= q * smoothstep(0, W, ee) + 0.18 * -enc * Math.max(0, ee - W);
+    }
+    const neutro = 1 - Math.abs(enc);
+    if (neutro > 0) y += neutro * clamp(ee * 0.12 * ruido1(s / 200 + (lado > 0 ? 40 : 90), 5), -1.5, 1.5);
+    if (comRuido) y += 0.06 * ruido2(s / 1.5, d / 1.5, 13) * Math.min(1, ee);
+    y += 0.7 * ruido2(s / 25, d / 25, 17) * Math.min(1, ee / 8);
     return y;
   }
 
@@ -322,8 +657,11 @@ export class Estagio {
     if (ad <= w) {
       const nome = NOMES_SUP[this.sup[i]];
       out.sup = nome;
-      const det = this.superficies[nome].detritos_borda || 0;
+      const det = nome === 'cascalho' && this.detritos !== null ? this.detritos : (this.superficies[nome].detritos_borda || 0);
       out.grip = 1 - det * smoothstep(w - 1.0, w, ad);
+    } else if (this.tema === 'grecia' && ad <= w + this.acost[i]) {
+      out.sup = 'cascalho_solto';   // acostamento de pedra solta
+      out.grip = 0.85;
     } else {
       out.sup = 'grama';
       out.grip = 1;

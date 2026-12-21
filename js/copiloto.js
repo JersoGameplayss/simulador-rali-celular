@@ -37,7 +37,7 @@ export function gerarNotas(est) {
   const notas = curvas.map((c) => ({ ...c, ...severidade(c.R, c.ang), tipoNota: 'curva' }));
   for (const s of est.cristas || []) if (s > est.inicio && s < est.fim) notas.push({ s0: s - 10, s1: s + 10, tipoNota: 'crest' });
   if (est.sSalto > 0) notas.push({ s0: est.sSalto - 12, s1: est.sSalto + 20, tipoNota: 'jump' });
-  notas.push({ s0: est.sT, s1: est.sT + 1, tipoNota: 'superficie' });
+  if (est.sT > est.inicio && est.sT < est.fim) notas.push({ s0: est.sT, s1: est.sT + 1, tipoNota: 'superficie' });
   notas.push({ s0: est.fim, s1: est.fim + 1, tipoNota: 'chegada' });
   notas.sort((a, b) => a.s0 - b.s0);
 

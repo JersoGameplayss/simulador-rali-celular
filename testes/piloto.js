@@ -14,7 +14,7 @@ export function criarPiloto(est, opc = {}) {
     const alfa = Math.atan2(lat, lon);
     const delta = Math.atan2(2 * 2.52 * Math.sin(alfa), la);
     carro.entrada.direcao = Math.max(-1, Math.min(1, delta / carro.p.direcaoMax));
-    let vMax = 50;
+    let vMax = opc.vMax ?? 50;
     const i0 = Math.floor(p.s);
     for (let j = 0; j < 150; j += 3) {
       const ii = Math.min(est.n - 1, i0 + j);
@@ -31,6 +31,9 @@ export function criarPiloto(est, opc = {}) {
     }
     const err = vMax - carro.velFrente;
     carro.entrada.acelerador = err > 0 ? Math.min(1, err * 0.35) : 0;
+    // opc.dosar: alivia o acelerador com o volante virado, como o piloto faz na terra
+    // (acelerador cheio em marcha baixa faz as rodas da frente patinarem e o carro sai reto)
+    if (opc.dosar) carro.entrada.acelerador = Math.min(carro.entrada.acelerador, Math.max(0.2, 1 - 1.3 * Math.abs(carro.entrada.direcao)));
     carro.entrada.freio = err < -0.3 ? Math.min(0.62, -err * 0.3) : 0;
     carro.autoCambio();
     return p;

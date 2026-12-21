@@ -1,0 +1,103 @@
+// Estágios da Grécia. Os das estradas de verdade (dados/estagios/*.json) carregam rápido, têm o
+// comprimento e a altitude da estrada real, terreno contínuo, e o piloto automático
+// completa os dois sentidos; os gerados são só de terra. Rode com `node --test testes/*.test.js`
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { novoCarro, ler } from './util.js';
+import { criarPiloto } from './piloto.js';
+import { Estagio } from '../js/estagio.js';
+
+const ESPERADO = {
+  // comprimento (km) e faixa de altitude (m) das estradas reais
+  loutraki: { km: 10.34, min: 270, max: 584 },
+  elatia: { km: 11.55, min: 240, max: 721 },
+};
+
+for (const [id, esp] of Object.entries(ESPERADO)) {
+  test(`${id}: carrega, comprimento e altitude da estrada real, terreno contínuo`, async () => {
+    const sup = await ler('dados/superficies.json');
+    const D = await ler(`dados/estagios/${id}.json`);
+    for (const invertido of [false, true]) {
+      const t0 = performance.now();
+      const est = new Estagio(0, sup, { real: D, invertido });
+      assert.ok(performance.now() - t0 < 400, 'demorou para carregar');
+      assert.ok(est.real && est.tema === 'grecia');
+      const km = (est.fim - est.inicio) / 1000;
+      assert.ok(Math.abs(km - esp.km) < 0.15, `${km} km`);
+      let lo = Infinity, hi = -Infinity, rampa = 0, kmax = 0;
+      for (let i = est.inicio; i <= est.fim; i++) {
+        lo = Math.min(lo, est.py[i]); hi = Math.max(hi, est.py[i]);
+        rampa = Math.max(rampa, Math.abs(est.py[i + 1] - est.py[i]));
+        kmax = Math.max(kmax, Math.abs(est.kap[i]));
+      }
+      assert.ok(Math.abs(est.altitudeLargada + lo - esp.min) < 8, `mínima ${est.altitudeLargada + lo}`);
+      assert.ok(Math.abs(est.altitudeLargada + hi - esp.max) < 8, `máxima ${est.altitudeLargada + hi}`);
+      assert.ok(rampa < 0.19, `rampa ${rampa}`);
+      assert.ok(1 / kmax > 6.5, `raio ${1 / kmax}`);
+      // terreno sem degraus: de 0,5 em 0,5 m para fora, dos dois lados
+      let salto = 0;
+      for (let i = est.inicio; i < est.fim; i += 37) {
+        for (const lado of [-1, 1]) {
+          let ant = est.alturaSD(i, 0, 0, false);
+          for (let d = 0.5; d < 120; d += 0.5) {
+            const y = est.alturaSD(i, 0, lado * d, false);
+            salto = Math.max(salto, Math.abs(y - ant)); ant = y;
+          }
+        }
+      }
+      assert.ok(salto < 0.9, `degrau de ${salto} m em 0,5 m`);
+      // pista: cascalho no meio, altura igual à da linha central
+      const p = est.pontoCentral(est.inicio + 300, 0), out = {};
+      est.consulta(p.x, p.z, { i: est.inicio + 300 }, out);
+      assert.ok(out.sup === 'cascalho' || out.sup === 'cascalho_solto', out.sup);
+      assert.ok(Math.abs(out.y - est.py[est.inicio + 300]) < 0.1);
+    }
+  });
+}
+
+for (const [id, invertido] of [['loutraki', false], ['loutraki', true], ['elatia', false], ['elatia', true]]) {
+  test(`${id}${invertido ? ' invertido' : ''}: o piloto automático completa sem sair da estrada`, async () => {
+    const sup = await ler('dados/superficies.json');
+    const est = new Estagio(0, sup, { real: await ler(`dados/estagios/${id}.json`), invertido });
+    const { carro } = await novoCarro();
+    carro.colocar(est, est.inicio, 0);
+    // até 119 km/h: as retas daqui passam disso, e o piloto de teste é simples
+    // (freia reto e não corrige a traseira) para frear a 140 km/h em curva de terra
+    const piloto = criarPiloto(est, { vMax: 33 });
+    let fora = 0, terminou = false, k = 0;
+    for (; k < 1200000; k++) {
+      const p = piloto(carro);
+      carro.passo(0.001, est);
+      if (Math.abs(p.d) > est.larg[Math.floor(p.s)] / 2) fora++;
+      if (p.s > est.fim) { terminou = true; break; }
+    }
+    assert.ok(terminou, `não terminou (parou em ${carro.pos.x.toFixed(0)}, ${carro.pos.z.toFixed(0)})`);
+    assert.ok(fora < 1500, `fora ${fora} ms`);
+    const media = (est.fim - est.inicio) / (k / 1000) * 3.6;
+    assert.ok(media > 40, `média ${media} km/h`);
+  });
+}
+
+test('Grécia gerada: só terra, uns 4,6 km, e o piloto automático termina sem sair da estrada', async () => {
+  const sup = await ler('dados/superficies.json');
+  for (const semente of [2, 7]) {
+    const t0 = performance.now();
+    const est = new Estagio(semente, sup, { tema: 'grecia' });
+    assert.ok(performance.now() - t0 < 400, 'demorou para gerar');
+    assert.ok(!est.real && est.tema === 'grecia');
+    assert.ok(est.n > 4300 && est.n < 5000, `n ${est.n}`);
+    for (let i = est.inicio; i < est.fim; i++) assert.notEqual(est.sup[i], 0, `asfalto em ${i}`);
+    const { carro } = await novoCarro();
+    carro.colocar(est, est.inicio, 0);
+    const piloto = criarPiloto(est);
+    let fora = 0, terminou = false;
+    for (let k = 0; k < 600000; k++) {
+      const p = piloto(carro);
+      carro.passo(0.001, est);
+      if (Math.abs(p.d) > est.larg[Math.floor(p.s)] / 2) fora++;
+      if (p.s > est.fim) { terminou = true; break; }
+    }
+    assert.ok(terminou, `semente ${semente}: não terminou`);
+    assert.ok(fora < 500, `semente ${semente}: fora ${fora} ms`);
+  }
+});
