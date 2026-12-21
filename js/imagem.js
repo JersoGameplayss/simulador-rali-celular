@@ -1066,10 +1066,10 @@ export class Imagem {
       this._cameraCabine(carro, dt);
       this.cam.iniciada = false;
     } else {
-      // capô: sobre a frente do capô
+      // capô: 13 cm acima do capô, logo à frente da tomada de ar
       const P = carro.p;
       this._q.set(carro.q.x, carro.q.y, carro.q.z, carro.q.w);
-      this._v.set(P.lf + 0.40, 0.93 - P.hcg, 0).applyQuaternion(this._q);
+      this._v.set(P.lf + 0.12, 0.985 - P.hcg, 0).applyQuaternion(this._q);
       cam.position.set(carro.pos.x + this._v.x, carro.pos.y + this._v.y, carro.pos.z + this._v.z);
       cam.quaternion.copy(this._q).multiply(this._qy);
       cam.fov = 70;
