@@ -223,7 +223,7 @@ export function criarImpreza(P, envMap = null) {
     g.computeVertexNormals();
     g.scale(0.085, 0.064, 0.100); g.rotateY(s * 0.12); g.translate(bx(-0.665), by(1.005), s * 0.905);
     S.livre(g, 0x0c0e12);
-    S.caixa(0.006, 0.088, 0.142, -0.684, 1.005, s * 0.907, 0x7c94a8, 0, s * 0.12, 0);
+    S.caixa(0.006, 0.088, 0.142, -0.684, 1.005, s * 0.907, 0x2a3036, 0, s * 0.12, 0);
     S.placa([[-0.565, 0.945], [-0.60, 1.0], [-0.72, 1.005], [-0.74, 0.945]], s > 0 ? 0.765 : -0.845, 0.08, 0x0b0c0f, 0.008);
   }
   const vara = (a, b, r, cor) => {
@@ -237,6 +237,36 @@ export function criarImpreza(P, envMap = null) {
     vara([-0.445, 0.955, z0], [-0.460, 0.988, (z0 + z1) / 2], 0.0055, 0x111215);
   }
   grupo.add(new THREE.Mesh(juntar(sempre), matDet));
+  // vidro dos espelhos com um reflexo pintado (céu, mata, estrada e a lateral azul do carro do
+  // lado de dentro), que se vê de dentro pela janela; no espelho esquerdo a imagem é espelhada
+  {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64;
+    const g = cv.getContext('2d');
+    const ceu = g.createLinearGradient(0, 0, 0, 30); ceu.addColorStop(0, '#8fb8e0'); ceu.addColorStop(1, '#dde6ec');
+    g.fillStyle = ceu; g.fillRect(0, 0, 128, 30);
+    g.fillStyle = '#34482a'; g.fillRect(0, 25, 128, 7);
+    const chao = g.createLinearGradient(0, 30, 0, 64); chao.addColorStop(0, '#71784f'); chao.addColorStop(1, '#4e5536');
+    g.fillStyle = chao; g.fillRect(0, 31, 128, 33);
+    g.fillStyle = '#5c5a56'; g.beginPath(); g.moveTo(70, 31); g.lineTo(80, 31); g.lineTo(128, 64); g.lineTo(18, 64); g.closePath(); g.fill();
+    const lat = g.createLinearGradient(0, 0, 34, 0); lat.addColorStop(0, '#081a5a'); lat.addColorStop(1, '#1a3c9a');
+    g.fillStyle = lat; g.beginPath(); g.moveTo(0, 16); g.lineTo(26, 30); g.lineTo(34, 64); g.lineTo(0, 64); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.4)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, 22); g.lineTo(27, 34); g.stroke();
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const pos = [], uv = [];
+    for (const s of [-1, 1]) {
+      const pl = new THREE.PlaneGeometry(0.134, 0.080);
+      pl.applyMatrix4(M(bx(-0.684), by(1.005), s * 0.907, 0, s * 0.12, 0).multiply(new THREE.Matrix4().makeTranslation(-0.0038, 0, 0))
+        .multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 2)));
+      const pp = pl.toNonIndexed();
+      pos.push(...pp.attributes.position.array);
+      const u = pp.attributes.uv.array;
+      for (let k = 0; k < u.length; k += 2) uv.push(s < 0 ? 1 - u[k] : u[k], u[k + 1]);
+    }
+    const ge = new THREE.BufferGeometry();
+    ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    ge.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    grupo.add(new THREE.Mesh(ge, new THREE.MeshBasicMaterial({ map: tex, color: 0xc8ccd0 })));
+  }
 
   // terceira luz de freio, na borda do aerofólio
   const luz3 = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.014, 0.26), new THREE.MeshStandardMaterial({ color: 0x8a0a0a, roughness: 0.2, emissive: 0xff2010, emissiveIntensity: 0.1 }));

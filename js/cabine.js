@@ -546,6 +546,15 @@ export function criarCabine(P) {
   const dirZ = V(0, 0, 1);
   const cPainel = V(...PAINEL.c);
   T.placa(cPainel, dirZ, cimaPainel, PAINEL.w, PAINEL.h, uvDe(REG.painel), 0.95);
+  // aros em volta dos mostradores: preto no conta-giros Stack, cromados nos VDO
+  {
+    const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), vPainel);
+    for (const [dz, dy, r, cor] of [[0, 0, 0.0478, 0x1c1d20], [-0.0949, -0.0028, 0.0262, 0xc3c7cc], [-0.1498, -0.0028, 0.0262, 0xc3c7cc],
+      [0.0949, -0.0028, 0.0262, 0xc3c7cc], [0.1498, -0.0028, 0.0262, 0xc3c7cc]]) {
+      const c = cPainel.clone().addScaledVector(dirZ, dz).addScaledVector(cimaPainel, dy).addScaledVector(vPainel, 0.0025);
+      B.geo(new THREE.TorusGeometry(r, dz === 0 ? 0.0034 : 0.0024, 6, dz === 0 ? 40 : 28), new THREE.Matrix4().compose(c, q, UM), cor);
+    }
+  }
   // interruptores no console, um pouco à frente da face
   const nCons = V(-0.99, 0.14, 0).normalize();
   const cimaCons = V(nCons.y, -nCons.x, 0); if (cimaCons.y < 0) cimaCons.negate();
