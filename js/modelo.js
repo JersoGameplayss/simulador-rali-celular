@@ -258,6 +258,7 @@ export function criarImpreza(P, envMap = null) {
     vara([-0.445, 0.955, z0], [-0.460, 0.988, (z0 + z1) / 2], 0.0055, 0x111215);
   }
   grupo.add(new THREE.Mesh(juntar(sempre), matDet));
+  let espelhoDir = null;
   // vidro dos espelhos com um reflexo pintado (céu, mata, estrada e a lateral azul do carro do
   // lado de dentro), que se vê de dentro pela janela; no espelho esquerdo a imagem é espelhada
   {
@@ -273,20 +274,22 @@ export function criarImpreza(P, envMap = null) {
     g.fillStyle = lat; g.beginPath(); g.moveTo(0, 16); g.lineTo(26, 30); g.lineTo(34, 64); g.lineTo(0, 64); g.closePath(); g.fill();
     g.strokeStyle = 'rgba(255,255,255,0.4)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, 22); g.lineTo(27, 34); g.stroke();
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const pos = [], uv = [];
     for (const s of [-1, 1]) {
       const pl = new THREE.PlaneGeometry(0.134, 0.080);
       pl.applyMatrix4(M(bx(-0.684), by(1.005), s * 0.907, 0, s * 0.12, 0).multiply(new THREE.Matrix4().makeTranslation(-0.0038, 0, 0))
         .multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 2)));
-      const pp = pl.toNonIndexed();
-      pos.push(...pp.attributes.position.array);
-      const u = pp.attributes.uv.array;
-      for (let k = 0; k < u.length; k += 2) uv.push(s < 0 ? 1 - u[k] : u[k], u[k + 1]);
+      if (s < 0) { const u = pl.attributes.uv; for (let k = 0; k < u.count; k++) u.setX(k, 1 - u.getX(k)); }
+      const vidro = new THREE.Mesh(pl, new THREE.MeshBasicMaterial({ map: tex, color: 0xc8ccd0 }));
+      grupo.add(vidro);
+      if (s > 0) {
+        // o do piloto ganha imagem ao vivo na cabine (a Imagem troca a textura). A câmera fica
+        // no vidro e olha para trás, 6 graus para fora e 2 para baixo: a lateral do carro
+        // aparece na beira de dentro, como num espelho bem regulado
+        const pos = new THREE.Vector3(bx(-0.694), by(1.005), 0.907);
+        espelhoDir = { malha: vidro, pos, alvo: pos.clone().add(new THREE.Vector3(-1, -0.035, 0.105).multiplyScalar(20)),
+          fov: 14.4, aspecto: 0.134 / 0.080, perto: 0.02, tinta: tex };
+      }
     }
-    const ge = new THREE.BufferGeometry();
-    ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    ge.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    grupo.add(new THREE.Mesh(ge, new THREE.MeshBasicMaterial({ map: tex, color: 0xc8ccd0 })));
   }
 
   // terceira luz de freio, na borda do aerofólio
@@ -319,5 +322,5 @@ export function criarImpreza(P, envMap = null) {
     return { suporte, roda };
   });
 
-  return { grupo, rodas, fora, luzFreio, corpo, casca };
+  return { grupo, rodas, fora, luzFreio, corpo, casca, espelhoDir };
 }

@@ -927,6 +927,7 @@ export class Imagem {
     this.cabine = criarCabine(carro.p);
     this.interior = this.cabine.grupo;
         m.grupo.add(this.interior);
+    this._prepararEspelhos(m);
     this._modoVisto = undefined;
     this.scene.add(m.grupo);
   }
@@ -1037,6 +1038,7 @@ export class Imagem {
       for (const p of this.pecasFora) p.visible = this.modoCamera === 0;
       this.interior.visible = this.modoCamera !== 1;   // de fora ela aparece pelos vidros
       this.casca.visible = this.interior.visible;
+      this._ligarEspelhos(this.modoCamera === 2);
     }
     if (this.camDebug) {
       // câmera livre para os testes: posição e alvo relativos ao carro, no mundo
@@ -1089,7 +1091,63 @@ export class Imagem {
         m.visible = cam.position.distanceTo(b.center) - b.radius < m.userData.alcance;
       }
     }
+    if (this.modoCamera === 2) this._desenharEspelho(carro, dt);
     this.renderer.render(this.scene, cam);
+  }
+
+  // ---------- retrovisores ao vivo (só na cabine) ----------
+  // A vista de trás de cada espelho vai para uma textura pequena. Um espelho por quadro,
+  // alternando o de dentro e o do piloto: cerca de 30 imagens por segundo em cada um. Se o
+  // celular não der conta (quadro médio acima de 18 ms), os espelhos passam a pular quadros.
+  _prepararEspelhos(m) {
+    if (!this._rtEsp) {
+      const rt = (w, h) => {
+        const r = new THREE.WebGLRenderTarget(w, h, { samples: 4 });
+        r.texture.repeat.set(-1, 1); r.texture.offset.set(1, 0);      // no espelho a esquerda e a direita trocam
+        return r;
+      };
+      this._rtEsp = [rt(320, 70), rt(176, 104)];
+      this._camEsp = new THREE.PerspectiveCamera(10, 1, 0.03, 320);
+      this._qEsp = new THREE.Quaternion();
+      this._vEsp = new THREE.Vector3();
+    }
+    this._espelhos = [];
+    [this.cabine.espelho, m.espelhoDir].forEach((e, i) => { if (e) this._espelhos.push({ ...e, rt: this._rtEsp[i] }); });
+    this._quadroEsp = 0;
+  }
+
+  _ligarEspelhos(liga) {
+    for (const e of this._espelhos || []) {
+      e.malha.material.map = liga ? e.rt.texture : (e.tinta || null);
+      e.malha.material.needsUpdate = true;
+      if (!e.tinta) e.malha.visible = liga;          // o de dentro, fora da cabine, fica com a pintura
+    }
+  }
+
+  _desenharEspelho(carro, dt) {
+    const lista = this._espelhos;
+    if (!lista || !lista.length) return;
+    if (dt > 0 && dt < 0.25) this._dtEsp = this._dtEsp ? this._dtEsp + (dt - this._dtEsp) * 0.03 : dt;
+    const passo = this._dtEsp > 0.024 ? 4 : this._dtEsp > 0.018 ? 3 : 2;
+    this._quadroEsp = (this._quadroEsp + 1) % (passo * lista.length);
+    const i = this._quadroEsp % passo;
+    if (i >= lista.length) return;
+    const e = lista[i], cam = this._camEsp;
+    const q = this._qEsp.set(carro.q.x, carro.q.y, carro.q.z, carro.q.w);
+    cam.position.copy(e.pos).applyQuaternion(q).add(carro.pos);
+    cam.up.set(0, 1, 0).applyQuaternion(q);
+    cam.lookAt(this._vEsp.copy(e.alvo).applyQuaternion(q).add(carro.pos));
+    cam.fov = e.fov; cam.aspect = e.aspecto; cam.near = e.perto;
+    cam.updateProjectionMatrix();
+    // do espelho de fora aparecem rodas, vidros e lanternas, e a cabine quase não se vê
+    const deFora = !!e.tinta;
+    e.malha.visible = false;
+    if (deFora) { for (const p of this.pecasFora) p.visible = true; this.interior.visible = this.casca.visible = false; }
+    this.renderer.setRenderTarget(e.rt);
+    this.renderer.render(this.scene, cam);
+    this.renderer.setRenderTarget(null);
+    if (deFora) { for (const p of this.pecasFora) p.visible = false; this.interior.visible = this.casca.visible = true; }
+    e.malha.visible = true;
   }
 
   // Olhos do piloto: a cabeça é uma massa presa por mola ao banco (cerca de 4 cm

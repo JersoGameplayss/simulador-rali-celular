@@ -364,8 +364,7 @@ function atlasCabine() {
     const vid = g.createLinearGradient(0, y + 10, 0, y + 44);
     vid.addColorStop(0, '#8d9cab'); vid.addColorStop(0.6, '#b3bfca'); vid.addColorStop(0.8, '#5d6a4c'); vid.addColorStop(1, '#3d4434');
     g.fillStyle = vid; g.beginPath(); g.moveTo(x + 38, y + 10); g.lineTo(x + 218, y + 10); g.lineTo(x + 236, y + 46); g.lineTo(x + 20, y + 46); g.closePath(); g.fill();
-    g.strokeStyle = '#163a8c'; g.lineWidth = 4;
-    g.beginPath(); g.moveTo(x + 40, y + 12); g.lineTo(x + 216, y + 46); g.moveTo(x + 216, y + 12); g.lineTo(x + 40, y + 46); g.stroke();
+    g.strokeStyle = '#163a8c';
     g.lineWidth = 7; g.beginPath(); g.moveTo(x + 14, y + 4); g.lineTo(x + 22, y + 60); g.moveTo(x + 242, y + 4); g.lineTo(x + 234, y + 60); g.stroke();
     g.fillStyle = '#0d0e10'; g.fillRect(x, y + 48, w, 16);
     const vin = g.createRadialGradient(x + w / 2, y + h / 2, 20, x + w / 2, y + h / 2, w * 0.6);
@@ -492,9 +491,38 @@ export function criarCabine(P) {
   M.extrudar(perfilPiloto, 0.14, 0.58, COR.painel);
   M.extrudar(perfilPainel, 0.58, 0.765, COR.painel);
 
-  // desembaçador na base do para-brisa e tampa do porta-luvas
-  for (const [z0, z1] of [[-0.62, -0.09], [0.09, 0.62]]) {
-    M.quad(V(-0.700, 0.9115, z0), V(-0.700, 0.9115, z1), V(-0.735, 0.9160, z1), V(-0.735, 0.9160, z0), 0x050506, V(0.12, 0.99, 0), 0.5);
+  // tampo do painel até a base do para-brisa. Sem ele o painel acabava 8 cm antes do vidro e
+  // 5 cm abaixo dele, e o olhar passava por baixo do capô (via-se o chão entre o painel e o
+  // capô). A base do vidro, medida na malha da carroceria, fica em Y 0,951 e X = -0,458 - 0,22 Z²
+  // (no referencial do corpo); o tampo sobe de leve do painel até 1 cm abaixo dela.
+  {
+    const baseVidro = (z) => -0.458 - AVANCO - 0.22 * Math.min(Math.abs(z), 0.62) ** 2;
+    const zs = [-0.765, -0.70, -0.62, -0.54, -0.46, -0.38, -0.30, -0.22, -0.14, -0.07, 0];
+    for (let i = zs.length - 2; i >= 0; i--) zs.push(-zs[i]);
+    const ponto = (z, t) => {
+      const xf = baseVidro(z) - 0.012;
+      return V(-0.80 + (xf + 0.80) * t, 0.923 + 0.025 * t + 0.006 * t * (1 - t), z);
+    };
+    const luzTampo = (a, b) => {
+      const m = a.clone().add(b).multiplyScalar(0.5);
+      return luzCabine(m.x, Math.max(m.y, 0.94), m.z, 0, 1, 0)[0];        // o tampo pega a luz do para-brisa
+    };
+    const ts = [0, 0.35, 0.7, 1];
+    for (let i = 0; i < zs.length - 1; i++) {
+      for (let k = 0; k < ts.length - 1; k++) {
+        const a = ponto(zs[i], ts[k]), b = ponto(zs[i + 1], ts[k]), c = ponto(zs[i + 1], ts[k + 1]), d = ponto(zs[i], ts[k + 1]);
+        M.quad(a, b, c, d, COR.painelTopo, V(0, 1, 0), luzTampo(a, c));
+      }
+    }
+    // desembaçador: fendas escuras perto do vidro
+    for (const [z0, z1] of [[-0.60, -0.10], [0.10, 0.60]]) {
+      const n = 10;
+      for (let k = 0; k < n; k++) {
+        const za = z0 + (z1 - z0) * k / n, zb = z0 + (z1 - z0) * (k + 1) / n;
+        const up = V(0, 0.0015, 0);
+        M.quad(ponto(za, 0.66).add(up), ponto(zb, 0.66).add(up), ponto(zb, 0.80).add(up), ponto(za, 0.80).add(up), 0x050506, V(0, 1, 0), 0.5);
+      }
+    }
   }
   M.caixa(0.006, 0.125, 0.40, new THREE.Matrix4().makeTranslation(-1.094, 0.785, -0.43), COR.painel, 0.003);
   // friso e emenda ao longo do painel
@@ -660,6 +688,7 @@ export function criarCabine(P) {
     M.caixa(0.20, 0.035, 0.22, new THREE.Matrix4().makeTranslation(-1.46, 1.326, s * 0.26), 0x111214, 0.008); }
 
   // ---------- retrovisor largo, faixa do para-brisa, palhetas ----------
+  let espelho = null;
   {
     const c = V(-1.200, 1.258, 0.0);
     const n = V(OLHO[0], OLHO[1], OLHO[2]).sub(c).normalize();
@@ -671,6 +700,14 @@ export function criarCabine(P) {
     M.caixa(0.265, 0.066, 0.026, new THREE.Matrix4().compose(c.clone().addScaledVector(nm, -0.016), q, UM), COR.preto, 0.011);
     T.placa(c.clone(), xm.clone().negate(), ym, 0.247, 0.054, uvDe(REG.espelho), 0.85);
     M.barra([c.x - 0.01, c.y + 0.028, 0], [-1.235, 1.318, 0], 0.007, COR.preto, 6);
+    // vidro com a imagem ao vivo: a Imagem desenha a vista de trás (do espelho para o vidro
+    // traseiro, como o olho do piloto rebatido) numa textura pequena e liga aqui
+    const vidroEsp = new THREE.Mesh(new THREE.PlaneGeometry(0.247, 0.054), new THREE.MeshBasicMaterial({ color: 0xb4b8bc }));
+    vidroEsp.position.set(lf + c.x, c.y - h, c.z).addScaledVector(nm, 0.0012);
+    vidroEsp.quaternion.copy(q);
+    vidroEsp.visible = false;
+    grupo.add(vidroEsp);
+    espelho = { malha: vidroEsp, pos: V(lf + c.x, c.y - h, c.z), alvo: V(lf - 3.0, 1.2 - h, 0), fov: 9.5, aspecto: 0.247 / 0.054, perto: 0.03 };
   }
   {
     // faixa: segue o vidro de 1,24 a 1,34 de altura (o alto some atrás da borda do teto)
@@ -813,6 +850,7 @@ float ng(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return {
     grupo,
     olho: [lf + OLHO[0], OLHO[1] - h, OLHO[2]],
+    espelho,
     relacao,
     zerarTrip() { trip = 0; },
     atualizar(carro, dt) {
