@@ -5,7 +5,7 @@ out = []; pular = False; dentro_cs = False
 for l in src:
     if "RALI_DEPURAR" in l: pular = True
     if pular:
-        if 'DEPURAR: (medido - verdade)' in l: pular = False
+        if 'DEPURAR: (medido - verdade)' in l or 'DEPURAR lon: (medido - verdade)' in l: pular = False
         continue
     t = l.strip()
     if t.startswith("Add-Type"): dentro_cs = True
@@ -22,7 +22,7 @@ print('linhas', len(out), 'bytes', len(txt), 'sha256', h)
 # partes de até ~26 KB, em fronteira de linha
 partes = []; cur = []; tam = 0
 for l in out:
-    if tam + len(l) + 1 > 27000 and cur:
+    if tam + len(l) + 1 > 27500 and cur:
         partes.append(cur); cur = []; tam = 0
     cur.append(l); tam += len(l) + 1
 if cur: partes.append(cur)

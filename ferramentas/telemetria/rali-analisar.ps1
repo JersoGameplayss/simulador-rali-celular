@@ -213,35 +213,36 @@ public static class A {
       var dvlg = Deriv(Media(vl, 0.05), 0.08); var aLonM = S(aLon); var aLatM = S(aLat);
       var rvl = new double[N]; var rvv = new double[N]; for (int k = 0; k < N; k++) { rvl[k] = r[k] * vl[k]; rvv[k] = r[k] * v[k]; } rvl = S(rvl); rvv = S(rvv);
       Func<int, bool> boa = k => v[k] > 8 && load[0][k] > 300 && load[1][k] > 300 && load[2][k] > 300 && load[3][k] > 300 && Math.Abs(dr[k]) < 1;
-      var Xl = new List<double[]>(); var Yl = new List<double>(); var Xt = new List<double[]>(); var Yt = new List<double>(); var gth = new List<double>(); var gph = new List<double>();
+      var gth = new List<double>(); var gph = new List<double>(); for (int k = 0; k < N; k += 5) if (boa(k)) { gth.Add(GR * th[k]); gph.Add(GR * ph[k]); }
+      Func<List<double>, double> sdl = l => { if (l.Count == 0) return 0; double m = l.Average(); return Math.Sqrt(Math.Max(0, l.Select(x => (x - m) * (x - m)).Average())); };
+      double sdT = sdl(gth), sdP = sdl(gph); bool usaT = sdT >= 0.1, usaP = sdP >= 0.1;
+      int iT = usaT ? 1 : -1, iB = suspViva ? (usaT ? 2 : 1) : -1, iP = usaP ? 1 : -1, iR = suspViva ? (usaP ? 2 : 1) : -1;
+      var Xl = new List<double[]>(); var Yl = new List<double>(); var Xt = new List<double[]>(); var Yt = new List<double>();
       for (int k = 0; k < N; k += 5) { if (!boa(k)) continue; double aK = dv[k] - rvl[k], tK = dvlg[k] + rvv[k];
-        Xl.Add(suspViva ? new[] { 1, GR * th[k], GR * pdM[k] } : new[] { 1, GR * th[k] }); Yl.Add(aLonM[k] - aK);
-        Xt.Add(suspViva ? new[] { 1, GR * ph[k], GR * peM[k] } : new[] { 1, GR * ph[k] }); Yt.Add(aLatM[k] - tK); gth.Add(GR * th[k]); gph.Add(GR * ph[k]); }
+        var xl = new List<double> { 1 }; if (usaT) xl.Add(GR * th[k]); if (suspViva) xl.Add(GR * pdM[k]); Xl.Add(xl.ToArray()); Yl.Add(aLonM[k] - aK);
+        var xt = new List<double> { 1 }; if (usaP) xt.Add(GR * ph[k]); if (suspViva) xt.Add(GR * peM[k]); Xt.Add(xt.ToArray()); Yt.Add(aLatM[k] - tK); }
       var lt = new List<double>(); var lp = new List<double>(); for (int k = 0; k < N; k += 7) if (v[k] > 3) { lt.Add(th[k] * 100); lp.Add(ph[k] * 100); }
       L("  eixo vertical do mundo: " + "xyz"[up] + (sgUp < 0 ? " (para cima e negativo)" : "") + " (" + (upNormal ? "pela normal do contato" : "normal do contato morta; sentido pela fisica") + "); lado do steer positivo = " + (sR > 0 ? "rodas 1 e 3 (FR, RR)" : "rodas 0 e 2 (FL, RL)"));
       if (lt.Count > 0) L("  rampa (%): p5 " + F(Pct(lt, 5), 1) + "  p50 " + F(Pct(lt, 50), 1) + "  p95 " + F(Pct(lt, 95), 1) + "   inclinacao lateral, lado do steer positivo para cima (%): p5 " + F(Pct(lp, 5), 1) + "  p50 " + F(Pct(lp, 50), 1) + "  p95 " + F(Pct(lp, 95), 1));
       double b1 = 1, b2 = 0, g1 = 1, g2 = 0; string dl = "poucas amostras", dt2 = "poucas amostras";
-      Func<List<double>, double> sdl = l => { if (l.Count == 0) return 0; double m = l.Average(); return Math.Sqrt(Math.Max(0, l.Select(x => (x - m) * (x - m)).Average())); };
-      Func<List<double[]>, double[], double[], double> efeito = (X, b, se) => { if (se == null || b.Length < 3) return 0; double t = Math.Abs(b[2]) / Math.Max(se[2], 1e-12); if (t < 10) return 0; double s = 0; foreach (var x in X) s += b[2] * x[2] * b[2] * x[2]; return Math.Sqrt(s / X.Count) > 0.05 ? b[2] : 0; };
-      double sdT = sdl(gth), sdP = sdl(gph);
-      if (Yl.Count >= 500) { double[] se; var bl = MQse(Xl, Yl, out se);
-        if (bl != null) { double b1r = bl[1]; dl = "residuo accG - cinematica: rampa x" + F(bl[1], 2) + " (+-" + F(se[1], 2) + ")" + (suspViva ? ", arfagem da carroceria x" + F(bl[2], 2) + " (+-" + F(se[2], 2) + ")" : "") + ", n " + Yl.Count;
-          if (sdT < 0.1) { b1 = 1; dl += "; estrada quase plana: sem correcao de rampa"; }
-          else { if (Math.Abs(b1r + 1) < 0.35) { sgUp = -sgUp; for (int k = 0; k < N; k++) { th[k] = -th[k]; ph[k] = -ph[k]; } b1r = -b1r; dl += "; sentido de cima trocado pela fisica"; }
+      Func<List<double[]>, double[], double[], int, double> efeito = (X, b, se, j) => { if (se == null || j < 0) return 0; double t = Math.Abs(b[j]) / Math.Max(se[j], 1e-12); if (t < 10) return 0; double s = 0; foreach (var x in X) s += b[j] * x[j] * b[j] * x[j]; return Math.Sqrt(s / X.Count) > 0.05 ? b[j] : 0; };
+      if (Yl.Count >= 500 && Xl[0].Length > 1) { double[] se; var bl = MQse(Xl, Yl, out se);
+        if (bl != null) { dl = "residuo accG - cinematica:" + (usaT ? " rampa x" + F(bl[iT], 2) + " (+-" + F(se[iT], 2) + ")" : " estrada quase plana") + (suspViva ? ", arfagem da carroceria x" + F(bl[iB], 2) + " (+-" + F(se[iB], 2) + ")" : "") + ", n " + Yl.Count;
+          if (usaT) { double b1r = bl[iT];
+            if (Math.Abs(b1r + 1) < 0.35) { sgUp = -sgUp; for (int k = 0; k < N; k++) { th[k] = -th[k]; ph[k] = -ph[k]; } b1r = -b1r; dl += "; sentido de cima trocado pela fisica"; }
             b1 = Math.Abs(b1r - 1) < 0.35 ? 1 : (Math.Abs(b1r) < 0.35 ? 0 : Math.Max(0, Math.Min(1, b1r)));
             if (b1 == 0 && !upNormal) { var X3 = new List<double[]>(); var Y3 = new List<double>(); for (int k = 0; k < N; k += 5) if (boa(k) && gas[k] < 0.03 && brk[k] < 0.03) { X3.Add(new[] { 1, v[k] * v[k], GR * th[k] }); Y3.Add(dv[k] - r[k] * vl[k]); }
               if (Y3.Count >= 300) { var b3 = MQ(X3, Y3); if (b3 != null && b3[2] > 0.3) { sgUp = -sgUp; for (int k = 0; k < N; k++) { th[k] = -th[k]; ph[k] = -ph[k]; } dl += "; sentido de cima trocado (rolando sem pedal a rampa saiu x" + F(b3[2], 2) + ")"; } } } }
-          b2 = efeito(Xl, bl, se); } }
-      if (Yt.Count >= 500) { double[] se; var bt = MQse(Xt, Yt, out se);
-        if (bt != null) { double g1r = bt[1]; dt2 = "residuo accG - cinematica: inclinacao x" + F(bt[1], 2) + " (+-" + F(se[1], 2) + ")" + (suspViva ? ", rolagem da carroceria x" + F(bt[2], 2) + " (+-" + F(se[2], 2) + ")" : "") + ", n " + Yt.Count;
-          if (sdP < 0.1) { g1 = 1; dt2 += "; estrada quase sem inclinacao lateral: sem correcao"; }
-          else { if (Math.Abs(g1r + 1) < 0.35) { for (int k = 0; k < N; k++) ph[k] = -ph[k]; g1r = -g1r; dt2 += "; lado trocado pela fisica"; }
+          b2 = efeito(Xl, bl, se, iB); } }
+      if (Yt.Count >= 500 && Xt[0].Length > 1) { double[] se; var bt = MQse(Xt, Yt, out se);
+        if (bt != null) { dt2 = "residuo accG - cinematica:" + (usaP ? " inclinacao x" + F(bt[iP], 2) + " (+-" + F(se[iP], 2) + ")" : " estrada quase sem inclinacao lateral") + (suspViva ? ", rolagem da carroceria x" + F(bt[iR], 2) + " (+-" + F(se[iR], 2) + ")" : "") + ", n " + Yt.Count;
+          if (usaP) { double g1r = bt[iP]; if (Math.Abs(g1r + 1) < 0.35) { for (int k = 0; k < N; k++) ph[k] = -ph[k]; g1r = -g1r; dt2 += "; lado trocado pela fisica"; }
             g1 = Math.Abs(g1r - 1) < 0.35 ? 1 : (Math.Abs(g1r) < 0.35 ? 0 : Math.Max(0, Math.Min(1, g1r))); }
-          g2 = efeito(Xt, bt, se); } }
+          g2 = efeito(Xt, bt, se, iR); } }
       for (int k = 0; k < N; k++) { aLon[k] += (1 - b1) * GR * th[k] - b2 * GR * pd[k]; aLat[k] += (1 - g1) * GR * ph[k] - g2 * GR * pe[k]; sTh[k] = th[k]; sPh[k] = ph[k]; }
       temRampa = true;
-      Func<double, double, string> desc = (b, c) => (b == 1 ? "accG ja inclui a gravidade (forca especifica, como um acelerometro)" : b == 0 ? "accG e so a aceleracao do movimento: somo a parte da gravidade" : "accG com parte da gravidade (x" + F(b, 2) + ")") + (c != 0 ? "; medido no referencial da carroceria: desconto a inclinacao dela em relacao a estrada (x" + F(c, 2) + ")" : "");
-      L("  longitudinal: " + dl + "\n   -> " + desc(b1, b2)); L("  lateral: " + dt2 + "\n   -> " + desc(g1, g2));
+      Func<double, double, bool, string> desc = (b, c, usa) => (!usa ? "estrada plana nessa direcao: tanto faz se o accG inclui a gravidade" : b == 1 ? "accG ja inclui a gravidade (forca especifica, como um acelerometro)" : b == 0 ? "accG e so a aceleracao do movimento: somo a parte da gravidade" : "accG com parte da gravidade (x" + F(b, 2) + ")") + (c != 0 ? "; medido no referencial da carroceria: desconto a inclinacao dela em relacao a estrada (x" + F(c, 2) + ")" : "");
+      L("  longitudinal: " + dl + "\n   -> " + desc(b1, b2, usaT)); L("  lateral: " + dt2 + "\n   -> " + desc(g1, g2, usaP));
       res["accG: gravidade e carroceria (lon; lat)"] = F(b1, 2) + ", " + F(b2, 2) + "; " + F(g1, 2) + ", " + F(g2, 2);
       res["rampa p5/p95 (%)"] = lt.Count > 0 ? F(Pct(lt, 5), 1) + " / " + F(Pct(lt, 95), 1) : "?"; }
     else L("  pontos de contato constantes: sem rampa medida (usa o pitch do carro, se der)");
@@ -426,7 +427,7 @@ public static class A {
   static double Suave(double e0, double e1, double x) { double t = Math.Max(0, Math.Min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
   static double Cq(double queda) { return 2 - (2 / Math.PI) * Math.Asin(Math.Max(0.05, Math.Min(0.999, queda))); }
   const double FZ0 = 3000;
-  static List<double[]> OutroLat, OutroLon; // escorregamento normalizado na outra direcao, por amostra e roda (escorregamento combinado)
+  static List<double[]> OutroLat, OutroLon; static List<double> V2Lon; // V2Lon: v^2 por amostra do ajuste longitudinal (corrige o arrasto do ar junto) // escorregamento normalizado na outra direcao, por amostra e roda (escorregamento combinado)
   static double Comb(double C, double B, double rho, List<double[]> outro, int i, int w) { double o = outro != null ? outro[i][w] : 0; if (o == 0) return Math.Sin(C * Math.Atan(B * rho)); double rc = Math.Sqrt(rho * rho + o * o); return rc > 1e-9 ? Math.Sin(C * Math.Atan(B * rc)) * rho / rc : 0; }
   // amostra: alvo y; rodas: pares (tan da deriva com sinal, carga)
   static double[] AjLat(List<double> y, List<double[]> rd, out double r2) {
@@ -449,9 +450,11 @@ public static class A {
     r2 = 1 - best[5] / Math.Max(best[6], 1e-9); return best; }
   static double[] AjLong(List<double> y, List<double[]> rd, out double r2) {
     int n = y.Count; double[] best = null; double bsse = double.MaxValue;
-    Func<double, double, double, int, double[]> aval = (kp, qd, kc, st) => { double C = Cq(qd), B = Math.Tan(Math.PI / (2 * C)); double s11 = 0, s1y = 0, syy = 0;
-      for (int i = 0; i < n; i += st) { double f1 = 0; var q = rd[i]; for (int j = 0; j + 1 < q.Length; j += 2) { double kk = q[j], fz = q[j + 1]; double fc = Math.Max(0.55, Math.Min(1.3, 1 - kc * (fz - FZ0) / FZ0)); f1 += Math.Sign(kk) * fc * fz * Comb(C, B, Math.Abs(kk) / kp, OutroLon, i, j / 2); } s11 += f1 * f1; s1y += f1 * y[i]; syy += y[i] * y[i]; }
-      double mu = s1y / Math.Max(s11, 1e-12); return new[] { mu, kp, qd, kc, syy - mu * s1y, syy }; };
+    Func<double, double, double, int, double[]> aval = (kp, qd, kc, st) => { double C = Cq(qd), B = Math.Tan(Math.PI / (2 * C)); double s11 = 0, s12 = 0, s22 = 0, s1y = 0, s2y = 0, syy = 0;
+      for (int i = 0; i < n; i += st) { double f1 = 0; var q = rd[i]; for (int j = 0; j + 1 < q.Length; j += 2) { double kk = q[j], fz = q[j + 1]; double fc = Math.Max(0.55, Math.Min(1.3, 1 - kc * (fz - FZ0) / FZ0)); f1 += Math.Sign(kk) * fc * fz * Comb(C, B, Math.Abs(kk) / kp, OutroLon, i, j / 2); }
+        double f2 = V2Lon != null ? -V2Lon[i] : 0; s11 += f1 * f1; s12 += f1 * f2; s22 += f2 * f2; s1y += f1 * y[i]; s2y += f2 * y[i]; syy += y[i] * y[i]; }
+      double mu, d = 0, det = s11 * s22 - s12 * s12; if (s22 > 0 && Math.Abs(det) > 1e-9 * s11 * s22) { mu = (s1y * s22 - s2y * s12) / det; d = (s11 * s2y - s12 * s1y) / det; if (Math.Abs(d) > 0.3) { d = Math.Sign(d) * 0.3; mu = (s1y - d * s12) / Math.Max(s11, 1e-12); } } else mu = s1y / Math.Max(s11, 1e-12);
+      double sse = syy - 2 * mu * s1y - 2 * d * s2y + mu * mu * s11 + 2 * mu * d * s12 + d * d * s22; return new[] { mu, kp, qd, kc, sse, syy, d }; };
     int st1 = Math.Max(1, n / 4000);
     for (double kp = 0.02; kp <= 0.501; kp += 0.01) for (double qd = 0.4; qd <= 1.001; qd += 0.05) for (double kc = 0; kc <= 0.401; kc += 0.1) { var r = aval(kp, qd, kc, st1); if (r[4] < bsse) { bsse = r[4]; best = r; } }
     double kp0 = best[1], qd0 = best[2], kc0 = best[3]; int st2 = Math.Max(1, n / 15000); bsse = double.MaxValue;
@@ -484,14 +487,19 @@ public static class A {
     foreach (var tr2 in trechos) {
       Func<int, bool> noTrecho = k => TrechoDe[k] == (int)tr2.Item2;
       // 1) frear/acelerar em linha reta: escorregamento do pico, queda e sensibilidade a carga
-      double[] lon = null; double r2x = double.NaN; List<double> yLon = null; List<double[]> rdLon = null; var taLon = new List<double[]>();
+      double[] lon = null; double r2x = double.NaN; List<double> yLon = null; List<double[]> rdLon = null; var taLon = new List<double[]>(); var v2l = new List<double>();
       if (srViva) { var y = new List<double>(); var rd = new List<double[]>();
         for (int k = 0; k < N; k++) { if (!noTrecho(k) || v[k] < 4 || Math.Abs(aLat[k]) > 1 || Math.Abs(steer[k]) > 0.05 * Math.Max(steerMax, 1e-3)) continue; if (!Firme[k]) continue;
           if (saViva && Enumerable.Range(0, 4).Any(i => Math.Abs(ta[i][k]) > 0.035)) continue; if (Enumerable.Range(0, 4).All(i => Math.Abs(kk[i][k]) < 0.005)) continue; double Fx = massa * aLon[k] + c2 * v[k] * v[k] + spitch[k];
-          y.Add(Fx); rd.Add(new[] { kk[0][k], load[0][k], kk[1][k], load[1][k], kk[2][k], load[2][k], kk[3][k], load[3][k] }); taLon.Add(new[] { ta[0][k], ta[1][k], ta[2][k], ta[3][k] }); }
-        if (y.Count >= 800) { OutroLon = null; lon = AjLong(y, rd, out r2x); yLon = y; rdLon = rd; }
+          y.Add(Fx); rd.Add(new[] { kk[0][k], load[0][k], kk[1][k], load[1][k], kk[2][k], load[2][k], kk[3][k], load[3][k] }); taLon.Add(new[] { ta[0][k], ta[1][k], ta[2][k], ta[3][k] }); v2l.Add(v[k] * v[k]); }
+        if (y.Count >= 800) { OutroLon = null; V2Lon = v2l; lon = AjLong(y, rd, out r2x); V2Lon = null; yLon = y; rdLon = rd;
+          if (Environment.GetEnvironmentVariable("RALI_DEPURAR") == "1") { var cx = Col(78); var ks = new List<int>(); for (int k = 0; k < N; k++) { if (!noTrecho(k) || v[k] < 4 || Math.Abs(aLat[k]) > 1 || Math.Abs(steer[k]) > 0.05 * Math.Max(steerMax, 1e-3)) continue; if (!Firme[k]) continue; if (saViva && Enumerable.Range(0, 4).Any(i => Math.Abs(ta[i][k]) > 0.035)) continue; if (Enumerable.Range(0, 4).All(i => Math.Abs(kk[i][k]) < 0.005)) continue; ks.Add(k); }
+            double sgx = Corr(cx, aLon, q => v[q] > 5) >= 0 ? 1 : -1; var yx = ks.Select(k => massa * sgx * cx[k]).ToList(); double d1 = 0, d2 = 0; var bx = new List<double>(); var by = new List<double>(); for (int i = 0; i < ks.Count; i++) { d1 += y[i] - yx[i]; d2 += (y[i] - yx[i]) * (y[i] - yx[i]); bx.Add(yx[i] / (massa * GR)); by.Add((y[i] - yx[i]) / (massa * GR)); }
+            L("   DEPURAR lon: medido - verdade: media " + F(d1 / ks.Count, 0) + " N, rms " + F(Math.Sqrt(d2 / ks.Count), 0) + " N"); double r2v; V2Lon = v2l; var lv2 = AjLong(yx, rd, out r2v); V2Lon = null; L("   DEPURAR lon: ajuste com a forca verdadeira: mu " + F(lv2[0], 3) + " pico " + F(lv2[1], 3) + " queda " + F(lv2[2], 2) + " sens " + F(lv2[3], 3));
+            L(Tab("   DEPURAR lon: (medido - verdade)/peso pela forca verdadeira/peso:", new[] { -1.2, -0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8 }, bx, by, 30, 1, 4)); }
+        }
         else L(" [" + tr2.Item1 + "] FREAR/ACELERAR: poucas amostras em linha reta (" + y.Count + ")"); }
-      Action dizLon = () => { if (lon != null) L(" [" + tr2.Item1 + "] FREAR/ACELERAR: mu " + F(lon[0], 3) + "  pico em escorregamento " + F(lon[1], 3) + "  queda " + F(lon[2], 2) + "  sensibilidade a carga " + F(lon[3], 3) + "  (R2 " + F(r2x, 3) + ", n " + yLon.Count + (saViva ? "; deriva no escorregamento combinado" : "") + ")"); };
+      Action dizLon = () => { if (lon != null) L(" [" + tr2.Item1 + "] FREAR/ACELERAR: mu " + F(lon[0], 3) + "  pico em escorregamento " + F(lon[1], 3) + "  queda " + F(lon[2], 2) + "  sensibilidade a carga " + F(lon[3], 3) + "  (R2 " + F(r2x, 3) + ", n " + yLon.Count + (saViva ? "; deriva no escorregamento combinado" : "") + "; arrasto do ar ajustado junto: " + F(c2 + lon[6], 3) + " * v^2, CdA ~ " + F(2 * (c2 + lon[6]) / 1.2, 2) + " m2)"); };
       // 2) lateral em curva sem frear/acelerar, com a mesma queda e sensibilidade; o escorregamento longitudinal entra combinado
       double[] lat = null; double r2l = double.NaN; int nl = 0;
       if (saViva) { var y = new List<double>(); var rd = new List<double[]>(); var vv = new List<double>(); var eixo = new List<int>(); var kf = new List<double[]>(); var ka = new List<double[]>();
@@ -511,7 +519,7 @@ public static class A {
                 for (int i = 0; i < nl; i++) { double off = 0; for (int j = 0; j < 2; j++) { double nx = kf[i][j] / lon[1], ny = rd[i][3 * j] / tp0, rho = Math.Sqrt(nx * nx + ny * ny), g = rho > 1e-6 ? Math.Sin(Cx * Math.Atan(Bx * rho)) / rho : Cx * Bx, fz = rd[i][3 * j + 1], fc = Math.Max(0.55, Math.Min(1.3, 1 - lon[3] * (fz - FZ0) / FZ0)); off += lon[0] * fc * fz * g * nx * kf[i][2]; }
                   y[i] = y0[i] - off; somaOff += Math.Abs(off); }
                 lat = AjLat2(y, rd, qd, kc, out r2l); } }
-            if (passo == 0 && lon != null && yLon != null) { double tpl = Math.Tan(lat[1] * Math.PI / 180); OutroLon = taLon.Select(q => q.Select(x => x / tpl).ToArray()).ToList(); lon = AjLong(yLon, rdLon, out r2x); OutroLon = null; }
+            if (passo == 0 && lon != null && yLon != null) { double tpl = Math.Tan(lat[1] * Math.PI / 180); OutroLon = taLon.Select(q => q.Select(x => x / tpl).ToArray()).ToList(); V2Lon = v2l; lon = AjLong(yLon, rdLon, out r2x); V2Lon = null; OutroLon = null; }
             else break; }
           dizLon();
           if (somaOff > 0) L("   (descontada a parte da forca de tracao/freio das dianteiras que, com a roda estercada, empurra para o lado: media " + F(somaOff / nl, 0) + " N)");
