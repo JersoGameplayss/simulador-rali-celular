@@ -1,12 +1,44 @@
 // Gera uma gravação sintética no formato RALITEL1 (layout de memória do ACC)
 // a partir da física do simulador, para validar o analisador.
-// Uso: node gerar.mjs saida.bin.gz [inverter]
+// Uso: node gerar-sintetico.mjs saida.bin.gz [ondulada] [especifica] [inverter]
+//   ondulada: subidas, descidas, inclinação lateral, ondulações, saltos e trechos de aderência variável
+//   especifica: accG como um acelerômetro (com a gravidade), no referencial da carroceria
+//   inverter: troca os sinais das convenções, para testar a detecção
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { novoCarro, EstradaPlana } from '../../testes/util.js';
 
 const saida = process.argv[2] || '/tmp/tel/sint.bin.gz';
-const inverter = process.argv[3] === 'inverter'; // troca sinais das convenções para testar a detecção
+const opcoes = process.argv.slice(3);
+const inverter = opcoes.includes('inverter');
+const especifica = opcoes.includes('especifica');
+const ondulada = opcoes.includes('ondulada');
+
+// Estrada com relevo: morros (até ~14% de rampa), inclinação lateral (até 5%), ondulações
+// de 2 a 4 cm, três lombadas que fazem o carro saltar e aderência que varia ±5% em manchas.
+class EstradaOndulada {
+  constructor(sup) { this.sup = sup; }
+  h(x, z) {
+    const T = 2 * Math.PI;
+    let y = 12 * Math.sin(T * x / 900) + 4 * Math.sin(T * x / 330 + 0.7) + 2.5 * Math.sin(T * z / 314);
+    if (!opcoes.includes('semondas')) y += 0.02 * Math.sin(T * x / 3.1) * Math.sin(T * z / 2.7) + 0.015 * Math.sin(T * (x / 7.3 + z / 5.9));
+    for (const xj of [260, 1150, 2300]) y += 0.35 * Math.exp(-(((x - xj) / 6) ** 2));
+    return y;
+  }
+  altura(x, z) { return this.h(x, z); }
+  consulta(x, z, dica, out) {
+    const e = 0.05;
+    const hx = (this.h(x + e, z) - this.h(x - e, z)) / (2 * e), hz = (this.h(x, z + e) - this.h(x, z - e)) / (2 * e);
+    const l = Math.hypot(hx, 1, hz);
+    out.y = this.h(x, z); out.nx = -hx / l; out.ny = 1 / l; out.nz = -hz / l;
+    out.sup = this.sup; out.grip = opcoes.includes('semmanchas') ? 1 : 1 + 0.05 * Math.sin(2 * Math.PI * x / 137) * Math.sin(2 * Math.PI * z / 89);
+    out.s = x; out.d = z;
+    return out;
+  }
+  pontoCentral(s, d = 0) { return { x: s, z: d, y: this.h(s, d), tx: 1, tz: 0, i: 0 }; }
+}
+const novaEstrada = (sup) => (ondulada ? new EstradaOndulada(sup) : new EstradaPlana(sup));
+const Qc = {};
 const P = 1024, Gb = 2048, S = 2048;
 const FREQ = 10_000_000n;
 const partes = [];
@@ -15,7 +47,7 @@ function header() {
   const b = Buffer.alloc(8 + 8 + 8 + 12);
   b.write('RALITEL1', 0, 'ascii');
   b.writeBigInt64LE(FREQ, 8);
-  b.writeBigInt64LE(638700000000000000n, 16);
+  b.writeBigInt64LE(638700000000000000n + BigInt(Math.round(Number(process.env.INICIO_S || 0) * 1e7)), 16); // horário UTC do início (ticks)
   b.writeInt32LE(P, 24); b.writeInt32LE(Gb, 28); b.writeInt32LE(S, 32);
   partes.push(b);
 }
@@ -44,7 +76,7 @@ function grafico(pid, status) {
 }
 
 const { carro, params } = await novoCarro();
-let est = new EstradaPlana('cascalho');
+let est = novaEstrada('cascalho');
 carro.colocar(est, 0, 0);
 header();
 let t = 0, pid = 0, gpid = 0, ultimoG = -1;
@@ -63,7 +95,8 @@ function fisica(c) {
     return { x: ix * w + iw * -x + iy * -z - iz * -y, y: iy * w + iw * -y + iz * -x - ix * -z,
       z: iz * w + iw * -z + ix * -y - iy * -x };
   };
-  const vB = rotInv(c.vel), aB = rotInv(c.accW);
+  // accG: aceleração do movimento ou, com "especifica", o que um acelerômetro preso à carroceria mede
+  const vB = rotInv(c.vel), aB = rotInv(especifica ? { x: c.accW.x, y: c.accW.y + 9.81, z: c.accW.z } : c.accW);
   const spd = Math.hypot(c.vel.x, c.vel.y, c.vel.z);
   b.writeInt32LE(pid, 0);
   f(4, c.entrada.acelerador); f(8, c.entrada.freio); f(12, 40);
@@ -80,9 +113,9 @@ function fisica(c) {
     f(184 + 4 * i, r.x);
     f(152 + 4 * i, 353);
     // contato, normal e direção da roda no mundo
-    const cy = r.W.y - (params.R - Math.max(0, r.pen));
-    f(420 + 12 * i, r.W.x); f(424 + 12 * i, cy); f(428 + 12 * i, r.W.z);
-    f(468 + 12 * i, 0); f(472 + 12 * i, 1); f(476 + 12 * i, 0);
+    est.consulta(r.W.x, r.W.z, r.dica, Qc);
+    f(420 + 12 * i, r.W.x); f(424 + 12 * i, Qc.y); f(428 + 12 * i, r.W.z);
+    f(468 + 12 * i, Qc.nx); f(472 + 12 * i, Qc.ny); f(476 + 12 * i, Qc.nz);
     const hl = Math.hypot(r.fW.x, r.fW.z) || 1;
     f(516 + 12 * i, r.fW.x / hl); f(520 + 12 * i, 0); f(524 + 12 * i, r.fW.z / hl);
     f(592 + 4 * i, 0); f(608 + 4 * i, r.Fz); f(624 + 4 * i, 0);
@@ -91,8 +124,15 @@ function fisica(c) {
   }
   const yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x));
   f(208, yaw);
+  f(212, Math.asin(Math.max(-1, Math.min(1, c.ex.y)))); f(216, Math.asin(Math.max(-1, Math.min(1, c.ez.y))) * sx);
   f(296, c.w.z); f(300, -c.w.y * sx); f(304, c.w.x * sx);
   f(364, 0);
+  // canais de conferência (só no sintético): forças verdadeiras dos pneus no corpo, por massa
+  if (opcoes.includes('verdade')) {
+    let lat = 0, latN = 0, lon = 0;
+    for (const r of c.rodas) { lat += (r.FgZ ?? 0) - (r.FnZ ?? 0); latN += r.FgZ ?? 0; lon += (r.FgX ?? 0) - (r.FnX ?? 0); }
+    f(256, lat / params.m); f(260, latN / params.m); f(280, c.colisao || 0); f(312, lon / params.m);
+  }
   f(564, 0.7);
   f(568, -vB.z * sx); f(572, vB.y); f(576, vB.x);
   b.writeInt32LE(7500, 588);
@@ -147,7 +187,7 @@ correr(8, (tt, c) => { c.entrada.acelerador = 0; c.entrada.freio = c.velFrente >
 t0 = t;
 correr(8, (tt, c) => { c.entrada.acelerador = 0; c.entrada.freio = 0.3; c.entrada.direcao = Math.sin(2 * Math.PI * (tt - t0) / 8); });
 // 8) troca de estágio para asfalto (registro estático novo), aceleração e freada
-est = new EstradaPlana('asfalto');
+est = novaEstrada('asfalto');
 registro(3, t, estatico('ks_subaru_impreza_s3', 'tarmac_test_stage'));
 carro.caixa.marcha = 1;
 correr(20, (tt, c) => { c.entrada.acelerador = 1; c.entrada.freio = 0; c.entrada.direcao = 0; c.autoCambio(); });

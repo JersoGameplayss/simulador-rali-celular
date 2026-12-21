@@ -9,8 +9,14 @@ Nada aqui lê ou copia arquivos do jogo; só a telemetria que ele publica enquan
   freada/tração, pneus (curva lateral e longitudinal ajustadas ao modelo do simulador, combinado,
   atraso de resposta), suspensão e direção. PowerShell 7, sem nada para instalar.
   Uso: `pwsh -File rali-analisar.ps1 -Pasta <pasta das gravações>` ou `-Arquivos a.bin.gz,b.bin.gz`.
+  Desconta a gravidade em subidas, descidas e inclinações laterais (pelos pontos de contato), descobre
+  se o accG inclui a gravidade e se é medido na carroceria, desconta a força das normais inclinadas pelas
+  ondulações e deixa de fora saltos e pancadas. Várias passadas na mesma especial se juntam.
 - `gerar-sintetico.mjs`: grava uma sessão sintética com a física do simulador no mesmo formato,
-  para conferir o analisador (`node gerar-sintetico.mjs saida.bin.gz`).
+  para conferir o analisador (`node gerar-sintetico.mjs saida.bin.gz [ondulada] [especifica] [inverter]
+  [semondas] [semmanchas] [verdade]`). Com `verdade` e `RALI_DEPURAR=1` no analisador, compara a força
+  medida com a verdadeira dos pneus.
+- `compactar.py`: gera `rali-analisar.min.ps1` (só ASCII, sem comentários) e as partes para enviar.
 
 Formato RALITEL1 (gzip, little-endian): cabeçalho `RALITEL1`, int64 frequência do relógio,
 int64 início (ticks UTC), int32 P, G, S (bytes gravados de cada página); depois registros
