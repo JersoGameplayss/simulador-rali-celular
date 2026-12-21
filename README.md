@@ -72,6 +72,13 @@ em `ESTAGIOS`, com os pontos por onde ela passa.
 - **Acelerador:** dedo na metade direita da tela. Quanto mais alto o dedo, mais
   acelera (de 12% embaixo a 100% a um quinto do alto).
 - **Freio:** dedo na metade esquerda, do mesmo jeito.
+- **Força do dedo** (Ajustes, Freio e acelerador no toque): o quanto freia e
+  acelera passa a ser o quanto o dedo aperta, em qualquer altura. Apertando, o dedo
+  achata e encosta mais na tela, e o navegador informa o tamanho dessa área. Na
+  primeira vez o jogo pede a calibração: encostar de leve (12%) e depois apertar
+  forte (100%). O iPhone informa essa área em degraus (desde o iOS 10), e a tela de
+  calibração mostra quantos níveis o seu aparelho deu; o jogo suaviza a passagem
+  de um degrau para o outro.
 - **Direção:** girar o celular como um volante, no mesmo ângulo do volante do
   carro (relação total de 6,5:1, 195° até o batente). Sem o sensor (por
   exemplo, dentro do visualizador do Claude), arrastar o dedo para os lados.

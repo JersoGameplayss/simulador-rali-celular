@@ -13,6 +13,10 @@ export const OPCOES_PADRAO = {
   curvaFreio: 1.3,
 };
 
+// Raio (px) da área do dedo encostado na tela; 0 se o navegador não informa.
+// No iPhone vem do raio do toque do sistema (desde o iOS 10), em degraus.
+export const raioToque = (d) => Math.max(d.radiusX || 0, d.radiusY || 0);
+
 const BOTAO = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, LS: 10, RS: 11, CIMA: 12, BAIXO: 13, ESQ: 14, DIR: 15 };
 
 export class Entrada {
@@ -25,6 +29,9 @@ export class Entrada {
     this.rotacao = 0;          // 0, 90 ou -90: tela girada pelo jogo
     this.giro = null;          // sensor (giro.js), quando ligado
     this.modoDirecao = 'giro'; // 'giro' ou 'arrastar' (no toque)
+    this.pedal = 'altura';     // 'altura' (posição do dedo) ou 'forca' (área do dedo encostado)
+    this.forca = null;         // calibração da força: { min, max } do raio do toque (px)
+    this.pedalSuave = { acelerador: 0, freio: 0 };
     this.volanteMax = 195 * Math.PI / 180; // ângulo do volante no batente
     this.controle = null;      // nome do controle conectado
     this.fonte = 'teclado';    // última fonte usada
@@ -61,15 +68,22 @@ export class Entrada {
     return { x: cx, y: cy, w: W, h: H };
   }
 
-  // Toque: metade esquerda da tela freia, metade direita acelera; quanto mais
-  // alto o dedo, mais forte (12% embaixo, 100% a um quinto do alto). Os botões
-  // (freio de mão, marchas, câmera, centro) ficam por cima das metades. Sem o
-  // giro do celular, arrastar o último dedo para os lados esterça.
+  // Toque: metade esquerda da tela freia, metade direita acelera. Quanto mais
+  // alto o dedo, mais forte (12% embaixo, 100% a um quinto do alto); ou, no modo
+  // força, quanto mais o dedo aperta (achata e encosta mais), de 12% com o toque
+  // leve a 100% com o forte da calibração. Os botões (freio de mão, marchas,
+  // câmera, centro) ficam por cima das metades. Sem o giro do celular, arrastar
+  // o último dedo para os lados esterça.
   ligarToque(el, barras = {}) {
     const t = this.toque;
     const ativos = new Map(); // id do dedo -> { papel, x0, botao, ordem }
     let ordem = 0;
-    const valor = (p) => clamp(0.12 + 0.88 * (0.92 * p.h - p.y) / (0.72 * p.h), 0.12, 1);
+    const altura = (p) => clamp(0.12 + 0.88 * (0.92 * p.h - p.y) / (0.72 * p.h), 0.12, 1);
+    const valor = (p, d) => {
+      const c = this.forca, r = raioToque(d);
+      if (this.pedal !== 'forca' || !c || !(r > 0)) return altura(p);
+      return clamp(0.12 + 0.88 * (r - c.min) / (c.max - c.min), 0.12, 1);
+    };
     const mostrar = () => {
       barras.freio?.style.setProperty('--v', t.freio.toFixed(3));
       barras.acelerador?.style.setProperty('--v', t.acelerador.toFixed(3));
@@ -104,7 +118,7 @@ export class Entrada {
           setTimeout(() => botao.classList.remove('ativo'), 140);
         } else {
           const papel = p.x < p.w / 2 ? 'freio' : 'acelerador';
-          ativos.set(d.identifier, { papel, x0: p.x, dx: 0, w: p.w, v: valor(p), ordem: ++ordem });
+          ativos.set(d.identifier, { papel, x0: p.x, dx: 0, w: p.w, v: valor(p, d), ordem: ++ordem });
         }
       }
       recalcular();
@@ -116,7 +130,7 @@ export class Entrada {
         e.preventDefault();
         if (a.papel === 'freio' || a.papel === 'acelerador') {
           const p = this._pontoJogo(d.clientX, d.clientY);
-          a.v = valor(p); a.dx = p.x - a.x0; a.w = p.w;
+          a.v = valor(p, d); a.dx = p.x - a.x0; a.w = p.w;
         }
       }
       recalcular();
@@ -210,7 +224,15 @@ export class Entrada {
         this.volanteTeclado += clamp(alvo - this.volanteTeclado, -taxa, taxa);
         dir = this.volanteTeclado;
       }
-      acel = t.acelerador; freio = Math.pow(t.freio, op.curvaFreio); mao = t.freioMao;
+      let ac = t.acelerador, fr = t.freio;
+      if (this.pedal === 'forca' && this.forca) {
+        // a área do dedo vem em degraus: passa de um para o outro em ~70 ms (soltar zera na hora)
+        const k = 1 - Math.exp(-dt / 0.07), ps = this.pedalSuave;
+        ps.acelerador = ac > 0 ? ps.acelerador + (ac - ps.acelerador) * k : 0;
+        ps.freio = fr > 0 ? ps.freio + (fr - ps.freio) * k : 0;
+        ac = ps.acelerador; fr = ps.freio;
+      }
+      acel = ac; freio = Math.pow(fr, op.curvaFreio); mao = t.freioMao;
     }
 
     // Redução do esterço com a velocidade (como a opção do ACR)

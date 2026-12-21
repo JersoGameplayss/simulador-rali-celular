@@ -11,6 +11,7 @@ import { Som } from './som.js';
 import { Telemetria } from './telemetria.js';
 import { gerarNotas, Copiloto } from './copiloto.js';
 import { Giro } from './giro.js';
+import { calibrarForca } from './forca.js';
 
 {
   const $ = (id) => document.getElementById(id);
@@ -19,7 +20,7 @@ import { Giro } from './giro.js';
   const PADRAO = {
     cambio: 'manual', direcao: 'giro', camera: 0, voz: 1, antecedencia: 4.5, zona: 0.06, linear: 1.4, reducao: 0.45,
     escorregamento: 1, telemetria: 0, qualidade: 1.5, volume: 0.8, semente: 1, regiao: 'misto',
-    estrada: 'loutraki', invertido: 0, nivelar: 1,
+    estrada: 'loutraki', invertido: 0, nivelar: 1, pedal: 'altura', forcaMin: 0, forcaMax: 0,
   };
   const temToque = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
@@ -51,7 +52,8 @@ import { Giro } from './giro.js';
     aj = { ...PADRAO, ...guardado, ...(hot?.aj || {}) };
   }
   const CAMPOS_AJ = {
-    'op-cambio': ['cambio', String], 'op-direcao': ['direcao', String], 'op-camera': ['camera', Number], 'op-voz': ['voz', Number],
+    'op-cambio': ['cambio', String], 'op-direcao': ['direcao', String], 'op-pedal': ['pedal', String],
+    'op-camera': ['camera', Number], 'op-voz': ['voz', Number],
     'op-antecedencia': ['antecedencia', Number], 'op-zona': ['zona', Number], 'op-linear': ['linear', Number],
     'op-reducao': ['reducao', Number], 'op-escorregamento': ['escorregamento', Number],
     'op-telemetria': ['telemetria', Number], 'op-qualidade': ['qualidade', Number], 'op-volume': ['volume', Number],
@@ -65,6 +67,9 @@ import { Giro } from './giro.js';
     entrada.op.linearidade = aj.linear;
     entrada.op.reducaoVelocidade = aj.reducao;
     entrada.modoDirecao = aj.direcao;
+    entrada.pedal = aj.pedal;
+    entrada.forca = aj.forcaMax > aj.forcaMin ? { min: aj.forcaMin, max: aj.forcaMax } : null;
+    $('calibrar-forca').hidden = aj.pedal !== 'forca';
     $('b-marchas').hidden = aj.cambio === 'auto';
     if (jogo.carro) jogo.carro.blipNaReducao = aj.cambio === 'auto';
     for (const b of document.querySelectorAll('[data-cambio]')) b.setAttribute('aria-checked', String(b.dataset.cambio === aj.cambio));
@@ -75,7 +80,7 @@ import { Giro } from './giro.js';
     $('linha-estrada').hidden = aj.regiao !== 'grecia';
     $('invertido').parentElement.hidden = aj.estrada === 'gerado';
     $('linha-semente').hidden = aj.regiao === 'grecia' && aj.estrada !== 'gerado';
-    $('b-centro').hidden = aj.direcao !== 'giro';
+    $('b-centro').hidden = aj.direcao !== 'giro' && !aj.nivelar;
     som.definirVolume(aj.volume);
     if (imagem) { imagem.modoCamera = aj.camera; imagem.definirQualidade(aj.qualidade); }
     document.body.classList.toggle('cabine', aj.camera === 2);
@@ -87,6 +92,15 @@ import { Giro } from './giro.js';
     $(id).addEventListener('change', () => { aj[k] = tipo($(id).value); aplicarAjustes(); salvar(); });
     $(id).addEventListener('input', () => { aj[k] = tipo($(id).value); aplicarAjustes(); });
   }
+  // Força do dedo: na primeira vez (ou no botão Calibrar) mede o toque leve e o forte
+  async function calibrarDedo() {
+    const r = await calibrarForca($);
+    if (r) { aj.forcaMin = r.min; aj.forcaMax = r.max; aj.pedal = 'forca'; }
+    else if (!(aj.forcaMax > aj.forcaMin)) aj.pedal = 'altura';
+    mostrarAjustes(); aplicarAjustes(); salvar();
+  }
+  $('op-pedal').addEventListener('change', () => { if (aj.pedal === 'forca' && !(aj.forcaMax > aj.forcaMin)) calibrarDedo(); });
+  $('calibrar-forca').addEventListener('click', calibrarDedo);
 
   // ---------- estágio ----------
   const fmtKm = (m) => (m / 1000).toFixed(1).replace('.', ',') + ' km';

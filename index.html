@@ -111,6 +111,11 @@
       <div class="grade">
         <label for="op-direcao">Direção no celular</label>
         <select id="op-direcao"><option value="giro">Girar o celular (ângulo real do volante)</option><option value="arrastar">Arrastar o dedo para os lados</option></select>
+        <label for="op-pedal">Freio e acelerador no toque</label>
+        <div class="campo-pedal">
+          <select id="op-pedal"><option value="altura">Altura do dedo</option><option value="forca">Força do dedo</option></select>
+          <button type="button" id="calibrar-forca" class="texto" hidden>Calibrar</button>
+        </div>
         <label for="op-cambio">Câmbio</label>
         <select id="op-cambio"><option value="manual">Manual (sequencial)</option><option value="auto">Automático</option></select>
         <label for="op-camera">Câmera</label>
@@ -140,8 +145,8 @@
       <table class="comandos">
         <tr><th></th><th>Controle</th><th>Toque</th><th>Teclado</th></tr>
         <tr><td>Direção</td><td>analógico esquerdo</td><td>girar o celular como volante (1 para 1: 195° até o batente) ou arrastar o dedo</td><td>← → ou A D</td></tr>
-        <tr><td>Acelerador</td><td>RT / R2</td><td>dedo na metade direita (mais alto, mais forte)</td><td>↑ ou W</td></tr>
-        <tr><td>Freio</td><td>LT / L2</td><td>dedo na metade esquerda (mais alto, mais forte)</td><td>↓ ou S</td></tr>
+        <tr><td>Acelerador</td><td>RT / R2</td><td>dedo na metade direita (mais alto, mais forte; no modo força, mais apertado, mais forte)</td><td>↑ ou W</td></tr>
+        <tr><td>Freio</td><td>LT / L2</td><td>dedo na metade esquerda (mais alto, mais forte; no modo força, mais apertado, mais forte)</td><td>↓ ou S</td></tr>
         <tr><td>Freio de mão</td><td>A / ✕</td><td>FM</td><td>espaço</td></tr>
         <tr><td>Marchas</td><td>RB / LB</td><td>+ e − (no automático, somem)</td><td>E e Q</td></tr>
         <tr><td>Ré no automático</td><td colspan="3">parado, segure o freio por meio segundo; na ré o freio anda para trás e o acelerador freia</td></tr>
@@ -207,6 +212,24 @@
 <div id="girar">Gire o celular para a horizontal<small>Para usar o celular como volante, trave a rotação da tela em retrato (Central de Controle) e toque aqui uma vez para liberar o sensor: o jogo se vira sozinho e a imagem não gira quando você esterça.</small></div>
 <div id="erro" hidden></div>
 </div>
+
+<section id="forca-tela" class="tela" hidden>
+  <div class="cartao estreito" role="dialog" aria-modal="true" aria-labelledby="forca-titulo">
+    <h2 id="forca-titulo">Força do dedo</h2>
+    <p id="forca-passo" class="info"></p>
+    <div id="forca-alvo" class="forca-alvo">
+      <div id="forca-progresso" class="forca-progresso"></div>
+      <span id="forca-valor">encoste aqui</span>
+    </div>
+    <div class="forca-medidor" aria-hidden="true"><div id="forca-medidor"></div></div>
+    <p id="forca-resultado" class="info"></p>
+    <div class="linha botoes-ajuda">
+      <button id="forca-cancelar" class="secundario">Cancelar</button>
+      <button id="forca-refazer" class="secundario">Refazer</button>
+      <button id="forca-usar" class="principal" disabled>Usar</button>
+    </div>
+  </div>
+</section>
 
 <script type="module" src="js/main.js"></script>
 </body>
