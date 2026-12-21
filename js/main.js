@@ -69,7 +69,8 @@ import { calibrarForca } from './forca.js';
     entrada.modoDirecao = aj.direcao;
     entrada.pedal = aj.pedal;
     entrada.forca = aj.forcaMax > aj.forcaMin ? { min: aj.forcaMin, max: aj.forcaMax } : null;
-    $('calibrar-forca').hidden = aj.pedal !== 'forca';
+    for (const b of document.querySelectorAll('[data-forca]')) b.setAttribute('aria-pressed', String(aj.pedal === 'forca'));
+    for (const b of document.querySelectorAll('[data-calibrar-forca]')) b.hidden = aj.pedal !== 'forca';
     $('b-marchas').hidden = aj.cambio === 'auto';
     if (jogo.carro) jogo.carro.blipNaReducao = aj.cambio === 'auto';
     for (const b of document.querySelectorAll('[data-cambio]')) b.setAttribute('aria-checked', String(b.dataset.cambio === aj.cambio));
@@ -100,7 +101,16 @@ import { calibrarForca } from './forca.js';
     mostrarAjustes(); aplicarAjustes(); salvar();
   }
   $('op-pedal').addEventListener('change', () => { if (aj.pedal === 'forca' && !(aj.forcaMax > aj.forcaMin)) calibrarDedo(); });
-  $('calibrar-forca').addEventListener('click', calibrarDedo);
+  for (const b of document.querySelectorAll('[data-calibrar-forca]')) b.addEventListener('click', calibrarDedo);
+  // liga e desliga (menu e pausa); ligar sem calibração abre a calibração
+  for (const b of document.querySelectorAll('[data-forca]')) {
+    b.addEventListener('click', () => {
+      if (aj.pedal === 'forca') aj.pedal = 'altura';
+      else if (aj.forcaMax > aj.forcaMin) aj.pedal = 'forca';
+      else { calibrarDedo(); return; }
+      mostrarAjustes(); aplicarAjustes(); salvar();
+    });
+  }
 
   // ---------- estágio ----------
   const fmtKm = (m) => (m / 1000).toFixed(1).replace('.', ',') + ' km';

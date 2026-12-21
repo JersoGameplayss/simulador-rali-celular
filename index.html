@@ -103,6 +103,10 @@
         <button type="button" role="radio" data-cambio="auto" aria-checked="false">Automático</button>
       </div>
       <button type="button" class="botao-nivelar texto" data-nivelar aria-pressed="true">Imagem nivelada</button>
+      <span class="grupo-forca">
+        <button type="button" class="botao-forca texto" data-forca aria-pressed="false">Força do dedo</button>
+        <button type="button" class="texto" data-calibrar-forca hidden>Calibrar</button>
+      </span>
       <button type="button" class="botao-tela texto" data-tela-cheia>Tela cheia</button>
     </div>
     <p id="status-controle" class="info">Controle: não encontrado. Ligue o controle Bluetooth e aperte um botão.</p>
@@ -114,7 +118,7 @@
         <label for="op-pedal">Freio e acelerador no toque</label>
         <div class="campo-pedal">
           <select id="op-pedal"><option value="altura">Altura do dedo</option><option value="forca">Força do dedo</option></select>
-          <button type="button" id="calibrar-forca" class="texto" hidden>Calibrar</button>
+          <button type="button" id="calibrar-forca" class="texto" data-calibrar-forca hidden>Calibrar</button>
         </div>
         <label for="op-cambio">Câmbio</label>
         <select id="op-cambio"><option value="manual">Manual (sequencial)</option><option value="auto">Automático</option></select>
@@ -173,6 +177,8 @@
       <button type="button" role="radio" data-cambio="auto" aria-checked="false">Automático</button>
     </div>
     <button type="button" class="secundario botao-nivelar" data-nivelar aria-pressed="true">Imagem nivelada</button>
+    <button type="button" class="secundario botao-forca" data-forca aria-pressed="false">Força do dedo nos pedais</button>
+    <button type="button" class="secundario" data-calibrar-forca hidden>Calibrar a força do dedo</button>
     <button type="button" class="secundario botao-tela" data-tela-cheia>Tela cheia</button>
     <button id="p-telemetria" class="secundario baixar" hidden>Baixar telemetria (CSV)</button>
     <button id="p-menu" class="secundario">Menu e ajustes</button>
