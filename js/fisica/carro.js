@@ -7,7 +7,7 @@ import {
   v3, q4, set, copy, add, sub, scale, addScaled, dot, cross, normalize,
   rotate, rotateInv, integrateQ, fromYaw, clamp, smoothstep, tabela,
 } from './vetor.js';
-import { prepararPneu, novoEstadoPneu, forcasPneu } from './pneu.js';
+import { prepararPneu, novoEstadoPneu, reiniciarPneu, forcasPneu } from './pneu.js';
 
 const G = 9.81;
 const RPM = 60 / (2 * Math.PI);
@@ -124,7 +124,7 @@ export class Carro {
         omega: 0, ang: 0, steer: 0,
         pen: 0, penPrev: 0, Fz: 0, contato: false,
         sup: 'asfalto', grip: 1,
-        e: novoEstadoPneu(),
+        e: novoEstadoPneu(P.pneu),
         vx: 0, vy: 0,
         FgX: 0, FgY: 0, FgZ: 0, FnX: 0, FnZ: 0, Fsusp: 0, Ttyre: 0, V: 0, Mrr: v3(),
         dica: { i: 0 },
@@ -170,7 +170,7 @@ export class Carro {
     set(this.accW, 0, 0, 0); set(this.alfaB, 0, 0, 0);
     for (const r of this.rodas) {
       r.x = r.s.xs; r.xv = 0; r.omega = 0; r.penPrev = 0;
-      r.e.sx = 0; r.e.sy = 0; r.dica.i = ponto.i;
+      reiniciarPneu(this.p.pneu, r.e); r.dica.i = ponto.i;
     }
     for (const pc of this.pontosCarroceria) pc.dica.i = ponto.i;
     this.motor.omega = this.p.motor.lenta / RPM; this.motor.boost = 0;

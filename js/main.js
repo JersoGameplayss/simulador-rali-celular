@@ -112,15 +112,22 @@ import { Giro } from './giro.js';
   }
 
   // ---------- corrida ----------
+  // Dentro do visualizador do Claude o jogo roda numa moldura de outro site, e a
+  // moldura não tem a permissão de acelerômetro e giroscópio: o navegador não
+  // entrega o movimento do celular ao jogo (o Safari exige essa permissão em
+  // molduras). Aberto direto no navegador (o site do jogo), o giro funciona.
+  const emMoldura = (() => { try { return window.self !== window.top; } catch { return true; } })();
   let avisoGiro = false;
   function ligarGiro() {
     if (!temToque || aj.direcao !== 'giro') return;
     giro.ligar();
-    // sem dados do sensor (o visualizador do Claude bloqueia o movimento): arrastar
+    // sem dados do sensor: esterça arrastando o dedo
     setTimeout(() => {
       if (!giro.recebendo && !avisoGiro && aj.direcao === 'giro') {
         avisoGiro = true;
-        aviso('O giro do celular não chega aqui (o visualizador bloqueia o sensor). Arraste o dedo para os lados para esterçar.', 5);
+        aviso(emMoldura
+          ? 'Dentro do Claude o giro do celular não chega ao jogo. Esterce arrastando o dedo para os lados; pelo site do jogo o giro funciona.'
+          : 'O sensor de movimento não respondeu: esterce arrastando o dedo. Para usar o giro, toque em Permitir quando o Safari perguntar.', 6);
       }
     }, 1500);
   }
@@ -303,8 +310,8 @@ import { Giro } from './giro.js';
         `acel ${pad((c.entrada.acelerador * 100).toFixed(0), 3)}%  freio ${pad((c.entrada.freio * 100).toFixed(0), 3)}%  emb ${pad(((1 - c.caixa.emb) * 100).toFixed(0), 3)}%`,
         `direção ${pad((c.entrada.direcao * 100).toFixed(0), 4)}%  FM ${c.entrada.freioMao ? 'sim' : 'não'}`,
         `g lat ${pad((telemetria.ultimo[17] || 0).toFixed(2), 5)}  g long ${pad((telemetria.ultimo[19] || 0).toFixed(2), 5)}`,
-        '      carga kN  escorr  deriva°  susp mm',
-        ...c.rodas.map((r) => `${r.nome}  ${pad((r.Fz / 1000).toFixed(2), 7)}  ${pad(r.e.sx.toFixed(2), 6)}  ${pad((Math.atan(r.e.sy) * 57.3).toFixed(1), 7)}  ${pad((r.x * 1000).toFixed(0), 6)}`),
+        '      carga kN  escorr  deriva°  susp mm  pneu °C',
+        ...c.rodas.map((r) => `${r.nome}  ${pad((r.Fz / 1000).toFixed(2), 7)}  ${pad(r.e.sx.toFixed(2), 6)}  ${pad((Math.atan(r.e.sy) * 57.3).toFixed(1), 7)}  ${pad((r.x * 1000).toFixed(0), 6)}  ${pad(r.e.T.toFixed(0), 7)}`),
         `física ${jogo.msFisica.toFixed(2)} ms/quadro · ${jogo.fps.toFixed(0)} q/s`,
       ];
       $('telemetria-tela').textContent = ln.join('\n');
@@ -413,7 +420,9 @@ import { Giro } from './giro.js';
     $('status-controle').textContent = entrada.controle
       ? `Controle: ${entrada.controle.replace(/\s*\(.*\)$/, '')}. Pronto para usar.`
       : (temToque ? (aj.direcao === 'giro'
-        ? `Sem controle: metade direita da tela acelera, a esquerda freia; gire o celular para esterçar${giro.recebendo ? ' (sensor ok)' : ''}.`
+        ? (giro.recebendo ? 'Sem controle: metade direita da tela acelera, a esquerda freia; gire o celular para esterçar (sensor ok).'
+          : emMoldura ? 'Sem controle: metade direita da tela acelera, a esquerda freia. Dentro do Claude o giro do celular não chega ao jogo: arraste o dedo para os lados para esterçar (pelo site do jogo o giro funciona).'
+            : 'Sem controle: metade direita da tela acelera, a esquerda freia; gire o celular para esterçar (toque na tela e permita o movimento).')
         : 'Sem controle: metade direita da tela acelera, a esquerda freia; arraste o dedo para os lados para esterçar.')
         : 'Controle: não encontrado. Ligue o controle e aperte um botão; sem ele, use o teclado.');
   }

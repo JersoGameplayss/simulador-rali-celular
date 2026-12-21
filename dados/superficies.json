@@ -1,7 +1,7 @@
 {
   "provisorio": true,
-  "asfalto": { "nome": "Asfalto seco", "rolamento": 0.015, "arado": 0.0, "irregularidade_m": 0.006, "detritos_borda": 0.10 },
-  "cascalho": { "nome": "Cascalho", "rolamento": 0.025, "arado": 0.06, "irregularidade_m": 0.03, "detritos_borda": 0.15 },
-  "cascalho_solto": { "nome": "Cascalho solto", "rolamento": 0.035, "arado": 0.10, "irregularidade_m": 0.035, "detritos_borda": 0.0 },
-  "grama": { "nome": "Grama", "rolamento": 0.05, "arado": 0.04, "irregularidade_m": 0.04, "detritos_borda": 0.0 }
+  "asfalto": { "nome": "Asfalto seco", "rolamento": 0.015, "arado": 0.0, "arado_long": 0.0, "irregularidade_m": 0.006, "detritos_borda": 0.10 },
+  "cascalho": { "nome": "Cascalho", "rolamento": 0.025, "arado": 0.06, "arado_long": 0.06, "irregularidade_m": 0.03, "detritos_borda": 0.15 },
+  "cascalho_solto": { "nome": "Cascalho solto", "rolamento": 0.035, "arado": 0.10, "arado_long": 0.10, "irregularidade_m": 0.035, "detritos_borda": 0.0 },
+  "grama": { "nome": "Grama", "rolamento": 0.05, "arado": 0.04, "arado_long": 0.04, "irregularidade_m": 0.04, "detritos_borda": 0.0 }
 }

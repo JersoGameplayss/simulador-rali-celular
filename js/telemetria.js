@@ -10,7 +10,7 @@ export const CAMPOS = [
   'local_velocity_x', 'local_velocity_y', 'local_velocity_z',
   'local_angular_vel_x', 'local_angular_vel_y', 'local_angular_vel_z',
   'g_force_x', 'g_force_y', 'g_force_z', 'heading', 'pitch', 'roll', 'pos_x', 'pos_y', 'pos_z',
-  ...['wheel_slip', 'slip_ratio', 'slip_angle', 'wheel_load', 'wheel_angular_speed', 'suspension_travel', 'tyre_fx', 'tyre_fy', 'surface']
+  ...['wheel_slip', 'slip_ratio', 'slip_angle', 'wheel_load', 'wheel_angular_speed', 'suspension_travel', 'tyre_fx', 'tyre_fy', 'surface', 'tyre_core_temp']
     .flatMap((c) => RODAS.map((r) => `${c}_${r}`)),
 ];
 
@@ -67,6 +67,7 @@ export class Telemetria {
     for (let i = 0; i < 4; i++) a[k++] = R[i].e.Fx;
     for (let i = 0; i < 4; i++) a[k++] = R[i].e.Fy;
     for (let i = 0; i < 4; i++) a[k++] = R[i].contato ? (SUP[R[i].sup] ?? 9) : -1;
+    for (let i = 0; i < 4; i++) a[k++] = R[i].e.T;
     this.ultimo.set(a.subarray(o, o + this.n));
     this.linhas++;
   }

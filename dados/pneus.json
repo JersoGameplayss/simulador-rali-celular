@@ -1,17 +1,20 @@
 {
   "provisorio": true,
-  "nota": "Estimativas de engenharia ate a calibracao com o ACR. pico_graus = angulo de deriva do pico; pico_long = escorregamento longitudinal do pico; queda = aderencia em escorregamento alto como fracao do pico",
+  "nota": "Estimativas de engenharia ate a calibracao com o ACR. pico_graus = angulo de deriva do pico; pico_long = escorregamento longitudinal do pico; queda = aderencia em escorregamento alto como fracao do pico; pico_expoente_carga: o pico vai com (carga / carga_nominal) ^ expoente (ACR 0.5); termico: temperatura do nucleo (ACR 0.6), aquecimento_escorregamento em C/s por kW de escorregamento no contato, aquecimento_rolagem em C/s por kN x m/s, resfriamento em 1/s (+ resfriamento_por_m_s x velocidade)",
   "terra_pirelli_205_65_15": {
     "nome": "Terra (Pirelli 205/65-15)",
     "carga_nominal_n": 3000,
     "sensibilidade_carga": 0.15,
     "fator_longitudinal": 1.05,
-    "relaxacao_longitudinal_m": 0.20,
-    "relaxacao_lateral_m": 0.40,
+    "relaxacao_longitudinal_m": 0.2,
+    "relaxacao_lateral_m": 0.4,
+    "pico_expoente_carga": 0.2,
+    "pico_long_expoente_carga": 0.0,
+    "termico": { "provisorio": true, "temperatura_ideal_c": 60, "janela_c": 40, "perda_na_janela": 0.05, "perda_max": 0.12, "temperatura_inicial_c": 35, "temperatura_ambiente_c": 20, "aquecimento_escorregamento": 0.04, "aquecimento_rolagem": 0.0021, "resfriamento": 0.0017, "resfriamento_por_m_s": 0.00033 },
     "superficies": {
-      "asfalto": { "mu": 0.95, "pico_graus": 8, "pico_long": 0.12, "queda": 0.80 },
-      "cascalho": { "mu": 0.80, "pico_graus": 11, "pico_long": 0.17, "queda": 0.92 },
-      "cascalho_solto": { "mu": 0.72, "pico_graus": 13, "pico_long": 0.20, "queda": 0.95 },
+      "asfalto": { "mu": 0.95, "pico_graus": 8, "pico_long": 0.12, "queda": 0.8 },
+      "cascalho": { "mu": 0.8, "pico_graus": 11, "pico_long": 0.17, "queda": 0.92 },
+      "cascalho_solto": { "mu": 0.72, "pico_graus": 13, "pico_long": 0.2, "queda": 0.95 },
       "grama": { "mu": 0.55, "pico_graus": 10, "pico_long": 0.15, "queda": 0.85 }
     }
   },
@@ -22,11 +25,14 @@
     "fator_longitudinal": 1.05,
     "relaxacao_longitudinal_m": 0.16,
     "relaxacao_lateral_m": 0.32,
+    "pico_expoente_carga": 0.2,
+    "pico_long_expoente_carga": 0.0,
+    "termico": { "provisorio": true, "temperatura_ideal_c": 75, "janela_c": 35, "perda_na_janela": 0.06, "perda_max": 0.15, "temperatura_inicial_c": 35, "temperatura_ambiente_c": 20, "aquecimento_escorregamento": 0.04, "aquecimento_rolagem": 0.0021, "resfriamento": 0.0017, "resfriamento_por_m_s": 0.00033 },
     "superficies": {
-      "asfalto": { "mu": 1.20, "pico_graus": 7, "pico_long": 0.10, "queda": 0.75 },
-      "cascalho": { "mu": 0.60, "pico_graus": 6, "pico_long": 0.10, "queda": 0.65 },
-      "cascalho_solto": { "mu": 0.52, "pico_graus": 6, "pico_long": 0.10, "queda": 0.62 },
-      "grama": { "mu": 0.40, "pico_graus": 6, "pico_long": 0.10, "queda": 0.60 }
+      "asfalto": { "mu": 1.2, "pico_graus": 7, "pico_long": 0.1, "queda": 0.75 },
+      "cascalho": { "mu": 0.6, "pico_graus": 6, "pico_long": 0.1, "queda": 0.65 },
+      "cascalho_solto": { "mu": 0.52, "pico_graus": 6, "pico_long": 0.1, "queda": 0.62 },
+      "grama": { "mu": 0.4, "pico_graus": 6, "pico_long": 0.1, "queda": 0.6 }
     }
   }
 }

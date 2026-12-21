@@ -1,6 +1,9 @@
 // Modelo de pneu: escorregamento com atraso (relaxação), curva em S do tipo
-// Pacejka com corte após a saturação, sensibilidade à carga e combinação
-// entre frear/acelerar e virar. Ver aba "Física detalhada" do plano.
+// Pacejka com corte após a saturação, sensibilidade à carga, pico que muda com a
+// carga, combinação entre frear/acelerar e virar, arado nas superfícies soltas
+// (de lado e na freada/arrancada) e temperatura do núcleo. É a estrutura do pneu
+// do ACR descrita nas notas das atualizações 0.4 a 0.6; os números saem da
+// telemetria do jogo (ferramentas/telemetria). Ver aba "Física detalhada" do plano.
 
 import { clamp, smoothstep } from './vetor.js';
 
@@ -21,6 +24,26 @@ export function prepararCurva(p) {
   };
 }
 
+// Prepara o modelo térmico (opcional). Sem ele o pneu fica sempre na temperatura ideal.
+function prepararTermico(t) {
+  if (!t) return null;
+  return {
+    ideal: t.temperatura_ideal_c,
+    janela: t.janela_c,
+    perda: t.perda_na_janela,
+    perdaMax: t.perda_max,
+    inicial: t.temperatura_inicial_c ?? t.temperatura_ideal_c,
+    ambiente: t.temperatura_ambiente_c ?? 20,
+    // °C/s por kW de trabalho de escorregamento no contato
+    aEsc: t.aquecimento_escorregamento ?? 0,
+    // °C/s por kN de carga x m/s de rolagem (deformação do pneu girando)
+    aRol: t.aquecimento_rolagem ?? 0,
+    // perda de calor para o ar: (r0 + r1 * velocidade) * (T - ambiente), em 1/s
+    r0: t.resfriamento ?? 0,
+    r1: t.resfriamento_por_m_s ?? 0,
+  };
+}
+
 // Prepara todas as superfícies de um pneu.
 export function prepararPneu(def) {
   const sup = {};
@@ -32,12 +55,31 @@ export function prepararPneu(def) {
     fLong: def.fator_longitudinal ?? 1,
     sigmaX: def.relaxacao_longitudinal_m,
     sigmaY: def.relaxacao_lateral_m,
+    // pico na carga Fz = pico * (Fz / Fz0) ^ expoente
+    ePicoY: def.pico_expoente_carga ?? 0,
+    ePicoX: def.pico_long_expoente_carga ?? 0,
+    termico: prepararTermico(def.termico),
     sup,
   };
 }
 
-export function novoEstadoPneu() {
-  return { sx: 0, sy: 0, Fx: 0, Fy: 0, Frr: 0, rho: 0 };
+export function novoEstadoPneu(pneu) {
+  const T = pneu && pneu.termico ? pneu.termico.inicial : 0;
+  return { sx: 0, sy: 0, Fx: 0, Fy: 0, Frr: 0, rho: 0, T, fT: 1 };
+}
+
+// Volta o pneu ao estado de largada (deformação zerada, temperatura inicial).
+export function reiniciarPneu(pneu, e) {
+  e.sx = 0; e.sy = 0; e.Fx = 0; e.Fy = 0; e.Frr = 0; e.rho = 0;
+  e.T = pneu.termico ? pneu.termico.inicial : 0;
+  e.fT = 1;
+}
+
+// Fator de aderência pela temperatura do núcleo: 1 na ideal, perde "perda" na
+// borda da janela (ideal +- janela), nunca mais que "perdaMax".
+export function fatorTermico(tm, T) {
+  const d = (T - tm.ideal) / tm.janela;
+  return Math.max(1 - tm.perdaMax, 1 - tm.perda * d * d);
 }
 
 const LIM_DEF = 3; // limite do estado de deformação (|tan| ~ 72 graus)
@@ -49,24 +91,29 @@ const C_BAIXA_Y = 3000;
  * Atualiza o estado do pneu e calcula as forças no plano do chão.
  * @param pneu    pneu preparado (prepararPneu)
  * @param curva   curva da superfície atual (pneu.sup[nome])
- * @param supInfo dados da superfície (rolamento, arado)
+ * @param supInfo dados da superfície (rolamento, arado, arado_long)
  * @param grip    multiplicador de aderência (detritos)
  * @param Fz      carga normal (N), >= 0
  * @param vx      velocidade do ponto de contato na direção da roda (m/s)
  * @param vy      velocidade lateral do ponto de contato (m/s, + para a direita)
  * @param wR      velocidade periférica da roda (omega * raio, m/s)
- * @param e       estado do pneu (sx, sy), atualizado aqui
+ * @param e       estado do pneu (sx, sy, T), atualizado aqui
  * @param dt      passo (s)
  * Resultado em e.Fx (para a frente) e e.Fy (para a direita), e em e.Frr a resistência
  * ao rolamento como força equivalente no raio (o momento na roda é -Frr * raio).
  */
 export function forcasPneu(pneu, curva, supInfo, grip, Fz, vx, vy, wR, e, dt) {
   const vxa = Math.abs(vx);
+  const tm = pneu.termico;
 
   if (Fz <= 0) {
-    // No ar: a deformação some rapidamente e não há força
+    // No ar: a deformação some rapidamente e não há força; o pneu só esfria
     e.sx *= 0.9; e.sy *= 0.9;
     e.Fx = 0; e.Fy = 0; e.Frr = 0; e.rho = 0;
+    if (tm) {
+      e.T -= dt * (tm.r0 + tm.r1 * vxa) * (e.T - tm.ambiente);
+      e.fT = fatorTermico(tm, e.T);
+    }
     return e;
   }
 
@@ -78,25 +125,34 @@ export function forcasPneu(pneu, curva, supInfo, grip, Fz, vx, vy, wR, e, dt) {
   e.sx = clamp((e.sx + ax * (wR - vx)) / (1 + ax * vxa), -LIM_DEF, LIM_DEF);
   e.sy = clamp((e.sy + ay * vy) / (1 + ay * vxa), -LIM_DEF, LIM_DEF);
 
-  // 2) Escorregamento normalizado pelo pico e combinado como vetor
-  const nx = e.sx / curva.picoLong;
-  const ny = e.sy / curva.tanPico;
+  // 2) Escorregamento normalizado pelo pico (que muda com a carga) e combinado como vetor
+  const zc = clamp(Fz / pneu.Fz0, 0.2, 3);
+  const pX = pneu.ePicoX ? curva.picoLong * Math.pow(zc, pneu.ePicoX) : curva.picoLong;
+  const pY = pneu.ePicoY ? curva.tanPico * Math.pow(zc, pneu.ePicoY) : curva.tanPico;
+  const nx = e.sx / pX;
+  const ny = e.sy / pY;
   const rho = Math.sqrt(nx * nx + ny * ny);
 
   // 3) Curva em S normalizada (pico em rho = 1), com o limite em rho -> 0
   const g = rho > 1e-6 ? Math.sin(curva.C * Math.atan(curva.B * rho)) / rho : curva.CB;
 
-  // 4) Sensibilidade à carga
+  // 4) Sensibilidade à carga e temperatura do núcleo
   const fc = clamp(1 - pneu.kCarga * (Fz - pneu.Fz0) / pneu.Fz0, 0.55, 1.3);
-  const muF = curva.mu * grip * fc * Fz;
+  const fT = tm ? fatorTermico(tm, e.T) : 1;
+  const muF = curva.mu * grip * fc * fT * Fz;
 
   let Fx = muF * pneu.fLong * g * nx;
   let Fy = -muF * g * ny;
 
-  // 5) Arado (superfícies soltas): força lateral extra entre 1x e 2x o ângulo de pico
-  if (supInfo.arado > 0) {
-    const ex = smoothstep(1, 2, Math.abs(ny));
-    Fy -= Math.sign(e.sy) * supInfo.arado * Fz * ex;
+  // 5) Arado (superfícies soltas): o pneu empurra o material solto que se acumula
+  //    à frente do escorregamento. Entra entre 1x e 2x o pico, na direção do
+  //    escorregamento: de lado (arado) e na freada/arrancada (arado_long).
+  const aY = supInfo.arado || 0;
+  const aX = supInfo.arado_long ?? aY;
+  if ((aY > 0 || aX > 0) && rho > 1) {
+    const ex = Fz * smoothstep(1, 2, rho) / rho;
+    Fx += aX * ex * nx;
+    Fy -= aY * ex * ny;
   }
 
   // 6) Resistência ao rolamento: a pressão no contato se desloca para a frente e faz
@@ -114,10 +170,18 @@ export function forcasPneu(pneu, curva, supInfo, grip, Fz, vx, vy, wR, e, dt) {
   }
 
   // 8) Nunca passa da aderência disponível
-  const lim = curva.mu * grip * fc * Fz * 1.12;
+  const lim = curva.mu * grip * fc * fT * Fz * 1.12;
   const F = Math.sqrt(Fx * Fx + Fy * Fy);
   if (F > lim) { const s = lim / F; Fx *= s; Fy *= s; }
 
-  e.Fx = Fx; e.Fy = Fy; e.rho = rho;
+  // 9) Temperatura do núcleo: esquenta com o trabalho de escorregamento no contato e
+  //    com a deformação rolando, esfria para o ar (mais rápido quanto mais rápido anda)
+  if (tm) {
+    const pEsc = Math.abs(Fx * (wR - vx)) + Math.abs(Fy * vy); // W
+    e.T += dt * (tm.aEsc * pEsc * 1e-3 + tm.aRol * Fz * 1e-3 * Math.abs(wR)
+      - (tm.r0 + tm.r1 * vxa) * (e.T - tm.ambiente));
+  }
+
+  e.Fx = Fx; e.Fy = Fy; e.rho = rho; e.fT = fT;
   return e;
 }
