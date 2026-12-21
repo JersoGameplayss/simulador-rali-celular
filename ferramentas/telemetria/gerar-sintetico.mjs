@@ -118,7 +118,14 @@ function fisica(c) {
     f(468 + 12 * i, Qc.nx); f(472 + 12 * i, Qc.ny); f(476 + 12 * i, Qc.nz);
     const hl = Math.hypot(r.fW.x, r.fW.z) || 1;
     f(516 + 12 * i, r.fW.x / hl); f(520 + 12 * i, 0); f(524 + 12 * i, r.fW.z / hl);
-    f(592 + 4 * i, 0); f(608 + 4 * i, r.Fz); f(624 + 4 * i, 0);
+    // forças do pneu no referencial da roda (x para a frente, y para a direita) e um torque de
+    // alinhamento sintético: rastro pneumático de 3,5 cm que cai a zero em 15 graus de deriva
+    // (só para conferir a análise; o simulador não usa). "trocar" embaralha os três canais.
+    const alfa = Math.atan(r.e.sy);
+    const rastro = 0.035 * Math.max(-0.3, 1 - Math.abs(alfa) / (15 * Math.PI / 180));
+    const canais = { mz: r.e.Fy * rastro * sx, fx: r.e.Fx, fy: r.e.Fy * sx };
+    const ordem = opcoes.includes('trocar') ? ['fy', 'mz', 'fx'] : ['mz', 'fx', 'fy'];
+    for (let j = 0; j < 3; j++) f(592 + 16 * j + 4 * i, canais[ordem[j]]);
     f(640 + 4 * i, r.e.sx); f(656 + 4 * i, Math.atan(r.e.sy) * sx);
     f(740 + 4 * i, 20); f(756 + 4 * i, 30);
   }

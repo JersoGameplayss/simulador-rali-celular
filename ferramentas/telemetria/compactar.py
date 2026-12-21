@@ -1,6 +1,9 @@
 # Gera a versão compacta (só ASCII, sem comentários de linha inteira nem o bloco de depuração) e as partes para envio.
+# Uso: python3 compactar.py [entrada.ps1] [prefixo das partes]   (padrão: rali-analisar.ps1 e parte)
 import hashlib, sys, unicodedata
-src = open('rali-analisar.ps1', encoding='utf-8').read().split('\n')
+entrada = sys.argv[1] if len(sys.argv) > 1 else 'rali-analisar.ps1'
+prefixo = sys.argv[2] if len(sys.argv) > 2 else 'parte'
+src = open(entrada, encoding='utf-8').read().split('\n')
 out = []; pular = False; dentro_cs = False
 for l in src:
     if "RALI_DEPURAR" in l: pular = True
@@ -16,7 +19,7 @@ for l in src:
     t = unicodedata.normalize('NFKD', t).encode('ascii', 'ignore').decode('ascii')
     out.append(t.rstrip())
 txt = '\n'.join(out) + '\n'
-open('rali-analisar.min.ps1', 'w', encoding='ascii', newline='\n').write(txt)
+open(entrada.replace('.ps1', '.min.ps1'), 'w', encoding='ascii', newline='\n').write(txt)
 h = hashlib.sha256(txt.encode('ascii')).hexdigest()
 print('linhas', len(out), 'bytes', len(txt), 'sha256', h)
 # partes de até ~26 KB, em fronteira de linha
@@ -28,5 +31,5 @@ for l in out:
 if cur: partes.append(cur)
 for i, p in enumerate(partes, 1):
     t = '\n'.join(p) + '\n'
-    open(f'parte{i}.txt', 'w', encoding='ascii', newline='\n').write(t)
-    print(f'parte{i}: linhas {len(p)} bytes {len(t)} sha256 {hashlib.sha256(t.encode()).hexdigest()}')
+    open(f'{prefixo}{i}.txt', 'w', encoding='ascii', newline='\n').write(t)
+    print(f'{prefixo}{i}: linhas {len(p)} bytes {len(t)} sha256 {hashlib.sha256(t.encode()).hexdigest()}')

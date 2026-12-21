@@ -12,11 +12,24 @@ Nada aqui lê ou copia arquivos do jogo; só a telemetria que ele publica enquan
   Desconta a gravidade em subidas, descidas e inclinações laterais (pelos pontos de contato), descobre
   se o accG inclui a gravidade e se é medido na carroceria, desconta a força das normais inclinadas pelas
   ondulações e deixa de fora saltos e pancadas. Várias passadas na mesma especial se juntam.
+- `rali-pneus.ps1`: análise roda a roda, com a força que o ACR publica em cada pneu (força lateral,
+  longitudinal e momento de alinhamento nos offsets 592/608/624 da página de física, mais carga,
+  deriva, escorregamento e pontos de contato). Descobre sozinho qual offset é qual e os sinais, confere a
+  soma das quatro forças contra massa × aceleração do carro (canal que não acompanha fica fora) e, por
+  especial: ajusta as curvas lateral e longitudinal (μ, pico, queda, sensibilidade à carga, arado),
+  μ tracionando/freando, dianteiras/traseiras, por faixa de carga e de velocidade, tabelas de força por
+  deriva e por escorregamento, escorregamento combinado contra o modelo do simulador, rastro pneumático
+  e momento de alinhamento das dianteiras, raio efetivo pela carga, resistência ao rolamento no ponto
+  morto e o atraso do escorregamento (comprimento de relaxação) pela cinemática dos pontos de contato.
+  Mesmo uso do `rali-analisar.ps1`; o relatório sai como `pneus_<data>.txt` na pasta das gravações.
 - `gerar-sintetico.mjs`: grava uma sessão sintética com a física do simulador no mesmo formato,
-  para conferir o analisador (`node gerar-sintetico.mjs saida.bin.gz [ondulada] [especifica] [inverter]
-  [semondas] [semmanchas] [verdade]`). Com `verdade` e `RALI_DEPURAR=1` no analisador, compara a força
-  medida com a verdadeira dos pneus.
-- `compactar.py`: gera `rali-analisar.min.ps1` (só ASCII, sem comentários) e as partes para enviar.
+  para conferir os analisadores (`node gerar-sintetico.mjs saida.bin.gz [ondulada] [especifica]
+  [inverter] [trocar] [semondas] [semmanchas] [verdade]`). Grava também a força de cada pneu e um
+  momento de alinhamento sintético (rastro de 3,5 cm que some aos 15°); `trocar` embaralha a ordem
+  desses canais para testar a identificação. Com `verdade` e `RALI_DEPURAR=1` no analisador, compara a
+  força medida com a verdadeira dos pneus.
+- `compactar.py`: `python3 compactar.py [entrada.ps1] [prefixo]` gera `<entrada>.min.ps1` (só ASCII,
+  sem comentários) e as partes `<prefixo>N.txt` de até 27.500 bytes para enviar.
 
 Formato RALITEL1 (gzip, little-endian): cabeçalho `RALITEL1`, int64 frequência do relógio,
 int64 início (ticks UTC), int32 P, G, S (bytes gravados de cada página); depois registros
