@@ -76,6 +76,11 @@ function grafico(pid, status) {
 }
 
 const { carro, params } = await novoCarro();
+// partes do pneu que dá para desligar, para conferir o analisador por partes
+if (opcoes.includes('semtermico')) params.pneu.termico = null;
+if (opcoes.includes('termicoforte') && params.pneu.termico) params.pneu.termico.aEsc *= 3;
+if (opcoes.includes('semexpoente')) { params.pneu.ePicoY = 0; params.pneu.ePicoX = 0; }
+if (opcoes.includes('semaradolong')) for (const sup of Object.values(params.superficies)) if (sup && typeof sup === 'object') sup.arado_long = 0;
 let est = novaEstrada('cascalho');
 carro.colocar(est, 0, 0);
 header();
@@ -108,10 +113,10 @@ function fisica(c) {
     const r = c.rodas[i];
     f(56 + 4 * i, Math.hypot(r.e.sx, r.e.sy));
     f(72 + 4 * i, r.Fz);
-    f(88 + 4 * i, 26);
+    f(88 + 4 * i, 26 * (r.e.T + 273.15) / 313.15); // pressão pela lei dos gases (26 psi a 40 °C)
     f(104 + 4 * i, r.omega);
     f(184 + 4 * i, r.x);
-    f(152 + 4 * i, 353);
+    f(152 + 4 * i, r.e.T + 273.15); // temperatura do núcleo em kelvin, como o ACR
     // contato, normal e direção da roda no mundo
     est.consulta(r.W.x, r.W.z, r.dica, Qc);
     f(420 + 12 * i, r.W.x); f(424 + 12 * i, Qc.y); f(428 + 12 * i, r.W.z);
@@ -131,6 +136,7 @@ function fisica(c) {
   }
   const yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x));
   f(208, yaw);
+  f(288, 20); f(292, 26); // temperatura do ar e do chão (°C)
   f(212, Math.asin(Math.max(-1, Math.min(1, c.ex.y)))); f(216, Math.asin(Math.max(-1, Math.min(1, c.ez.y))) * sx);
   f(296, c.w.z); f(300, -c.w.y * sx); f(304, c.w.x * sx);
   f(364, 0);

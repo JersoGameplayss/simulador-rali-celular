@@ -21,10 +21,23 @@ Nada aqui lê ou copia arquivos do jogo; só a telemetria que ele publica enquan
   deriva e por escorregamento, escorregamento combinado contra o modelo do simulador, rastro pneumático
   e momento de alinhamento das dianteiras, raio efetivo pela carga, resistência ao rolamento no ponto
   morto e o atraso do escorregamento (comprimento de relaxação) pela cinemática dos pontos de contato.
+  Também mede o que o ACR passou a ter nas versões 0.5 e 0.6: o pico que muda com a carga (expoente
+  varrido pelo menor erro), o arado na freada/arrancada (livre quando os dados separam, senão igual ao
+  de lado), a aderência pela temperatura do núcleo (só desconta quando isso explica os dados) e o calor
+  do pneu (aquecimento pelo escorregamento e pela rolagem, resfriamento pelo ar e pela velocidade).
+  Para não errar na terra: a curva longitudinal usa só amostras com deriva até 1 grau (com mais, os
+  ajustes de lado e de freada se puxam para um ponto errado, os dois picos baixos); pico, queda e
+  sensibilidade saem de um simplex de Nelder-Mead (eles andam juntos num vale estreito); e cada trecho
+  de 8 m ganha um fator de aderência comum às quatro rodas, porque o carro escorrega mais onde o chão
+  tem menos aderência e isso puxaria o pico para baixo. Nas sessões sintéticas (lisa, com ondulação e
+  manchas de ±5%, com pneu esquentando) o cascalho sai com o pico de lado entre 11,00° e 11,12° para
+  11° de verdade. Leva perto de 1 minuto por gravação de 4 minutos.
   Mesmo uso do `rali-analisar.ps1`; o relatório sai como `pneus_<data>.txt` na pasta das gravações.
 - `gerar-sintetico.mjs`: grava uma sessão sintética com a física do simulador no mesmo formato,
   para conferir os analisadores (`node gerar-sintetico.mjs saida.bin.gz [ondulada] [especifica]
-  [inverter] [trocar] [semondas] [semmanchas] [verdade]`). Grava também a força de cada pneu e um
+  [inverter] [trocar] [semondas] [semmanchas] [verdade] [semtermico] [termicoforte] [semexpoente]
+  [semaradolong]`; as quatro últimas desligam partes do pneu para conferir a análise por partes).
+  Grava também a temperatura do núcleo em kelvin, como o ACR, a força de cada pneu e um
   momento de alinhamento sintético (rastro de 3,5 cm que some aos 15°); `trocar` embaralha a ordem
   desses canais para testar a identificação. Com `verdade` e `RALI_DEPURAR=1` no analisador, compara a
   força medida com a verdadeira dos pneus.
