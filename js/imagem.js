@@ -922,6 +922,7 @@ export class Imagem {
     this.carroGrupo = m.grupo;
     this.rodasMesh = m.rodas;
     this.pecasFora = m.fora;
+    this.casca = m.casca;
     this.luzFreio = m.luzFreio;
     this.cabine = criarCabine(carro.p);
     this.interior = this.cabine.grupo;
@@ -1035,6 +1036,7 @@ export class Imagem {
       this._modoVisto = this.modoCamera;
       for (const p of this.pecasFora) p.visible = this.modoCamera === 0;
       this.interior.visible = this.modoCamera !== 1;   // de fora ela aparece pelos vidros
+      this.casca.visible = this.interior.visible;
     }
     if (this.camDebug) {
       // câmera livre para os testes: posição e alvo relativos ao carro, no mundo

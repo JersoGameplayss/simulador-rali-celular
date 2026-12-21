@@ -169,6 +169,27 @@ export function criarImpreza(P, envMap = null) {
   faixa.renderOrder = 4;
   fora.push(vidros, fundo, farois, lanternas, faixa);
   corpo.userData.carroceria = true;
+  // a lataria não tem espessura: de dentro só se viam as faces de frente para o motorista
+  // e a beira das colunas virava um tracejado de triângulos finos. A parte da cabine da
+  // mesma malha (colunas, teto, portas de cima: 1/3 dos triângulos), virada para dentro e
+  // pintada como a cabine, fecha tudo; vem depois da cabine na ordem de desenho, então
+  // quase todo pixel dela é descartado pela profundidade
+  const gc = corpo.geometry, pc = gc.attributes.position.array, ic = gc.index.array, sub = [];
+  for (let t = 0; t < ic.length; t += 3) {
+    const a = 3 * ic[t], b = 3 * ic[t + 1], c = 3 * ic[t + 2];
+    const X = (pc[a] + pc[b] + pc[c]) / 3, Y = (pc[a + 1] + pc[b + 1] + pc[c + 1]) / 3;
+    if (X < -0.40 && X > -2.90 && Y > 0.70) sub.push(ic[t], ic[t + 1], ic[t + 2]);
+  }
+  const gCasca = new THREE.BufferGeometry();
+  gCasca.setAttribute('position', gc.attributes.position);     // mesmos buffers da lataria
+  gCasca.setAttribute('normal', gc.attributes.normal);
+  if (gc.attributes.color) gCasca.setAttribute('color', gc.attributes.color);
+  gCasca.setIndex(sub);
+  gCasca.boundingSphere = gc.boundingSphere;
+  const casca = new THREE.Mesh(gCasca, new THREE.MeshLambertMaterial({ color: 0x1a3ab8, vertexColors: true, side: THREE.BackSide }));
+  casca.position.copy(corpo.position);
+  casca.renderOrder = 1;
+  grupo.add(casca);
 
   // ---------- peças soltas ----------
   const montar = (lista) => ({
@@ -298,5 +319,5 @@ export function criarImpreza(P, envMap = null) {
     return { suporte, roda };
   });
 
-  return { grupo, rodas, fora, luzFreio, corpo };
+  return { grupo, rodas, fora, luzFreio, corpo, casca };
 }
