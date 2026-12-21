@@ -441,14 +441,6 @@ export class Estagio {
       }
     }
     this.taludeD = taludeD; this.taludeE = taludeE;
-    // espalhamento dos pontos da estrada (células de 20 m), para saber se algo cai em cima de outro trecho
-    const cel = new Map();
-    for (let j = 0; j < n; j += 2) {
-      const k = Math.floor(px[j] / 20) * 65536 + Math.floor(pz[j] / 20);
-      if (!cel.has(k)) cel.set(k, []);
-      cel.get(k).push(j);
-    }
-    this._celulas = cel;
   }
 
   // Altura do terreno natural (relevo) no lado 'lado' a 'o' metros do eixo, em relação ao eixo
@@ -508,16 +500,80 @@ export class Estagio {
   }
 
   // Até onde (m do eixo) o terreno deste lado pode ir sem cobrir outro trecho da estrada
+  // Até onde o terreno do lado 'lado' da estação i pode ir (m do eixo) sem cobrir outro
+  // trecho da estrada. Nos estágios de verdade vale também a folga medida no mapa.
   folgaLado(i, lado) {
-    if (!this.real) return 1e9;
-    const S = this.secoes, k = clamp(Math.round(i / S.passo), 0, S.nE - 1);
-    return (lado > 0 ? S.folgaD : S.folgaE)[k];
+    if (!this._folgas) this._folgas = this._calcularFolgas();
+    const F = this._folgas, k = clamp(Math.round(i / F.passo), 0, F.d.length - 1);
+    let f = (lado > 0 ? F.d : F.e)[k];
+    if (this.real) {
+      const S = this.secoes, ks = clamp(Math.round(i / S.passo), 0, S.nE - 1);
+      f = Math.min(f, (lado > 0 ? S.folgaD : S.folgaE)[ks]);
+    }
+    return f;
+  }
+
+  // Pontos da estrada a cada 2 m em células de 20 m, para achar outro trecho por perto
+  _indexar() {
+    if (this._celulas) return this._celulas;
+    const cel = new Map();
+    for (let j = 0; j < this.n; j += 2) {
+      const k = Math.floor(this.px[j] / 20) * 65536 + Math.floor(this.pz[j] / 20);
+      if (!cel.has(k)) cel.set(k, []);
+      cel.get(k).push(j);
+    }
+    return (this._celulas = cel);
+  }
+
+  // Nos zigue-zagues e grampos, a faixa de terreno de um trecho chegava por cima do
+  // outro trecho (até 15 m acima da pista), e a estrada sumia no chão. Sondando a
+  // normal de cada estação (a cada 2 m), o terreno para no meio do caminho entre a
+  // beira desta pista e a do outro trecho (mais 1 m, para as duas faixas se
+  // encontrarem) e nunca a menos de 1,5 m da outra pista. A folga muda devagar ao
+  // longo da estrada (1,5 m por metro), senão os triângulos entre duas estações
+  // passariam por cima do outro trecho. Outro trecho: a mais de 40 m pela estrada e
+  // bem mais perto em linha reta (a estrada foi e voltou).
+  _calcularFolgas() {
+    const { n, px, pz, tx, tz, larg } = this, PASSO = 2, MAX = 140;
+    const cel = this._indexar(), nE = Math.floor((n - 1) / PASSO) + 1;
+    const d = new Float32Array(nE).fill(MAX), e = new Float32Array(nE).fill(MAX);
+    for (let k = 0; k < nE; k++) {
+      const i = Math.min(k * PASSO, n - 1), hw = larg[i] / 2;
+      for (const lado of [1, -1]) {
+        for (let o = hw + 1; o <= MAX; o += 2) {
+          const qx = px[i] - lado * o * tz[i], qz = pz[i] + lado * o * tx[i];
+          const cx = Math.floor(qx / 20), cz = Math.floor(qz / 20);
+          let borda = Infinity;
+          for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+            const lista = cel.get((cx + a) * 65536 + cz + b);
+            if (!lista) continue;
+            for (const j of lista) {
+              const dx = px[j] - qx, dz = pz[j] - qz;
+              if (dx * dx + dz * dz > 36) continue;
+              const sep = Math.abs(j - i);
+              if (sep < 40 || Math.hypot(px[j] - px[i], pz[j] - pz[i]) > 0.75 * sep) continue;
+              // onde a beira do outro trecho cruza a normal desta estação
+              borda = Math.min(borda, lado * (-tz[i] * (px[j] - px[i]) + tx[i] * (pz[j] - pz[i])) - larg[j] / 2);
+            }
+          }
+          if (borda < Infinity) {
+            (lado > 0 ? d : e)[k] = Math.max(hw + 0.6, Math.min(hw + (borda - hw) / 2 + 1, borda - 1.5));
+            break;
+          }
+        }
+      }
+    }
+    for (const f of [d, e]) {
+      for (let k = 1; k < nE; k++) f[k] = Math.min(f[k], f[k - 1] + 1.5 * PASSO);
+      for (let k = nE - 2; k >= 0; k--) f[k] = Math.min(f[k], f[k + 1] + 1.5 * PASSO);
+    }
+    return { passo: PASSO, d, e };
   }
 
   // Verdadeiro se (x, z) cai a menos de 'margem' m da beira de outro trecho da estrada
   // (longe do trecho i, onde o objeto foi posto a 'd' m do eixo)
   pertoDeOutroTrecho(x, z, i, d, margem) {
-    if (!this._celulas) return false;
+    this._indexar();
     const cx = Math.floor(x / 20), cz = Math.floor(z / 20), janela = 30 + 2.5 * Math.abs(d);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
       const lista = this._celulas.get((cx + a) * 65536 + cz + b);

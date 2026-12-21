@@ -355,7 +355,7 @@ export class Imagem {
     }
     const lado = (sinal, tal) => {
       const dentro = (sinal > 0 && k > 0) || (sinal < 0 && k < 0);
-      const lim = dentro ? limDentro : 1e9;
+      const lim = Math.min(dentro ? limDentro : 1e9, est.folgaLado(i, sinal));
       const b = hw + 1.8 + tal;
       const pts = [
         [hw, 'borda'], [hw + 0.45, 'vala'], [hw + 0.9, 'vala'], [hw + 1.35, 'vala'], [hw + 1.8, 'grama'],
@@ -677,7 +677,7 @@ export class Imagem {
           const y = hVis(ss, lado * d);
           if (y === null) return;
           const p = est.pontoCentral(ss, lado * d);
-          if (est.real && est.pertoDeOutroTrecho(p.x, p.z, i, d, margem)) return;
+          if (est.pertoDeOutroTrecho(p.x, p.z, i, d, margem)) return;
           lista.push([p.x, y, p.z, ...resto]);
         };
         const nA = r() < 0.75 * Math.min(1, fArb) ? (r() < 0.4 * fArb ? 2 : 1) : 0;
