@@ -132,13 +132,14 @@ export class Carro {
       };
     });
     this.motor = { omega: P.motor.lenta / RPM, boost: 0, corte: false, torque: 0 };
-    this.caixa = { marcha: 1, troca: 0, emb: 0, subindo: false, travada: false };
+    this.caixa = { marcha: 1, troca: 0, emb: 0, subindo: false, travada: false, desde: -1e9, subiu: false };
     this.travas = Array.from({ length: 8 }, () => new Trava());
     this.u = new Float64Array(5);
     this.invM = new Float64Array([1 / P.motor.I, 1 / P.rodas.I, 1 / P.rodas.I, 1 / P.rodas.I, 1 / P.rodas.I]);
     this.dir = 0;
     this.entrada = { acelerador: 0, freio: 0, freioMao: 0, direcao: 0 };
     this.segurarEmbreagem = false;
+    this.blipNaReducao = false;   // punta-taco nas reduções (o câmbio automático liga)
     this.tempo = 0;
     // pontos de contato da carroceria (corpo, relativos ao CG)
     const h = P.hcg;
@@ -174,13 +175,15 @@ export class Carro {
     }
     for (const pc of this.pontosCarroceria) pc.dica.i = ponto.i;
     this.motor.omega = this.p.motor.lenta / RPM; this.motor.boost = 0;
-    this.caixa.marcha = 1; this.caixa.troca = 0; this.caixa.emb = 0; this.caixa.travada = false;
+    this.caixa.marcha = 1; this.caixa.troca = 0; this.caixa.emb = 0; this.caixa.travada = false; this.caixa.desde = -1e9;
     for (const t of this.travas) t.lam = 0;
   }
 
   subirMarcha() {
     const c = this.caixa;
-    if (c.marcha < this.p.marchas.relacoes.length) { c.marcha++; c.troca = this.p.marchas.troca; c.subindo = true; c.travada = false; }
+    if (c.marcha < this.p.marchas.relacoes.length) {
+      c.marcha++; c.troca = this.p.marchas.troca; c.subindo = true; c.travada = false; c.desde = this.tempo; c.subiu = true;
+    }
   }
 
   descerMarcha() {
@@ -188,26 +191,79 @@ export class Carro {
     if (c.marcha <= -1) return;
     const nova = c.marcha - 1;
     if (nova >= 1) {
-      // protege contra rotação excessiva ao reduzir
-      const rpmNova = Math.abs(this._omegaRodasCaixa() * this._relacao(nova)) * RPM;
+      // protege contra rotação excessiva ao reduzir (pela roda ou pelo chão, o que
+      // for maior: com as rodas travadas na freada elas param, o carro não)
+      const rpmNova = this._giroPorRelacao() * this._relacao(nova);
       if (rpmNova > this.p.motor.limitador + 700) return;
     }
     if (nova === -1 && this.velFrente > 1.5) return; // ré só quase parado
-    c.marcha = nova; c.troca = this.p.marchas.troca; c.subindo = false; c.travada = false;
+    c.marcha = nova; c.troca = this.p.marchas.troca; c.subindo = false; c.travada = false; c.desde = this.tempo; c.subiu = false;
   }
 
-  // Câmbio automático opcional (útil no toque); o padrão do jogo é manual.
-  autoCambio() {
+  // Engata uma marcha direto (o automático usa para a ré e para sair do ponto morto).
+  engatar(m) {
     const c = this.caixa;
+    if (m === c.marcha) return;
+    c.marcha = m; c.troca = this.p.marchas.troca; c.subindo = false; c.travada = false; c.desde = this.tempo; c.subiu = false;
+  }
+
+  // Câmbio automático (opção do menu). Sobe quando a marcha de cima passa a dar mais
+  // força na roda: é o cruzamento das curvas de torque a plena carga, 6850 rpm da 1ª
+  // para a 2ª e 6400 a 6600 nas outras com este motor e estas relações. Com pouco
+  // acelerador sobe mais cedo; com o volante muito virado segura a marcha até perto
+  // do limitador, para não perder força no meio da curva. Reduz freando (freio-motor
+  // e a marcha certa para a saída), na retomada com o pé embaixo abaixo do giro do
+  // turbo, e embalando abaixo de 2800 rpm. As reduções da freada olham a velocidade
+  // do carro e não só a das rodas: com as rodas travadas ele não desce até a 1ª a
+  // 90 km/h. Depois de cada troca espera a embreagem pegar, e não volta logo à marcha
+  // de antes (sem ficar trocando sem parar com as rodas patinando).
+  autoCambio() {
+    const c = this.caixa, e = this.entrada, pm = this.p.motor;
     if (c.troca > 0 || c.marcha < 1) return;
-    const wc = Math.abs(this._omegaRodasCaixa()) * RPM;
-    const rpm = Math.max(wc * this._relacao(c.marcha), c.travada ? this.rpm : 0);
+    const naMarcha = this.tempo - c.desde;
+    if (naMarcha < 0.25) return;
+    const sobe = this._sobeAuto || (this._sobeAuto = this._pontosDeTroca());
     const n = this.p.marchas.relacoes.length;
-    if (rpm > this.p.motor.limitador - 250 && c.marcha < n && this.entrada.acelerador > 0.2) this.subirMarcha();
-    else if (c.marcha > 1) {
-      const rpmAbaixo = wc * this._relacao(c.marcha - 1);
-      if (rpm < 3200 && rpmAbaixo < this.p.motor.limitador - 900) this.descerMarcha();
+    const acel = clamp(e.acelerador, 0, 1), freio = clamp(e.freio, 0, 1);
+    const G = this._relacao(c.marcha);
+    // giro do motor: o real com a embreagem fechada, senão o das rodas (patinando, sobe)
+    const rpm = c.travada ? this.rpm : Math.abs(this._omegaRodasCaixa()) * RPM * G;
+    if (c.marcha < n && acel > 0.1) {
+      let alvo = sobe[c.marcha - 1];
+      if (Math.abs(e.direcao) > 0.35) alvo = Math.max(alvo, pm.limitador - 150);
+      else alvo = 4600 + (alvo - 4600) * smoothstep(0.25, 0.8, acel);
+      if (!c.subiu && naMarcha < 0.8) alvo = Math.max(alvo, pm.limitador - 200);
+      if (rpm > alvo) { this.subirMarcha(); return; }
     }
+    if (c.marcha > 1) {
+      const G1 = this._relacao(c.marcha - 1);
+      const abaixo = this._giroPorRelacao() * G1;   // pelo chão ou pelas rodas, o maior
+      const teto = sobe[c.marcha - 2] - 500;         // para não subir de novo logo em seguida
+      let reduz;
+      if (freio > 0.15) reduz = abaixo < pm.limitador - 1500;
+      else if (acel > 0.6) reduz = rpm < 4000 && rpm * G1 / G < teto && abaixo < teto && (!c.subiu || naMarcha > 1);
+      else reduz = rpm < 2800 && abaixo < teto;
+      if (reduz) this.descerMarcha();
+    }
+  }
+
+  // rpm em que a marcha seguinte passa a dar mais força na roda (torque a plena carga)
+  _pontosDeTroca() {
+    const P = this.p, G = P.marchas.relacoes, lim = P.motor.limitador - 150, out = [];
+    for (let k = 0; k + 1 < G.length; k++) {
+      const q = G[k + 1] / G[k];
+      let r = 3500;
+      while (r < lim && tabela(P.motor.curva, r * q) * G[k + 1] < tabela(P.motor.curva, r) * G[k]) r += 10;
+      out.push(Math.min(r, lim));
+    }
+    return out;
+  }
+
+  // rpm do motor por unidade de relação total, pela roda ou pelo chão (o maior)
+  _giroPorRelacao() {
+    const pelasRodas = Math.abs(this._omegaRodasCaixa());
+    const peloChao = Math.abs(this.velFrente) / this.p.rodas.R;
+    return Math.max(pelasRodas, peloChao) * RPM;
   }
 
   _relacao(marcha) {
@@ -466,6 +522,12 @@ export class Carro {
     if (rpm > pm.limitador) m.corte = true; else if (rpm < pm.limitador - 250) m.corte = false;
     // corte de ignição no limitador e durante a troca para cima
     let th = m.corte || (cx.troca > 0 && cx.subindo) ? 0 : clamp(ent.acelerador, 0, 1);
+    // Na redução do automático o câmbio dá o punta-taco: com a embreagem aberta,
+    // acelera o motor até a rotação da marcha nova, e ela engata sem tranco.
+    if (this.blipNaReducao && cx.troca > 0 && !cx.subindo && cx.marcha > 0) {
+      const alvoRpm = this._giroPorRelacao() * this._relacao(cx.marcha);
+      th = Math.max(th, clamp((alvoRpm - rpm) / 400, 0, 1));
+    }
     th = Math.max(th, clamp((pm.lenta + 60 - rpm) / 200, 0, 0.35));
     const tb = pm.turbo;
     let alvo = th;

@@ -65,6 +65,8 @@ import { Giro } from './giro.js';
     entrada.op.reducaoVelocidade = aj.reducao;
     entrada.modoDirecao = aj.direcao;
     $('b-marchas').hidden = aj.cambio === 'auto';
+    if (jogo.carro) jogo.carro.blipNaReducao = aj.cambio === 'auto';
+    for (const b of document.querySelectorAll('[data-cambio]')) b.setAttribute('aria-checked', String(b.dataset.cambio === aj.cambio));
     $('b-centro').hidden = aj.direcao !== 'giro';
     som.definirVolume(aj.volume);
     if (imagem) { imagem.modoCamera = aj.camera; imagem.definirQualidade(aj.qualidade); }
@@ -249,6 +251,26 @@ import { Giro } from './giro.js';
     }
   }
 
+  // ---------- câmbio automático ----------
+  // Parado, segurar o freio sem acelerar por meio segundo engata a ré; na ré o freio
+  // faz o carro andar para trás e o acelerador freia; acelerar parado volta à 1ª.
+  let tempoRe = 0;
+  function cambioAuto(c, ent, e) {
+    const parado = Math.abs(c.velFrente) < 0.6;
+    if (c.caixa.marcha < 0) {
+      e.acelerador = ent.freio; e.freio = ent.acelerador;
+      if (parado && ent.acelerador > 0.1 && ent.freio < 0.05) c.engatar(1);
+      return;
+    }
+    if (parado && ent.freio > 0.5 && ent.acelerador < 0.05 && ent.freioMao < 0.5) {
+      tempoRe += DT;
+      if (tempoRe > 0.5) { tempoRe = 0; c.engatar(-1); e.acelerador = 0; e.freio = 0; avisoRe = true; }
+    } else tempoRe = 0;
+    if (c.caixa.marcha === 0) c.engatar(1);
+    c.autoCambio();
+  }
+  let avisoRe = false;
+
   // ---------- passo de física ----------
   function passo(ent) {
     const c = jogo.carro, e = c.entrada, est = jogo.est;
@@ -262,7 +284,7 @@ import { Giro } from './giro.js';
     } else {
       e.acelerador = ent.acelerador; e.freio = ent.freio; e.freioMao = ent.freioMao; e.direcao = ent.direcao;
       c.segurarEmbreagem = false;
-      if (aj.cambio === 'auto') c.autoCambio();
+      if (aj.cambio === 'auto') cambioAuto(c, ent, e);
     }
     c.passo(DT, est);
     jogo.passos++;
@@ -382,6 +404,7 @@ import { Giro } from './giro.js';
       jogo.chegadaT += dt;
       if (jogo.chegadaT > 1.2 && $('chegada').hidden) { mostrarTela('chegada'); $('c-repetir').focus(); }
     }
+    if (avisoRe) { avisoRe = false; aviso('Ré: o freio anda para trás, o acelerador volta à 1ª', 2.2); }
     orientar();
     imagem.desenhar(c, dt);
     if (jogo.estado !== 'pausa' && jogo.estado !== 'menu') som.atualizar(c);
@@ -427,6 +450,51 @@ import { Giro } from './giro.js';
         : 'Controle: não encontrado. Ligue o controle e aperte um botão; sem ele, use o teclado.');
   }
 
+  // ---------- tela cheia ----------
+  // Android, iPad e computador: API de tela cheia do navegador (e trava em paisagem
+  // onde dá). iPhone: o Safari não deixa uma página ocupar a tela toda; aberto pela
+  // Tela de Início (app web) o jogo ocupa a tela inteira, então o botão explica como.
+  const ENDERECO = 'https://jersogameplayss.github.io/simulador-rali-celular/';
+  const raiz = document.documentElement;
+  const apiTelaCheia = !!(raiz.requestFullscreen || raiz.webkitRequestFullscreen);
+  const ehIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const comoApp = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+  const emTelaCheia = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  function atualizarBotoesTela() {
+    for (const b of document.querySelectorAll('[data-tela-cheia]')) {
+      b.hidden = comoApp;   // aberto pela Tela de Início já ocupa a tela toda
+      b.textContent = emTelaCheia() ? 'Sair da tela cheia' : 'Tela cheia';
+    }
+  }
+  async function alternarTelaCheia() {
+    if (emTelaCheia()) {
+      try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch { /* já saiu */ }
+      return;
+    }
+    if (apiTelaCheia) {
+      try {
+        if (raiz.requestFullscreen) await raiz.requestFullscreen({ navigationUI: 'hide' });
+        else raiz.webkitRequestFullscreen();
+        try { await screen.orientation?.lock?.('landscape'); } catch { /* nem todo aparelho deixa travar */ }
+        return;
+      } catch { /* sem permissão (dentro de outra página, por exemplo): explica abaixo */ }
+    }
+    mostrarAjudaTela();
+  }
+  function mostrarAjudaTela() {
+    const foraDoSafari = emMoldura || !ehIOS;
+    $('passo-safari').hidden = !foraDoSafari;
+    $('ajuda-copiar').hidden = !foraDoSafari;
+    $('ajuda-copiar').textContent = 'Copiar o endereço';
+    $('ajuda-tela-titulo').textContent = ehIOS ? 'Tela cheia no iPhone' : 'Tela cheia';
+    $('ajuda-tela').hidden = false;
+    $('ajuda-tela').querySelector('.cartao').scrollTop = 0;
+    $('ajuda-fechar').focus({ preventScroll: true });
+  }
+  document.addEventListener('fullscreenchange', () => { atualizarBotoesTela(); larguraAntes = 0; });
+  document.addEventListener('webkitfullscreenchange', () => { atualizarBotoesTela(); larguraAntes = 0; });
+  atualizarBotoesTela();
+
   // ---------- botões ----------
   $('largar').addEventListener('click', largar);
   $('sem-menos').addEventListener('click', () => trocarSemente(aj.semente - 1));
@@ -443,6 +511,19 @@ import { Giro } from './giro.js';
   $('c-menu').addEventListener('click', irMenu);
   $('p-telemetria').addEventListener('click', () => baixarTelemetria({ set textContent(t) { aviso(t); } }));
   $('c-telemetria').addEventListener('click', () => baixarTelemetria($('c-aviso')));
+  for (const b of document.querySelectorAll('[data-cambio]')) {
+    b.addEventListener('click', () => {
+      aj.cambio = b.dataset.cambio; $('op-cambio').value = aj.cambio;
+      aplicarAjustes(); salvar();
+      if (jogo.carro && aj.cambio === 'manual' && jogo.carro.caixa.marcha < 0 && Math.abs(jogo.carro.velFrente) < 0.6) jogo.carro.engatar(1);
+    });
+  }
+  for (const b of document.querySelectorAll('[data-tela-cheia]')) b.addEventListener('click', alternarTelaCheia);
+  $('ajuda-fechar').addEventListener('click', () => { $('ajuda-tela').hidden = true; });
+  $('ajuda-copiar').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(ENDERECO); $('ajuda-copiar').textContent = 'Endereço copiado'; }
+    catch { $('ajuda-copiar').textContent = 'Não deu para copiar: digite o endereço no Safari'; }
+  });
   addEventListener('resize', () => { larguraAntes = 0; orientar(); imagem?.redimensionar(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
 

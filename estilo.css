@@ -26,7 +26,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .tela { position: fixed; inset: 0; display: flex; align-items: stretch; z-index: 20;
   padding: calc(10px + var(--sa-t)) calc(10px + var(--sa-r)) calc(10px + var(--sa-b)) calc(10px + var(--sa-l));
   background: linear-gradient(90deg, rgba(11, 42, 111, 0.93) 0, rgba(11, 42, 111, 0.82) 46%, rgba(11, 42, 111, 0.15) 75%, transparent 100%); }
-#pausa, #chegada { justify-content: center; align-items: center; background: rgba(6, 18, 48, 0.72); }
+#pausa, #chegada, #ajuda-tela { justify-content: center; align-items: center; background: rgba(6, 18, 48, 0.72); }
+#ajuda-tela { z-index: 40; }
+#ajuda-tela .cartao.estreito { width: min(620px, 100%); gap: 8px; }
+.botoes-ajuda { flex-wrap: nowrap; gap: 10px; }
+.botoes-ajuda > * { flex: 1; margin: 4px 0 0; }
 .cartao { width: min(560px, 100%); overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
   padding: 8px 18px 16px; }
 .cartao.estreito { width: min(380px, 100%); background: var(--vidro); border-radius: 18px; padding: 20px 22px;
@@ -49,6 +53,17 @@ button.texto { background: none; color: var(--amarelo); font-weight: 600; paddin
   color: #10204a; font: 800 24px 'Saira Condensed', sans-serif; letter-spacing: 0.5px; }
 .principal:disabled { opacity: 0.55; }
 .secundario { width: 100%; min-height: 46px; border-radius: 12px; background: rgba(255, 255, 255, 0.12); font-weight: 600; }
+/* câmbio (manual ou automático) e tela cheia, à mão no menu e na pausa */
+.rapidos { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; margin: 6px 0 2px; }
+.segmentado { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(255, 255, 255, 0.1); }
+.segmentado .rotulo { padding: 0 8px 0 6px; font-weight: 600; color: var(--suave); font-size: 15px; }
+.segmentado button { min-height: 40px; padding: 0 14px; border-radius: 9px; background: transparent; font-weight: 600; color: var(--tinta); }
+.segmentado button[aria-checked=true] { background: var(--amarelo); color: #10204a; }
+.segmentado.largo { display: flex; }
+.segmentado.largo button { flex: 1; }
+.botao-tela::before { content: '⤢'; margin-right: 6px; font-weight: 700; }
+.passos { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; }
+.passos b { color: var(--amarelo); font-weight: 600; }
 .tempo { font: 800 56px 'Saira Condensed', sans-serif; margin: 0; color: var(--amarelo); line-height: 1; }
 details { margin-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.18); padding-top: 6px; }
 summary { min-height: 44px; display: flex; align-items: center; font: 700 20px 'Saira Condensed', sans-serif; cursor: pointer; }
@@ -148,5 +163,8 @@ body.pedir-giro #girar { display: grid; }
   .principal { min-height: 48px; font-size: 22px; }
   .tempo { font-size: 44px; }
   #cronometro { font-size: 28px; }
+  #ajuda-tela h2 { font-size: 26px; }
+  #ajuda-tela .info { margin: 2px 0; }
+  .passos { gap: 4px; font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

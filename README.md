@@ -16,7 +16,11 @@ fichas públicas; nada aqui vem dos arquivos do Assetto Corsa Rally.
 3. Toque em **Largar** e permita o acesso a "Movimento e orientação".
 4. Segure o celular deitado na posição de volante reto durante a contagem: essa
    posição vira o centro. O botão ⊙ recentraliza a qualquer momento.
-5. Para abrir em tela cheia, use Compartilhar → Adicionar à Tela de Início.
+5. Tela cheia: o Safari do iPhone não deixa um site ocupar a tela toda. Toque em
+   ••• ao lado do endereço, Compartilhar, Adicionar à Tela de Início (com "Abrir
+   como App Web" ligado) e jogue pelo ícone Rali. No Android, iPad e computador,
+   o botão Tela cheia do menu e da pausa já resolve.
+6. Câmbio: Manual ou Automático logo abaixo do Largar (e na pausa).
 
 ## Comandos no toque
 
@@ -27,6 +31,10 @@ fichas públicas; nada aqui vem dos arquivos do Assetto Corsa Rally.
   carro (relação total de 6,5:1, 195° até o batente). Sem o sensor (por
   exemplo, dentro do visualizador do Claude), arrastar o dedo para os lados.
 - **FM:** freio de mão. **+ e −:** marchas (somem no câmbio automático).
+- **Câmbio automático:** sobe onde a marcha de cima passa a dar mais força na
+  roda (6850 rpm da 1ª para a 2ª, 6400 a 6600 nas outras), reduz freando com
+  punta-taco e segura a marcha com o volante muito virado. Ré: parado, segure o
+  freio por meio segundo; na ré o freio anda para trás e o acelerador volta à 1ª.
 - **◎** troca a câmera (perseguição, capô, cabine), **↺** volta à estrada,
   **II** pausa.
 

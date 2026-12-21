@@ -6,6 +6,13 @@
 <meta name="claude:search" content="Simulador de rali com física realista para jogar no navegador do iPhone, com controle Bluetooth, toque ou teclado. O jogador pilota um Subaru Impreza Grupo A de 1993 em estágios de asfalto e cascalho gerados por semente, com notas de copiloto, som do motor e telemetria para baixar em CSV. Visual simples em 3D com o carro azul e amarelo; parecido com jogos de rali como simuladores de PC.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rali">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b2a6f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icones/icone-192.png">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;800&family=Saira:wght@400;600&display=swap">
@@ -70,6 +77,14 @@
     </div>
     <p id="info-estagio" class="info">Gerando o estágio…</p>
     <button id="largar" class="principal" disabled>Carregando…</button>
+    <div class="rapidos">
+      <div class="segmentado" role="radiogroup" aria-label="Câmbio">
+        <span class="rotulo" aria-hidden="true">Câmbio</span>
+        <button type="button" role="radio" data-cambio="manual" aria-checked="true">Manual</button>
+        <button type="button" role="radio" data-cambio="auto" aria-checked="false">Automático</button>
+      </div>
+      <button type="button" class="botao-tela texto" data-tela-cheia>Tela cheia</button>
+    </div>
     <p id="status-controle" class="info">Controle: não encontrado. Ligue o controle Bluetooth e aperte um botão.</p>
     <details id="ajustes">
       <summary>Ajustes</summary>
@@ -108,7 +123,8 @@
         <tr><td>Acelerador</td><td>RT / R2</td><td>dedo na metade direita (mais alto, mais forte)</td><td>↑ ou W</td></tr>
         <tr><td>Freio</td><td>LT / L2</td><td>dedo na metade esquerda (mais alto, mais forte)</td><td>↓ ou S</td></tr>
         <tr><td>Freio de mão</td><td>A / ✕</td><td>FM</td><td>espaço</td></tr>
-        <tr><td>Marchas</td><td>RB / LB</td><td>+ e −</td><td>E e Q</td></tr>
+        <tr><td>Marchas</td><td>RB / LB</td><td>+ e − (no automático, somem)</td><td>E e Q</td></tr>
+        <tr><td>Ré no automático</td><td colspan="3">parado, segure o freio por meio segundo; na ré o freio anda para trás e o acelerador freia</td></tr>
         <tr><td>Centralizar o volante</td><td></td><td>⊙ (o centro também é marcado na contagem)</td><td></td></tr>
         <tr><td>Câmera</td><td>Y / △</td><td>◎</td><td>C</td></tr>
         <tr><td>Voltar à estrada</td><td>View / Share</td><td>↺</td><td>R</td></tr>
@@ -126,6 +142,12 @@
     <button id="continuar" class="principal">Continuar</button>
     <button id="p-recolocar" class="secundario">Voltar à estrada</button>
     <button id="p-reiniciar" class="secundario">Reiniciar o estágio</button>
+    <div class="segmentado largo" role="radiogroup" aria-label="Câmbio">
+      <span class="rotulo" aria-hidden="true">Câmbio</span>
+      <button type="button" role="radio" data-cambio="manual" aria-checked="true">Manual</button>
+      <button type="button" role="radio" data-cambio="auto" aria-checked="false">Automático</button>
+    </div>
+    <button type="button" class="secundario botao-tela" data-tela-cheia>Tela cheia</button>
     <button id="p-telemetria" class="secundario baixar" hidden>Baixar telemetria (CSV)</button>
     <button id="p-menu" class="secundario">Menu e ajustes</button>
   </div>
@@ -141,6 +163,23 @@
     <button id="c-telemetria" class="secundario baixar" hidden>Baixar telemetria (CSV)</button>
     <p id="c-aviso" class="info"></p>
     <button id="c-menu" class="secundario">Menu</button>
+  </div>
+</section>
+
+<section id="ajuda-tela" class="tela" hidden>
+  <div class="cartao estreito" role="dialog" aria-modal="true" aria-labelledby="ajuda-tela-titulo">
+    <h2 id="ajuda-tela-titulo">Tela cheia no iPhone</h2>
+    <p class="info">O Safari não deixa um site ocupar a tela toda. Posto na Tela de Início, o jogo abre sem as barras do Safari:</p>
+    <ol class="passos">
+      <li id="passo-safari" hidden>Abra <b>jersogameplayss.github.io/simulador-rali-celular</b> no Safari.</li>
+      <li>Toque em <b>•••</b> ao lado do endereço e em <b>Compartilhar</b> (em iOS mais antigos, Compartilhar fica direto na barra).</li>
+      <li>Toque em <b>Adicionar à Tela de Início</b>, deixe <b>Abrir como App Web</b> ligado e toque em <b>Adicionar</b>.</li>
+      <li>Jogue pelo ícone <b>Rali</b> que aparece na Tela de Início.</li>
+    </ol>
+    <div class="linha botoes-ajuda">
+      <button id="ajuda-copiar" class="secundario" hidden>Copiar o endereço</button>
+      <button id="ajuda-fechar" class="principal">Entendi</button>
+    </div>
   </div>
 </section>
 
