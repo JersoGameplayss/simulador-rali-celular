@@ -311,9 +311,19 @@ def main():
     print(f'total: {len(v2)} vértices, {len(f2)} triângulos ({time.time() - t0:.1f} s)')
     bases = {'corpo': (1, 1, 1), 'vidros': (1, 1, 1), 'fundo': (0.075, 0.076, 0.08), 'farol': (1, 1, 1), 'lanterna': (1, 1, 1)}
     partes = {}
+    # faróis, grade e lanternas não vão na malha: ficam os vãos, e o jogo monta ali as
+    # peças com profundidade. Vai só o plano de cada face (x = a + b.y) e as medidas.
+    aberturas = {}
+    for k, nome in ((3, 'frente'), (4, 'tras')):
+        pts = v2[np.unique(f2[r2 == k])]
+        b_, a_ = np.polyfit(pts[:, 1], pts[:, 0], 1)
+        aberturas[nome] = [round(float(a_), 5), round(float(b_), 5)]
+        print(f'  plano {nome}: x = {a_:.4f} + {b_:.4f}.y (desvio {np.abs(pts[:, 0] - a_ - b_ * pts[:, 1]).max() * 1000:.2f} mm)')
+    aberturas.update(farol=forma.FAROL, grade=forma.GRADE, lanterna=forma.LANTERNA, painel=forma.PAINEL_TRAS,
+                     bocas=[list(b) for b in forma.BOCAS])
     for k, nome in enumerate(ROTULOS):
         m = r2 == k
-        if not m.any():
+        if not m.any() or nome in ('farol', 'lanterna'):
             continue
         d, nv_, nt = exportar_peca(v2, f2[m], ncanto[m], nf[m], ao, nome in ('corpo', 'farol', 'lanterna'), bases[nome])
         partes[nome] = d
@@ -322,6 +332,8 @@ def main():
         arq.write('// Malha do Audi Sport quattro S1 E2 gerada por ferramentas/modelo_quattro/gerar.py\n')
         arq.write('// (campo de distância -> marching cubes -> redução). Posições em 1/8000 m no perfil do carro.\n')
         arq.write('export const PARTES_QUATTRO = ' + json.dumps(partes, separators=(',', ':')) + ';\n')
+        arq.write('// Vãos dos faróis, da grade e das lanternas: plano da face (x = a + b.y) e medidas de forma.py\n')
+        arq.write('export const ABERTURAS_QUATTRO = ' + json.dumps(aberturas, separators=(',', ':')) + ';\n')
     print('ok', saida, f'({time.time() - t0:.1f} s)')
     if previa:
         cores = np.array([[0.93, 0.93, 0.92], [0.15, 0.25, 0.35], [0.08, 0.08, 0.09], [0.95, 0.9, 0.5], [0.8, 0.1, 0.1]])

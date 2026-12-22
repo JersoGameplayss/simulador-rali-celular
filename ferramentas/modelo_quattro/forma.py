@@ -240,15 +240,27 @@ def vidro(x, y, z):
     return np.minimum(lado, np.minimum(frente, tras))
 
 
+# Aberturas na frente e na traseira. No jogo estas faces não são desenhadas: no
+# lugar entram peças com profundidade (carcaça, refletor e lente dos faróis e das
+# lanternas, grade com as argolas), montadas em js/modelo_quattro.js com estas
+# mesmas medidas.
+FAROL = (0.245, 0.720, 0.552, 0.688)       # |z| de dentro e de fora, y de baixo e de cima
+GRADE = (0.225, 0.552, 0.688)              # meia largura, y de baixo e de cima
+LANTERNA = (0.340, 0.752, 0.745, 0.900)
+PAINEL_TRAS = (0.318, 0.745, 0.900)
+
+
 def farol(x, y, z):
     az = np.abs(z)
-    f = np.minimum(retangulo2(az, y, 0.255, 0.475, 0.552, 0.688, 0.014), retangulo2(az, y, 0.500, 0.770, 0.552, 0.688, 0.014))
+    f = np.minimum(retangulo2(az, y, FAROL[0], FAROL[1], FAROL[2], FAROL[3], 0.012),
+                   retangulo2(az, y, -0.30, GRADE[0], GRADE[1], GRADE[2], 0.010))
     return np.maximum(f, 0.90 - x)
 
 
 def lanterna(x, y, z):
     az = np.abs(z)
-    f = retangulo2(az, y, 0.335, 0.835, 0.735, 0.905, 0.016)
+    f = np.minimum(retangulo2(az, y, LANTERNA[0], LANTERNA[1], LANTERNA[2], LANTERNA[3], 0.012),
+                   retangulo2(az, y, -0.30, PAINEL_TRAS[0], PAINEL_TRAS[1], PAINEL_TRAS[2], 0.010))
     return np.maximum(f, x + 3.10)
 
 

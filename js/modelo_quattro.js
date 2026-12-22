@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { PARTES_QUATTRO } from './malha_quattro.js';
 import { geometriaPronta, juntar, M, texPneu, geoPneu } from './modelo.js';
+import { criarDetalhes } from './detalhes_quattro.js';
 
 const PRETO = 0x0b0c0e;
 
@@ -80,19 +81,20 @@ export function criarQuattro(P, envMap = null) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nfloat suj = 1.0 - smoothstep(0.22, 0.62, vAlt);\nroughnessFactor = mix(roughnessFactor, 0.95, suj);')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= (1.0 - 0.85 * suj) * vColor.r;');
   };
-  const matFarol = new THREE.MeshStandardMaterial({ color: 0xd8dce0, vertexColors: true, metalness: 0.2, roughness: 0.05, envMap, envMapIntensity: 1.0 });
-  const luzFreio = new THREE.MeshStandardMaterial({ color: 0x8a0a0a, vertexColors: true, metalness: 0.1, roughness: 0.08, envMap, envMapIntensity: 0.8, emissive: 0xff2a18, emissiveIntensity: 0.12 });
   new THREE.TextureLoader().load('imagens/quattro.webp', (t) => {
     t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-    for (const m of [matPintura, matFarol, luzFreio]) { m.map = t; m.color.set(0xffffff); m.needsUpdate = true; }
-    luzFreio.emissiveMap = t; luzFreio.emissive.set(0xffffff);
+    matPintura.map = t; matPintura.color.set(0xffffff); matPintura.needsUpdate = true;
   });
   const matVidro = new THREE.MeshStandardMaterial({ color: 0x0b1210, metalness: 0, roughness: 0.03, envMap, envMapIntensity: 1.7, transparent: true, opacity: 0.42, depthWrite: false });
   const corpo = peca('corpo', matPintura);
   const vidros = peca('vidros', matVidro); vidros.renderOrder = 3;
   const fundo = peca('fundo', new THREE.MeshLambertMaterial({ vertexColors: true }));
-  const farois = peca('farol', matFarol), lanternas = peca('lanterna', luzFreio);
-  fora.push(vidros, fundo, farois, lanternas);
+  // faróis, grade, lanternas e bocas: peças com profundidade nos vãos da malha
+  const detalhes = criarDetalhes(envMap);
+  detalhes.grupo.position.set(lf, -h, 0);
+  grupo.add(detalhes.grupo);
+  const luzFreio = detalhes.luzFreio;
+  fora.push(vidros, fundo, detalhes.grupo);
   corpo.userData.carroceria = true;
   // lado de dentro das colunas e do teto (a lataria não tem espessura), na cor da chapa pintada
   const gc = corpo.geometry, pc = gc.attributes.position.array, ic = gc.index.array, sub = [];

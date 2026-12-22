@@ -161,9 +161,7 @@ def pintar_regiao(nome, X, Y, Z):
         faixa(img, Y < 0.168, PRETO)
     if nome == 'tras':
         # painel preto entre as lanternas, para-choque de baixo e junta da tampa
-        faixa(img, (Y > 0.722) & (Y < 0.918) & (az < 0.345), PRETO)
-        for k in range(8):
-            faixa(img, linha(Y, 0.738 + k * 0.022, 0.0035) & (az < 0.33), (44, 45, 48))
+        faixa(img, (Y > 0.730) & (Y < 0.915) & (az < 0.768), PRETO)
         faixa(img, (Y < 0.330), PRETO)
         faixa(img, linha(Y, 0.928) & (az < 0.705), JUNTA)
         # faixas continuam na traseira, cortadas pela placa
@@ -240,13 +238,9 @@ def detalhes(img):
         texto(img, 'quattro', px(-3.07, 1.160), 0.060 * S, VERMELHO)   # placa da asa
         cx, cy = px(0.66, 0.640)
         argolas(d, cx, cy, 0.022 * S, PRETO, 3)
-    # frente: argolas na grade, letreiro no defletor
-    cx, cy = px_frente(0.0, 0.615)
-    argolas(d, cx, cy, 0.034 * gerar.S_PONTA, PRATA, 3)
+    # frente: letreiro no defletor (faróis, grade e argolas são peças em relevo no jogo)
     texto(img, 'AUDI SPORT', px_frente(0.0, 0.428), 0.040 * gerar.S_PONTA, PRETO, FONTE)
-    # traseira: argolas no painel preto e letreiro
-    cx, cy = px_tras(0.0, 0.822)
-    argolas(d, cx, cy, 0.036 * gerar.S_PONTA, PRATA, 3)
+    # traseira: letreiros (lanternas e painel com as argolas são peças em relevo)
     texto(img, 'quattro', px_tras(0.0, 0.640), 0.075 * gerar.S_PONTA, PRETO)
     texto(img, 'AUDI SPORT', px_tras(0.0, 0.468), 0.036 * gerar.S_PONTA, PRETO, FONTE)
     # placa do capô (lida de frente para o carro)
@@ -254,35 +248,6 @@ def detalhes(img):
     texto(img, '1', px_topo(0.57, 0.0), 0.095 * gerar.S_TOPO, PRETO, FONTE, girar=90)
     # asa: letreiro em cima do plano, lido de trás
     texto(img, 'AUDI SPORT', (1200 + 0.98 * gerar.S_TOPO, 1712 + 0.36 * gerar.S_TOPO), 0.10 * gerar.S_TOPO, PRETO, FONTE)
-    # faróis: refletores retangulares com lente estriada
-    for s in (-1, 1):
-        for z0, z1 in ((0.255, 0.475), (0.500, 0.770)):
-            c0, l0 = px_frente(s * z1 if s > 0 else -z0, 0.688)
-            c1, l1 = px_frente(s * z0 if s > 0 else -z1, 0.552)
-            c0, c1 = min(c0, c1), max(c0, c1)
-            d.rectangle([c0, l0, c1, l1], fill=(150, 154, 160))
-            m = 5
-            d.rectangle([c0 + m, l0 + m, c1 - m, l1 - m], fill=(222, 226, 230))
-            cx, cy, rr = (c0 + c1) / 2, (l0 + l1) / 2, min(c1 - c0, l1 - l0) * 0.32
-            d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=(250, 250, 246))
-            d.ellipse([cx - rr * 0.35, cy - rr * 0.35, cx + rr * 0.35, cy + rr * 0.35], fill=(170, 172, 176))
-            for k in range(int(c0) + 8, int(c1) - 4, 7):
-                d.line([k, l0 + m, k, l1 - m], fill=(196, 200, 206), width=1)
-    # lanternas: lente vermelha estriada, pisca âmbar por fora, ré branca por dentro
-    for s in (-1, 1):
-        c0, l0 = px_tras(s * 0.335 if s > 0 else -0.835, 0.905)
-        c1, l1 = px_tras(s * 0.835 if s > 0 else -0.335, 0.735)
-        d.rectangle([c0, l0, c1, l1], fill=(120, 8, 12))
-        larg = c1 - c0
-        if s > 0:
-            ambar, branca = (c1 - larg * 0.24, c1), (c0, c0 + larg * 0.12)
-        else:
-            ambar, branca = (c0, c0 + larg * 0.24), (c1 - larg * 0.12, c1)
-        d.rectangle([ambar[0], l0, ambar[1], l1], fill=(196, 104, 14))
-        d.rectangle([branca[0], l0, branca[1], l1], fill=(214, 214, 210))
-        for k in range(int(l0) + 4, int(l1), 6):
-            d.line([c0, k, c1, k], fill=(0, 0, 0), width=1)
-        d.rectangle([c0, l0, c1, l1], outline=(30, 30, 32), width=2)
 
 
 def main():
