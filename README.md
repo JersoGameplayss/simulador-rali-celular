@@ -5,8 +5,12 @@ Grupo A (1995-96), física a 1 ms por passo, estágios de asfalto e cascalho
 gerados por número, estradas de terra de verdade da Grécia, notas do copiloto e
 cabine do carro de rali.
 
-Projeto pessoal, sem fins comerciais. Os valores do carro são provisórios, de
-fichas públicas; nada aqui vem dos arquivos do Assetto Corsa Rally.
+Projeto pessoal, sem fins comerciais. O Impreza foi medido na telemetria de uma
+sessão no Assetto Corsa Rally (Impreza S3, cascalho, Cwmbiga): massa, suspensão,
+pneu, motor, câmbio, diferenciais e direção. Seguem estimados a 5ª marcha, os freios
+(o ABS estava ligado na gravação) e a aderência no asfalto, no cascalho solto e na
+grama. O Audi usa valores provisórios, de fichas públicas. Nada aqui vem dos arquivos
+do jogo.
 
 ## Jogar no iPhone
 
@@ -81,12 +85,12 @@ em `ESTAGIOS`, com os pontos por onde ela passa.
   sistema só passa um ponto e um raio arredondado em degraus (a ponta dá 25 px, o
   dedo achatado 38, nada no meio).
 - **Direção:** girar o celular como um volante, no mesmo ângulo do volante do
-  carro (relação total de 6,5:1, 195° até o batente). Em **Sensibilidade do giro**
-  (Ajustes) o volante pode girar até 4 vezes o celular (49° até o batente). Sem o sensor (por
+  carro (relação total de 6,5:1; até o batente, 243° no Impreza e 195° no Audi). Em **Sensibilidade do giro**
+  (Ajustes) o volante pode girar até 4 vezes o celular (61° e 49° até o batente). Sem o sensor (por
   exemplo, dentro do visualizador do Claude), arrastar o dedo para os lados.
 - **FM:** freio de mão. **+ e −:** marchas (somem no câmbio automático).
 - **Câmbio automático:** sobe onde a marcha de cima passa a dar mais força na
-  roda (6850 rpm da 1ª para a 2ª, 6400 a 6600 nas outras), reduz freando com
+  roda (no Impreza, 6140 rpm da 1ª para a 2ª, 5700 a 5900 nas outras), reduz freando com
   punta-taco e segura a marcha com o volante muito virado. Ré: parado, segure o
   freio por meio segundo; na ré o freio anda para trás e o acelerador volta à 1ª.
 - **◎** troca a câmera (perseguição, capô, cabine), **↺** volta à estrada,

@@ -64,3 +64,26 @@ export function rodar(carro, estrada, seg, entrada, aCada, dt = 0.001) {
 
 export const finito = (c) => [c.pos.x, c.pos.y, c.pos.z, c.vel.x, c.vel.y, c.vel.z, c.w.x, c.w.y, c.w.z]
   .every(Number.isFinite);
+
+// Anda em círculo de raio R (positivo = para a direita) como um piloto: mira num ponto do
+// círculo à frente, corrige pelo giro que falta ou sobra e segura a velocidade no
+// acelerador. Volante e acelerador parados não servem de teste: com tração nas quatro e
+// pneu de terra o carro acaba rodando depois de alguns segundos, como no ACR.
+export function pilotoCirculo(R, vAlvo, x0 = 0) {
+  const s = Math.sign(R), Ra = Math.abs(R);
+  return (tt, c) => {
+    const v = Math.max(1, c.velFrente), la = 3 + 0.4 * v;
+    const dx = c.pos.x - x0, dz = c.pos.z - R;               // a partir do centro
+    const ang = Math.atan2(dz * -s, dx) - la / Ra;           // ângulo do ponto mirado
+    const ax = x0 + Ra * Math.cos(ang) - c.pos.x, az = R - s * Ra * Math.sin(ang) - c.pos.z;
+    const alfa = Math.atan2(ax * -c.ex.z + az * c.ex.x, ax * c.ex.x + az * c.ex.z);
+    const delta = Math.atan2(2 * (c.p.lf + c.p.lr) * Math.sin(alfa), la);
+    const alvo = vAlvo(tt);
+    const corr = 0.3 * (2 * v * Math.sin(alfa) / la + c.w.y) + 0.2 * v * v / R / 9.81;
+    c.entrada.direcao = Math.max(-1, Math.min(1, (delta + corr) / c.p.direcaoMax));
+    c.entrada.acelerador = Math.max(0, Math.min(1, 0.25 + (alvo - v) * 0.5));
+    c.entrada.freio = v > alvo + 1.5 ? 0.2 : 0;
+  };
+}
+// quanto o carro está fora do círculo (m, positivo = para fora)
+export const foraDoCirculo = (c, R, x0 = 0) => Math.hypot(c.pos.x - x0, c.pos.z - R) - Math.abs(R);

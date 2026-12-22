@@ -1,7 +1,7 @@
 // Testes da física: rode com `node --test testes/`
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { novoCarro, EstradaPlana, rodar, finito, ler } from './util.js';
+import { novoCarro, EstradaPlana, rodar, finito, ler, pilotoCirculo, foraDoCirculo } from './util.js';
 import { criarPiloto } from './piloto.js';
 import { Estagio } from '../js/estagio.js';
 
@@ -14,7 +14,7 @@ function lancar(carro, kmh, marcha) {
 }
 
 test('parado no plano: não anda, peso e distribuição da ficha', async () => {
-  const { carro, params } = await novoCarro();
+  const { carro, params, dados } = await novoCarro();
   const est = new EstradaPlana('asfalto');
   carro.colocar(est, 0, 0);
   rodar(carro, est, 2);
@@ -24,7 +24,7 @@ test('parado no plano: não anda, peso e distribuição da ficha', async () => {
   const Fz = carro.rodas.map((r) => r.Fz);
   const total = Fz.reduce((a, b) => a + b);
   assert.ok(Math.abs(total - params.m * 9.81) / (params.m * 9.81) < 0.01, `peso ${total}`);
-  assert.ok(Math.abs((Fz[0] + Fz[1]) / total - 0.56) < 0.01, 'distribuição');
+  assert.ok(Math.abs((Fz[0] + Fz[1]) / total - dados.arq.carro.distribuicao_frente) < 0.01, 'distribuição');
 });
 
 test('rampa de 10% com freio de mão: menos de 5 cm em 10 s', async () => {
@@ -81,29 +81,34 @@ test('frenagem de 100 a 0 no asfalto sem travar: 38 a 52 m', async () => {
   assert.ok(d > 38 && d < 52, `distância ${d}`);
 });
 
-async function circulo(sup, dir) {
+// Círculo de 40 m com a velocidade subindo devagar: maior aceleração lateral (média de
+// 0,5 s) que o carro segura a menos de 2 m do círculo.
+async function circulo(sup) {
   const { carro } = await novoCarro();
   const est = new EstradaPlana(sup);
   carro.colocar(est, 0, 0);
-  lancar(carro, 55, 2);
-  let ay = 0, n = 0;
-  rodar(carro, est, 12, (t, c) => {
-    c.entrada.direcao = dir;
-    c.entrada.acelerador = Math.max(0, Math.min(1, 0.3 + (55 / 3.6 - c.velFrente) * 0.5));
-  }, (t, c) => {
-    if (t > 8) { ay += Math.abs(c.accW.x * c.ez.x + c.accW.y * c.ez.y + c.accW.z * c.ez.z); n++; }
+  rodar(carro, est, 1);
+  lancar(carro, 30, 2);
+  const x0 = carro.pos.x;
+  let ay = 0, n = 0, melhor = 0, saiu = false;
+  rodar(carro, est, 32, pilotoCirculo(40, (t) => (30 + 1.5 * t) / 3.6, x0), (t, c) => {
+    ay += c.accW.x * c.ez.x + c.accW.y * c.ez.y + c.accW.z * c.ez.z;
+    if (Math.abs(foraDoCirculo(c, 40, x0)) > 2) saiu = true;
+    if (++n === 500) { if (!saiu) melhor = Math.max(melhor, ay / n / 9.81); ay = 0; n = 0; }
   });
   assert.ok(finito(carro));
-  return ay / n / 9.81;
+  assert.ok(saiu, `${sup}: nem chegou ao limite`);
+  return melhor;
 }
 
-test('curva constante no limite: perto de mu*g, cascalho abaixo do asfalto', async () => {
-  const asf = await circulo('asfalto', 0.3);
-  const cas = await circulo('cascalho', 0.3);
+test('curva constante no limite: perto de mu*g, asfalto > cascalho > grama', async (t) => {
+  const asf = await circulo('asfalto'), cas = await circulo('cascalho'), gra = await circulo('grama');
+  t.diagnostic(`asfalto ${asf.toFixed(2)} g, cascalho ${cas.toFixed(2)} g, grama ${gra.toFixed(2)} g`);
   assert.ok(asf > 0.7 && asf < 1.0, `asfalto ${asf}`);
-  assert.ok(cas > 0.5 && cas < asf, `cascalho ${cas}`);
+  // no ACR o Impreza fez até uns 0,8 g de lado no cascalho (médias de 0,4 a 0,7 s)
+  assert.ok(cas > 0.6 && cas < 0.85 && cas < asf, `cascalho ${cas}`);
+  assert.ok(gra > 0.3 && gra < cas, `grama ${gra}`);
 });
-
 test('anda devagar e para sem tremer', async () => {
   const { carro } = await novoCarro();
   const est = new EstradaPlana('cascalho');

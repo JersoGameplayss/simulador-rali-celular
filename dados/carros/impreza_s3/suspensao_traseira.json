@@ -1,12 +1,14 @@
 {
-  "provisorio": true,
+  "nota": "Medido no ACR, roda a roda (R2 0,90). anti_longitudinal: parte da força de tração que os braços transformam em carga (anti-agachamento)",
   "tipo": "McPherson",
-  "curso_m": 0.22,
+  "curso_m": 0.235,
   "razao_alavanca": 0.95,
-  "mola_n_m": 29000,
-  "batente_inicio_antes_do_fim_m": 0.03,
-  "batente_rigidez_n_m2": 25000000,
-  "amortecedor": { "compressao_lenta": 2000, "compressao_rapida": 900, "retorno_lento": 4000, "retorno_rapido": 2200, "joelho_m_s": 0.10 },
-  "barra_n_m": 10000,
-  "centro_rolagem_m": 0.12
+  "mola_n_m": 32250,
+  "pre_carga_n": 820,
+  "batente_inicio_antes_do_fim_m": 0.048,
+  "batente_rigidez_n_m2": 8500000,
+  "amortecedor": { "compressao_lenta": 2660, "compressao_rapida": 2380, "retorno_lento": 3320, "retorno_rapido": 2990, "joelho_m_s": 0.14 },
+  "barra_n_m": 300,
+  "centro_rolagem_m": 0.158,
+  "anti_longitudinal": 0.18
 }

@@ -15,12 +15,17 @@ const GRAUS = Math.PI / 180;
 export function prepararCurva(p) {
   const C = 2 - (2 / Math.PI) * Math.asin(clamp(p.queda, 0.05, 0.999));
   const B = Math.tan(Math.PI / (2 * C));
+  // queda própria na freada/arrancada (opcional; sem ela, a mesma de lado)
+  const Cx = p.queda_long === undefined ? C : 2 - (2 / Math.PI) * Math.asin(clamp(p.queda_long, 0.05, 0.999));
   return {
     mu: p.mu,
     tanPico: Math.tan(p.pico_graus * GRAUS),
     picoLong: p.pico_long,
     C, B,
     CB: C * B,
+    Cx,
+    // valores próprios deste pneu nesta superfície (opcionais; sem eles, os da superfície)
+    fLong: p.fator_longitudinal, arado: p.arado, aradoLong: p.arado_long, rolamento: p.rolamento,
   };
 }
 
@@ -53,6 +58,10 @@ export function prepararPneu(def) {
     Fz0: def.carga_nominal_n,
     kCarga: def.sensibilidade_carga,
     fLong: def.fator_longitudinal ?? 1,
+    // direção da força: em escorregamento pequeno, a da deformação do pneu; escorregando,
+    // contra o deslizamento de verdade. Metade do caminho neste escorregamento normalizado
+    // (0 = sempre a da deformação).
+    dDir2: (def.direcao_deslizamento ?? 0) ** 2,
     sigmaX: def.relaxacao_longitudinal_m,
     sigmaY: def.relaxacao_lateral_m,
     // pico na carga Fz = pico * (Fz / Fz0) ^ expoente
@@ -134,32 +143,48 @@ export function forcasPneu(pneu, curva, supInfo, grip, Fz, vx, vy, wR, e, dt) {
   const rho = Math.sqrt(nx * nx + ny * ny);
 
   // 3) Curva em S normalizada (pico em rho = 1), com o limite em rho -> 0
-  const g = rho > 1e-6 ? Math.sin(curva.C * Math.atan(curva.B * rho)) / rho : curva.CB;
+  //    e a direção (ux, uy) da força
+  let C = curva.C, B = curva.B, ux = 0, uy = 0;
+  if (rho > 1e-6) {
+    ux = nx / rho; uy = ny / rho;
+    if (curva.Cx !== C) {
+      const px = ux * ux;
+      C = curva.Cx * px + C * (1 - px); B = Math.tan(Math.PI / (2 * C));
+    }
+    if (pneu.dDir2 > 0) {
+      const w = rho * rho / (rho * rho + pneu.dDir2);
+      const sl = Math.sqrt(e.sx * e.sx + e.sy * e.sy) || 1;
+      ux += w * (e.sx / sl - ux); uy += w * (e.sy / sl - uy);
+      const ul = Math.sqrt(ux * ux + uy * uy) || 1;
+      ux /= ul; uy /= ul;
+    }
+  }
+  const g = Math.sin(C * Math.atan(B * rho));
 
   // 4) Sensibilidade à carga e temperatura do núcleo
   const fc = clamp(1 - pneu.kCarga * (Fz - pneu.Fz0) / pneu.Fz0, 0.55, 1.3);
   const fT = tm ? fatorTermico(tm, e.T) : 1;
   const muF = curva.mu * grip * fc * fT * Fz;
 
-  let Fx = muF * pneu.fLong * g * nx;
-  let Fy = -muF * g * ny;
+  let Fx = muF * (curva.fLong ?? pneu.fLong) * g * ux;
+  let Fy = -muF * g * uy;
 
   // 5) Arado (superfícies soltas): o pneu empurra o material solto que se acumula
   //    à frente do escorregamento. Entra entre 1x e 2x o pico, na direção do
   //    escorregamento: de lado (arado) e na freada/arrancada (arado_long).
-  const aY = supInfo.arado || 0;
-  const aX = supInfo.arado_long ?? aY;
+  const aY = curva.arado ?? (supInfo.arado || 0);
+  const aX = curva.aradoLong ?? supInfo.arado_long ?? aY;
   if ((aY > 0 || aX > 0) && rho > 1) {
-    const ex = Fz * smoothstep(1, 2, rho) / rho;
-    Fx += aX * ex * nx;
-    Fy -= aY * ex * ny;
+    const ex = Fz * smoothstep(1, 2, rho);
+    Fx += aX * ex * ux;
+    Fy -= aY * ex * uy;
   }
 
   // 6) Resistência ao rolamento: a pressão no contato se desloca para a frente e faz
   //    um momento contra o giro da roda (Frr * raio), que some suavemente perto de
   //    parar. Não entra em Fx: em rolagem livre é o escorregamento que equilibra a
   //    roda, e o chão empurra o carro para trás com rolamento * Fz.
-  e.Frr = Math.sign(wR) * supInfo.rolamento * Fz * Math.min(1, Math.abs(wR) / 0.5);
+  e.Frr = Math.sign(wR) * (curva.rolamento ?? supInfo.rolamento) * Fz * Math.min(1, Math.abs(wR) / 0.5);
 
   // 7) Amortecimento de baixa velocidade (evita tremor ao parar e ao arrancar)
   const w = 1 - vxa / V_BAIXA;

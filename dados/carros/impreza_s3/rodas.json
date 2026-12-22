@@ -1,6 +1,6 @@
 {
-  "provisorio": true,
-  "raio_m": 0.324,
+  "nota": "Raio medido no ACR; largura, massa, inércia e rigidez estimadas",
+  "raio_m": 0.323,
   "largura_m": 0.205,
   "inercia_kgm2": 1.2,
   "massa_nao_suspensa_kg": 42,

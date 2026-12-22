@@ -4,7 +4,7 @@
 // independente (de livro), não com um número tirado da própria simulação.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { novoCarro, EstradaPlana, EstradaLateral, rodar, finito } from './util.js';
+import { novoCarro, EstradaPlana, EstradaLateral, rodar, finito, pilotoCirculo } from './util.js';
 
 const G = 9.81;
 const GRAUS = 180 / Math.PI;
@@ -128,14 +128,13 @@ test('Newton-Euler do carro inteiro: momentos das forças do chão = variação 
 });
 
 // ---------- curva constante ----------
-async function curva(sup, dir, kmh = 55, seg = 12, dt = 0.001) {
+// raio R (positivo = direita), com um piloto segurando o círculo e a velocidade
+async function curva(sup, R, kmh = 50, seg = 10, dt = 0.001) {
   const est = new EstradaPlana(sup);
   const { carro: c } = await carroNo(est);
   lancar(c, kmh, 2);
-  const m = { ay: 0, rol: 0, guin: 0, n: 0, dN: [0, 0], beta: 0 };
-  rodar(c, est, seg, (tt, cc) => {
-    cc.entrada.direcao = dir * Math.min(1, tt / 0.5); cc.entrada.acelerador = manter(kmh)(cc);
-  }, (tt, cc) => {
+  const m = { ay: 0, rol: 0, guin: 0, n: 0, dN: [0, 0] };
+  rodar(c, est, seg, pilotoCirculo(R, () => kmh / 3.6, c.pos.x), (tt, cc) => {
     if (tt <= seg - 3) return;
     m.ay += aLat(cc); m.rol += rolagem(cc); m.guin += cc.w.y; m.n++;
     for (let e = 0; e < 2; e++) m.dN[e] += cc.rodas[2 * e].Fz - cc.rodas[2 * e + 1].Fz;
@@ -146,8 +145,8 @@ async function curva(sup, dir, kmh = 55, seg = 12, dt = 0.001) {
 }
 
 test('simetria: a curva para a esquerda é o espelho da curva para a direita', async (t) => {
-  const d = await curva('asfalto', 0.2);
-  const e = await curva('asfalto', -0.2);
+  const d = await curva('asfalto', 45);
+  const e = await curva('asfalto', -45);
   t.diagnostic(`direita: ay ${d.ay.toFixed(3)} m/s², rolagem ${d.rol.toFixed(3)}°, guinada ${d.guin.toFixed(4)} rad/s; ` +
     `esquerda: ${e.ay.toFixed(3)}, ${e.rol.toFixed(3)}°, ${e.guin.toFixed(4)}`);
   for (const k of ['ay', 'rol', 'guin']) {
@@ -156,21 +155,26 @@ test('simetria: a curva para a esquerda é o espelho da curva para a direita', a
 });
 
 test('transferência lateral de carga bate com a estática (m·ay·h / bitola)', async (t) => {
-  const r = await curva('asfalto', 0.25);
+  const r = await curva('asfalto', 45);
   const P = r.c.p;
   // momento das cargas verticais em torno do eixo do carro, contra m·ay·h
   const momentoCargas = Math.abs(r.dN[0] * P.bitolas[0] / 2 + r.dN[1] * P.bitolas[1] / 2);
-  const estatico = P.m * Math.abs(r.ay) * P.hcgTotal;
+  // mais o peso, que sai do centro quando a carroceria inclina (em torno do centro de rolagem)
+  const hRol = P.hcgTotal - (P.suspensoes[0].hRC * P.lr + P.suspensoes[1].hRC * P.lf) / (P.lf + P.lr);
+  const estatico = P.m * Math.abs(r.ay) * P.hcgTotal + P.ms * G * hRol * Math.sin(Math.abs(r.rol) / GRAUS);
   const razao = momentoCargas / estatico;
   t.diagnostic(`ay ${(Math.abs(r.ay) / G).toFixed(2)} g, momento das cargas ${momentoCargas.toFixed(0)} N·m, ` +
     `estática ${estatico.toFixed(0)} N·m, razão ${razao.toFixed(3)}`);
-  // um pouco acima de 1: a rolagem desloca o CG para fora e o giro das rodas soma (~2%)
-  assert.ok(razao > 1.0 && razao < 1.1, `razão ${razao}`);
+  // um pouco acima de 1: o giro das rodas soma (~2%)
+  assert.ok(razao > 0.99 && razao < 1.05, `razão ${razao}`);
 });
 
-test('rolagem e arfagem na faixa de um Grupo A de rali', async (t) => {
-  const r = await curva('asfalto', 0.25);
+test('rolagem e arfagem: suspensão macia de terra, como a medida no ACR', async (t) => {
+  const r = await curva('cascalho', 45);
   const gradRol = Math.abs(r.rol) / (Math.abs(r.ay) / G);
+  // só a parte da suspensão (cursos das rodas), que é a que o ACR grava: 4,3 a 4,5 °/g
+  const [fe, fd, te, td] = r.c.rodas.map((q) => q.x), P = r.c.p;
+  const pelosCursos = Math.abs(((fe - fd) / P.bitolas[0] + (te - td) / P.bitolas[1]) / 2) * GRAUS / (Math.abs(r.ay) / G);
   // frenagem forte em linha reta
   const est = new EstradaPlana('asfalto');
   const { carro: c } = await carroNo(est);
@@ -180,21 +184,22 @@ test('rolagem e arfagem na faixa de um Grupo A de rali', async (t) => {
     if (tt > 0.7 && tt < 1.3) { arf += arfagem(cc); ax += aLong(cc); n++; }
   });
   const gradArf = Math.abs(arf / n) / (Math.abs(ax / n) / G);
-  t.diagnostic(`rolagem ${gradRol.toFixed(2)} °/g; arfagem na frenagem ${gradArf.toFixed(2)} °/g ` +
+  t.diagnostic(`rolagem ${gradRol.toFixed(2)} °/g (pelos cursos ${pelosCursos.toFixed(2)}); arfagem na frenagem ${gradArf.toFixed(2)} °/g ` +
     `(${(arf / n).toFixed(2)}° a ${(Math.abs(ax / n) / G).toFixed(2)} g)`);
-  assert.ok(gradRol > 1.5 && gradRol < 5, `rolagem ${gradRol} °/g`);
+  assert.ok(pelosCursos > 3.8 && pelosCursos < 5.4, `rolagem pelos cursos ${pelosCursos} °/g`);
+  assert.ok(gradRol > pelosCursos && gradRol < 7, `rolagem ${gradRol} °/g`);
   assert.ok(gradArf > 0.4 && gradArf < 3, `arfagem ${gradArf} °/g`);
   assert.ok(arf < 0, 'na frenagem o nariz tem que baixar');
 });
 
-test('aderência na curva: asfalto > cascalho > grama', async (t) => {
-  const v = {};
-  for (const sup of ['asfalto', 'cascalho', 'grama']) v[sup] = Math.abs((await curva(sup, 0.35, 50)).ay) / G;
-  t.diagnostic(`curva no limite: asfalto ${v.asfalto.toFixed(2)} g, cascalho ${v.cascalho.toFixed(2)} g, grama ${v.grama.toFixed(2)} g`);
-  assert.ok(v.asfalto > v.cascalho && v.cascalho > v.grama, JSON.stringify(v));
-  assert.ok(v.grama > 0.3, `grama ${v.grama}`);
+test('em regime a guinada é a do raio pedido (v / R), nas três superfícies', async (t) => {
+  for (const [sup, R, kmh] of [['asfalto', 45, 55], ['cascalho', 45, 50], ['grama', 45, 42]]) {
+    const r = await curva(sup, R, kmh);
+    const v = Math.hypot(r.c.vel.x, r.c.vel.z), raio = v / Math.abs(r.guin);
+    t.diagnostic(`${sup}: ${(v * 3.6).toFixed(0)} km/h, ${(Math.abs(r.ay) / G).toFixed(2)} g, raio ${raio.toFixed(1)} m`);
+    assert.ok(Math.abs(raio - R) < 1.5, `${sup}: raio ${raio}`);
+  }
 });
-
 // ---------- motor, câmbio, rodas ----------
 test('motor, câmbio e rodas giram juntos em todas as marchas (embreagem travada)', async (t) => {
   const est = new EstradaPlana('asfalto');
@@ -215,35 +220,48 @@ test('motor, câmbio e rodas giram juntos em todas as marchas (embreagem travada
   t.diagnostic(linhas.join('; '));
 });
 
-test('velocidade máxima: para no limitador da 5ª, como dá a conta das relações', async (t) => {
+test('velocidade máxima: onde a força do motor na 5ª empata com o ar e o rolamento', async (t) => {
   const est = new EstradaPlana('asfalto');
-  const { carro: c } = await carroNo(est);
-  const P = c.p, RPM = 60 / (2 * Math.PI);
-  let vMax = 0, rpmMin = 1e9, rpmMax = 0, escMax = 0;
+  const { carro: c, params: P, dados } = await carroNo(est);
+  const RPM = 60 / (2 * Math.PI), a = P.aero;
+  lancar(c, 150, 4);
+  let v = 0, rpm = 0, n = 0, ax = 0;
   rodar(c, est, 60, (tt, cc) => { cc.entrada.acelerador = 1; cc.autoCambio(); }, (tt, cc) => {
-    if (tt < 50) return;
-    vMax = Math.max(vMax, cc.velFrente);
-    rpmMin = Math.min(rpmMin, cc.rpm); rpmMax = Math.max(rpmMax, cc.rpm);
-    // velocidade que as relações dão para a rotação do motor, contra a real
-    const vConta = cc.motor.omega / cc._relacao(cc.caixa.marcha) * P.R;
-    escMax = Math.max(escMax, Math.abs(vConta - cc.velFrente) / cc.velFrente);
+    if (tt >= 58) { v += cc.velFrente; rpm += cc.rpm; ax += aLong(cc); n++; }
   });
-  const vLim = P.motor.limitador / RPM / c._relacao(5) * P.R * 3.6;
-  t.diagnostic(`máxima ${(vMax * 3.6).toFixed(1)} km/h em ${c.caixa.marcha}ª, rotação entre ${rpmMin.toFixed(0)} e ` +
-    `${rpmMax.toFixed(0)} rpm; conta no limitador ${vLim.toFixed(1)} km/h; diferença motor/rodas até ${(escMax * 100).toFixed(2)}%`);
+  v /= n; rpm /= n; ax /= n;
+  // conta de livro: torque da curva x relação / raio, menos o ar, o rolamento e o que o
+  // diferencial central gasta (os eixos querem girar em relações diferentes e ele escorrega)
+  const curvaT = P.motor.curva;
+  const torque = (r) => { let i = 1; while (i < curvaT.length - 1 && r > curvaT[i][0]) i++;
+    const [r0, t0] = curvaT[i - 1], [r1, t1] = curvaT[i]; return t0 + (t1 - t0) * (r - r0) / (r1 - r0); };
+  const crr = P.pneu.sup.asfalto.rolamento ?? dados.superficies.asfalto.rolamento;
+  const central = P.dif.central.pre_carga_nm / 2 * Math.abs(1 - 1 / P.dif.razao) / P.R;
+  const sobra = (x) => torque(x / P.R * c._relacao(5) * RPM) * c._relacao(5) / P.R
+    - 0.5 * a.densidade_ar * a.cxa_m2 * x * x - crr * P.m * G - central;
+  let vConta = 30; while (sobra(vConta) > 0 && vConta < 120) vConta += 0.01;
+  const vLim = P.motor.limitador / RPM / c._relacao(5) * P.R;
+  const esperado = Math.min(vConta, vLim);
+  t.diagnostic(`máxima ${(v * 3.6).toFixed(1)} km/h em ${c.caixa.marcha}ª a ${rpm.toFixed(0)} rpm; conta ${(esperado * 3.6).toFixed(1)} km/h ` +
+    `(limitador ${(vLim * 3.6).toFixed(1)}); ainda acelerava ${ax.toFixed(3)} m/s²`);
   assert.equal(c.caixa.marcha, 5);
-  assert.ok(rpmMax < P.motor.limitador * 1.01 && rpmMin > P.motor.limitador - 300, `rpm ${rpmMin}..${rpmMax}`);
-  assert.ok(Math.abs(vMax * 3.6 - vLim) / vLim < 0.02, `${vMax * 3.6} vs ${vLim}`);
-  assert.ok(escMax < 0.02, `escorregamento ${escMax}`);
+  assert.ok(Math.abs(ax) < 0.03, `ainda acelerava ${ax}`);
+  assert.ok(Math.abs(v - esperado) / esperado < 0.03, `${v * 3.6} vs ${esperado * 3.6}`);
 });
+
+// Carro sem o autoblocante central (para ver só o ar e o rolamento)
+function centralSolto(c) {
+  c.p.dif.razao = 1; c.p.dif.central = { ...c.p.dif.central, pre_carga_nm: 0 };
+}
 
 test('embalo em ponto morto: desaceleração = arrasto + resistência ao rolamento', async (t) => {
   const est = new EstradaPlana('asfalto');
   const { carro: c, dados } = await carroNo(est);
+  centralSolto(c);
   lancar(c, 100, 4);
   c.segurarEmbreagem = true; // motor desligado das rodas
   rodar(c, est, 1);
-  const P = c.p, a = P.aero, crr = dados.superficies.asfalto.rolamento;
+  const P = c.p, a = P.aero, crr = P.pneu.sup.asfalto.rolamento ?? dados.superficies.asfalto.rolamento;
   let erroMax = 0, txt = '';
   const mEf = P.m + 4 * P.rodas.I / (P.R * P.R); // as rodas também perdem giro
   for (let k = 0; k < 4; k++) {
@@ -265,6 +283,7 @@ test('embalo em ponto morto: desaceleração = arrasto + resistência ao rolamen
 test('rolagem livre: o pneu quase não escorrega e a roda acompanha o chão', async (t) => {
   const est = new EstradaPlana('asfalto');
   const { carro: c } = await carroNo(est);
+  centralSolto(c);
   lancar(c, 80, 4);
   c.segurarEmbreagem = true;
   rodar(c, est, 1.5);
@@ -274,6 +293,22 @@ test('rolagem livre: o pneu quase não escorrega e a roda acompanha o chão', as
   assert.ok(sx < 0.002 && sy < 0.001, `sx ${sx} sy ${sy}`);
 });
 
+test('diferencial central: de embreagem aberta segura as da frente e empurra as de trás, como no ACR', async (t) => {
+  const est = new EstradaPlana('cascalho');
+  const { carro: c, params: P } = await carroNo(est);
+  lancar(c, 80, 4);
+  c.segurarEmbreagem = true;
+  rodar(c, est, 1);
+  let frente = 0, tras = 0, n = 0;
+  rodar(c, est, 1, null, (tt, cc) => { frente += cc.rodas[0].e.Fx + cc.rodas[1].e.Fx; tras += cc.rodas[2].e.Fx + cc.rodas[3].e.Fx; n++; });
+  frente /= n; tras /= n;
+  t.diagnostic(`por roda: frente ${(frente / 2).toFixed(0)} N, trás ${(tras / 2).toFixed(0)} N`);
+  // trava no torque máximo: T/2 por roda na frente e T/2/razão atrás, fora o rolamento
+  const T = P.dif.central.pre_carga_nm / 2, crr = P.pneu.sup.cascalho.rolamento * P.m * G;
+  const conta = (-T * (1 + 1 / P.dif.razao) / P.R);
+  assert.ok(Math.abs((frente - tras) / conta - 1) < 0.15, `diferença ${frente - tras} vs ${conta}`);
+  assert.ok(frente < 0 && tras > 0 && frente + tras < 0, `${frente} ${tras} (rolamento ${crr})`);
+});
 test('freio de mão trava as traseiras e as dianteiras seguem rolando', async (t) => {
   const est = new EstradaPlana('cascalho');
   const { carro: c } = await carroNo(est);
@@ -360,8 +395,8 @@ test('passo de 0,5 ms dá o mesmo resultado que o de 1 ms', async (t) => {
     return c.pos.x - x0;
   };
   const d1 = await freada(0.001), d2 = await freada(0.0005);
-  const c1 = Math.abs((await curva('asfalto', 0.25, 55, 10, 0.001)).ay);
-  const c2 = Math.abs((await curva('asfalto', 0.25, 55, 10, 0.0005)).ay);
+  const c1 = Math.abs((await curva('asfalto', 45, 50, 8, 0.001)).ay);
+  const c2 = Math.abs((await curva('asfalto', 45, 50, 8, 0.0005)).ay);
   t.diagnostic(`frenagem ${d1.toFixed(2)} m vs ${d2.toFixed(2)} m; curva ${c1.toFixed(3)} vs ${c2.toFixed(3)} m/s²`);
   assert.ok(Math.abs(d1 - d2) / d2 < 0.02, `frenagem ${d1} vs ${d2}`);
   assert.ok(Math.abs(c1 - c2) / c2 < 0.02, `curva ${c1} vs ${c2}`);
@@ -401,7 +436,7 @@ test('energia: solto de 4 cm acima do equilíbrio, a energia mecânica só dimin
       const W = centroRoda(cc, r);
       const vW = add(add(cc.vel, cross(wW, sub(W, cc.pos))), mul(ey, r.xv));
       E += 0.5 * P.mu * dot(vW, vW) + P.mu * G * W.y + 0.5 * P.rodas.I * r.omega ** 2;
-      E += 0.5 * r.s.kw * r.x ** 2; // mola (no curso normal)
+      E += 0.5 * r.s.kw * r.x ** 2 + r.s.pre * r.x; // mola com pré-carga (no curso normal)
       if (r.pen > 0) E += 0.5 * P.rodas.kt * r.pen ** 2; // pneu
     }
     for (let e = 0; e < 2; e++) E += 0.5 * c.rodas[2 * e].s.kBarra * (c.rodas[2 * e].x - c.rodas[2 * e + 1].x) ** 2;

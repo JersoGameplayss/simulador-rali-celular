@@ -34,11 +34,12 @@ export function montarParametros(arq, pneus, superficies, nomePneu) {
     const kw = s.mola_n_m * s.razao_alavanca * s.razao_alavanca;
     const cantoSusp = (m * (eixo === 0 ? c.distribuicao_frente : 1 - c.distribuicao_frente) - 2 * mu) / 2;
     const cantoTotal = cantoSusp + mu;
-    const xs = cantoSusp * G / kw; // compressão estática
+    const pre = s.pre_carga_n || 0; // força da mola (na roda) com a suspensão toda estendida
+    const xs = (cantoSusp * G - pre) / kw; // compressão estática
     const deflPneu = cantoTotal * G / rd.rigidez_vertical_n_m;
     const yEstatico = (R - deflPneu) - hcg; // centro da roda em relação ao CG suspenso, parado
     return {
-      kw, MR: s.razao_alavanca, curso: s.curso_m, xs,
+      kw, pre, MR: s.razao_alavanca, curso: s.curso_m, xs,
       yDroop: yEstatico - xs,
       xBatente: s.curso_m - s.batente_inicio_antes_do_fim_m,
       kBatente: s.batente_rigidez_n_m2,
@@ -46,6 +47,7 @@ export function montarParametros(arq, pneus, superficies, nomePneu) {
       kBarra: s.barra_n_m,
       yRC: s.centro_rolagem_m - hcg,
       hRC: s.centro_rolagem_m, // altura do centro de rolagem acima do chão
+      anti: s.anti_longitudinal || 0, // N de carga por N de força longitudinal do pneu, pelos braços
     };
   });
   const dif = c.diferenciais;
@@ -72,6 +74,8 @@ export function montarParametros(arq, pneus, superficies, nomePneu) {
     freioDeMaoAbreCentral: !!c.freio_de_mao_abre_central,
     dif: {
       kf: dif.central.divisao_frente,
+      // o eixo da frente ligado mais curto que o de trás: o bloqueio busca wr = razao * wf
+      razao: dif.central.razao_frente_tras || 1,
       central: dif.central, dianteiro: dif.dianteiro, traseiro: dif.traseiro,
     },
     motor: {
@@ -79,9 +83,10 @@ export function montarParametros(arq, pneus, superficies, nomePneu) {
       lenta: mt.marcha_lenta_rpm, limitador: mt.limitador_rpm,
       atritoBase: mt.atrito_base_nm, atritoRpm: mt.atrito_por_rpm_nm,
       turbo: mt.turbo, embreagem: mt.embreagem_torque_max_nm,
+      dEmb: mt.embreagem_deslocamento_rpm || 0, // marcha lenta alta: a embreagem solta e pega mais acima
       cilindros: mt.cilindros || 4, torqueMax: Math.max(...mt.curva_torque_nm.map((p) => p[1])),
     },
-    marchas: { relacoes: mc.relacoes, re: mc.re, final: mc.final, troca: mc.tempo_troca_s },
+    marchas: { relacoes: mc.relacoes, re: mc.re, final: mc.final, troca: mc.tempo_troca_s, reducao: mc.tempo_reducao_s ?? mc.tempo_troca_s },
   };
 }
 
@@ -127,7 +132,7 @@ export class Carro {
         sup: 'asfalto', grip: 1,
         e: novoEstadoPneu(P.pneu),
         vx: 0, vy: 0,
-        FgX: 0, FgY: 0, FgZ: 0, FnX: 0, FnZ: 0, Fsusp: 0, Ttyre: 0, V: 0, Mrr: v3(),
+        FgX: 0, FgY: 0, FgZ: 0, FnX: 0, FnZ: 0, Fsusp: 0, Va: 0, Ttyre: 0, V: 0, Mrr: v3(),
         dica: { i: 0 },
         W: v3(), fW: v3(),
       };
@@ -198,7 +203,7 @@ export class Carro {
       if (rpmNova > this.p.motor.limitador + 700) return;
     }
     if (nova === -1 && this.velFrente > 1.5) return; // ré só quase parado
-    c.marcha = nova; c.troca = this.p.marchas.troca; c.subindo = false; c.travada = false; c.desde = this.tempo; c.subiu = false;
+    c.marcha = nova; c.troca = this.p.marchas.reducao; c.subindo = false; c.travada = false; c.desde = this.tempo; c.subiu = false;
   }
 
   // Engata uma marcha direto (o automático usa para a ré e para sair do ponto morto).
@@ -209,8 +214,8 @@ export class Carro {
   }
 
   // Câmbio automático (opção do menu). Sobe quando a marcha de cima passa a dar mais
-  // força na roda: é o cruzamento das curvas de torque a plena carga, 6850 rpm da 1ª
-  // para a 2ª e 6400 a 6600 nas outras com este motor e estas relações. Com pouco
+  // força na roda: é o cruzamento das curvas de torque a plena carga (no Impreza, 6140
+  // rpm da 1ª para a 2ª e 5700 a 5900 nas outras; no ACR são uns 6200). Com pouco
   // acelerador sobe mais cedo; com o volante muito virado segura a marcha até perto
   // do limitador, para não perder força no meio da curva. Reduz freando (freio-motor
   // e a marcha certa para a saída), na retomada com o pé embaixo abaixo do giro do
@@ -227,8 +232,9 @@ export class Carro {
     const n = this.p.marchas.relacoes.length;
     const acel = clamp(e.acelerador, 0, 1), freio = clamp(e.freio, 0, 1);
     const G = this._relacao(c.marcha);
-    // giro do motor: o real com a embreagem fechada, senão o das rodas (patinando, sobe)
-    const rpm = c.travada ? this.rpm : Math.abs(this._omegaRodasCaixa()) * RPM * G;
+    // giro do motor: o real com a embreagem fechada, senão o das rodas (solto na troca, o
+    // motor dispara e não diz nada sobre a marcha)
+    const rpm = c.emb > 0.9 ? this.rpm : Math.abs(this._omegaRodasCaixa()) * RPM * G;
     if (c.marcha < n && acel > 0.1) {
       let alvo = sobe[c.marcha - 1];
       if (Math.abs(e.direcao) > 0.35) alvo = Math.max(alvo, pm.limitador - 150);
@@ -369,7 +375,7 @@ export class Carro {
       const barra = esq.s.kBarra * (esq.x - dirR.x);
       for (const r of [esq, dirR]) {
         const s = r.s;
-        let F = s.kw * r.x + amortecedor(s.amort, r.xv * s.MR) * s.MR;
+        let F = s.pre + s.kw * r.x + amortecedor(s.amort, r.xv * s.MR) * s.MR;
         if (r.x > s.xBatente) { const e = r.x - s.xBatente; F += s.kBatente * e * e; }
         if (r.x > s.curso) F += 4e5 * (r.x - s.curso) + 4e3 * Math.max(0, r.xv);
         if (r.x < 0) F += 2e5 * r.x + 3e3 * Math.min(0, r.xv);
@@ -379,6 +385,8 @@ export class Carro {
         // a força lateral passa do contato ao centro de rolagem, no meio do carro, então
         // tem componente vertical V = -Fz_lateral * hRC / pz (empurra o corpo, a roda recebe -V).
         r.V = -(r.FgZ - r.FnZ) * s.hRC / r.pz;
+        // e a parte da força longitudinal que os braços levam (anti-agachamento), no plano da roda
+        r.Va = (r.FgX - r.FnX) * s.anti;
       }
     }
     // massa não suspensa: aceleração ao longo do eixo da suspensão
@@ -390,7 +398,7 @@ export class Carro {
       cross(t.c, this.w, t.b);
       cross(t.c, this.w, t.c);
       const aPy = aB.y + t.a.y + t.c.y;
-      r.xacc = (r.FgY - r.Fsusp - r.V) / P.mu + gyB - aPy;
+      r.xacc = (r.FgY - r.Fsusp - r.V - r.Va) / P.mu + gyB - aPy;
     }
 
     // 3) Motor, embreagem, diferenciais e freios
@@ -404,9 +412,10 @@ export class Carro {
     const TB = set(t.T, 0, 0, 0);
     for (const r of this.rodas) {
       // suspensão empurra o corpo para cima no ponto da roda
-      FB.y += r.Fsusp;
-      TB.x += -r.pz * r.Fsusp;
-      TB.z += r.px * r.Fsusp;
+      const Fv = r.Fsusp + r.Va;
+      FB.y += Fv;
+      TB.x += -r.pz * Fv;
+      TB.z += r.px * Fv;
       // Força lateral do pneu entra no corpo pelo centro de rolagem (com o levantamento V
       // no eixo); a longitudinal no contato, no raio carregado (freio na roda e diferencial
       // preso ao corpo); a parte da normal no plano do corpo passa pelo centro da roda.
@@ -524,10 +533,11 @@ export class Carro {
     // corte de ignição no limitador e durante a troca para cima
     let th = m.corte || (cx.troca > 0 && cx.subindo) ? 0 : clamp(ent.acelerador, 0, 1);
     // Na redução do automático o câmbio dá o punta-taco: com a embreagem aberta,
-    // acelera o motor até a rotação da marcha nova, e ela engata sem tranco.
+    // acelera o motor até a rotação da marcha nova, e ela engata sem tranco. Como no
+    // ACR, quem manda no motor nessa hora é o câmbio, mesmo com o pé embaixo.
     if (this.blipNaReducao && cx.troca > 0 && !cx.subindo && cx.marcha > 0) {
       const alvoRpm = this._giroPorRelacao() * this._relacao(cx.marcha);
-      th = Math.max(th, clamp((alvoRpm - rpm) / 400, 0, 1));
+      th = m.corte ? 0 : clamp((alvoRpm - rpm) / 400, 0, 1);
     }
     th = Math.max(th, clamp((pm.lenta + 60 - rpm) / 200, 0, 0.35));
     const tb = pm.turbo;
@@ -550,22 +560,22 @@ export class Carro {
     // que sobe com o acelerador (como um piloto segurando o giro na largada);
     // trava quando as rotações se igualam e solta perto de morrer.
     let alvoEmb = 0;
-    const rpmCaixa = Math.abs(Gr * omegaCaixa) * RPM;
+    const rpmCaixa = Math.abs(Gr * omegaCaixa) * RPM, dE = pm.dEmb;
     const acel = clamp(ent.acelerador, 0, 1);
     if (this.segurarEmbreagem) {
       // largada: o piloto segura a embreagem enquanto acelera
       cx.travada = false;
     } else if (cx.troca > 0) {
       cx.troca -= dt;
-      if (cx.troca <= 0) cx.travada = rpmCaixa > 1150;
+      if (cx.troca <= 0) cx.travada = rpmCaixa > 1150 + dE;
     } else if (cx.marcha !== 0) {
       if (cx.travada) {
-        if (rpmCaixa < 900 || (rpmCaixa < 1150 && acel < 0.03)) cx.travada = false;
+        if (rpmCaixa < 900 + dE || (rpmCaixa < 1150 + dE && acel < 0.03)) cx.travada = false;
       } else if (acel > 0.03) {
-        if (rpmCaixa > rpm - 150 && rpmCaixa > 1200) cx.travada = true;
-      } else if (rpmCaixa > 1500) cx.travada = true;
+        if (rpmCaixa > rpm - 150 && rpmCaixa > 1200 + dE) cx.travada = true;
+      } else if (rpmCaixa > 1500 + dE) cx.travada = true;
       if (cx.travada) alvoEmb = 1;
-      else if (acel > 0.03) alvoEmb = smoothstep(1100, 1300 + 3200 * acel, rpm);
+      else if (acel > 0.03) alvoEmb = smoothstep(1100 + dE, 1300 + dE + (3200 - dE) * acel, rpm);
     }
     cx.emb += (alvoEmb - cx.emb) * Math.min(1, dt / (cx.travada ? 0.04 : 0.08));
     if (cx.troca > 0) cx.emb = 0;
@@ -595,7 +605,7 @@ export class Carro {
     const t1 = T[1];
     t1.ativa = !(P.freioDeMaoAbreCentral && ent.freioMao > 0.1);
     if (t1.ativa) {
-      t1.J[0] = 0; t1.J[1] = t1.J[2] = 0.5; t1.J[3] = t1.J[4] = -0.5;
+      t1.J[0] = 0; t1.J[1] = t1.J[2] = 0.5; t1.J[3] = t1.J[4] = -0.5 / d.razao;
       const rampa = tracao ? d.central.rampa_tracao : d.central.rampa_desaceleracao;
       t1.lim = (d.central.pre_carga_nm + rampa * Tin) / 2 * dt;
     } else t1.lam = 0;

@@ -715,7 +715,7 @@ import { Giro } from './giro.js';
     dados = await carregarTudo(ler, 'dados', aj.carro);
     aj.carro = dados.idCarro;
     params = montarParametros(dados.arq, dados.pneus, dados.superficies);
-    entrada.volanteMax = params.relacaoVolante * params.direcaoMax;  // 6,5 x 30° = 195° no batente
+    entrada.volanteMax = params.relacaoVolante * params.direcaoMax;  // no batente: Impreza 6,5 x 37,4° = 243°, Audi 195°
     jogo.carro = new Carro(params);
     await imagem.montarCarro(jogo.carro, dados.idCarro);
     mostrarCarro();

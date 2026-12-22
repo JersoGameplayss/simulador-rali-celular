@@ -1,12 +1,13 @@
 {
-  "provisorio": true,
+  "nota": "Medido no ACR, roda a roda (R2 0,93). Barra quase zero e amortecedor quase linear: é o acerto de terra. curso_m conta da suspensão toda estendida; pre_carga_n é a força na roda nesse ponto",
   "tipo": "McPherson",
-  "curso_m": 0.22,
+  "curso_m": 0.225,
   "razao_alavanca": 0.95,
-  "mola_n_m": 38500,
-  "batente_inicio_antes_do_fim_m": 0.03,
-  "batente_rigidez_n_m2": 25000000,
-  "amortecedor": { "compressao_lenta": 2400, "compressao_rapida": 1100, "retorno_lento": 4800, "retorno_rapido": 2600, "joelho_m_s": 0.10 },
-  "barra_n_m": 15000,
-  "centro_rolagem_m": 0.08
+  "mola_n_m": 36300,
+  "pre_carga_n": 870,
+  "batente_inicio_antes_do_fim_m": 0.043,
+  "batente_rigidez_n_m2": 8500000,
+  "amortecedor": { "compressao_lenta": 3210, "compressao_rapida": 2580, "retorno_lento": 4010, "retorno_rapido": 3770, "joelho_m_s": 0.14 },
+  "barra_n_m": 900,
+  "centro_rolagem_m": 0.135
 }

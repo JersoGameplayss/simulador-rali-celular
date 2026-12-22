@@ -13,7 +13,15 @@ export function criarPiloto(est, opc = {}) {
     const lat = dx * -fz + dz * fx, lon = dx * fx + dz * fz;
     const alfa = Math.atan2(lat, lon);
     const delta = Math.atan2(2 * 2.52 * Math.sin(alfa), la);
-    carro.entrada.direcao = Math.max(-1, Math.min(1, delta / carro.p.direcaoMax));
+    // corrige pelo giro que falta ou sobra (o pneu de terra anda sempre com deriva, e a conta
+    // geométrica não sabe disso): vira mais quando o carro sai de frente e contra-esterça quando sai de traseira
+    const giroAlvo = 2 * v * Math.sin(alfa) / la, giro = -carro.w.y;
+    let corr = (opc.ganhoGiro ?? 0.3) * (giroAlvo - giro);
+    // e antecipa: na terra o pneu só faz força lateral com bastante ângulo, então começa a virar
+    // antes da curva, na medida da aceleração lateral que ela vai pedir
+    const iA = Math.min(est.n - 1, Math.floor(p.s + v * 0.4));
+    if (est.sup[iA] !== 0) corr += (opc.antecipa ?? 0.2) * v * v * est.kap[iA] / 9.81;
+    carro.entrada.direcao = Math.max(-1, Math.min(1, (delta + corr) / carro.p.direcaoMax));
     let vMax = opc.vMax ?? 50;
     const i0 = Math.floor(p.s);
     for (let j = 0; j < 150; j += 3) {
