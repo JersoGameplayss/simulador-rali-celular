@@ -62,6 +62,8 @@ function registro(tipo, t, corpo) {
 function wstr(b, off, s, max) {
   for (let i = 0; i < Math.min(s.length, max - 1); i++) b.writeUInt16LE(s.charCodeAt(i), off + 2 * i);
 }
+// Curso que o ACR publica: o do amortecedor. Na perna McPherson a roda anda mais que ele.
+const cursoAmortecedor = (s, x) => (s.perna ? (Math.sqrt(s.perna.w2 + 2 * s.perna.b * x) - s.perna.a) / s.perna.b : x);
 function estatico(carro, pista) {
   const b = Buffer.alloc(S);
   wstr(b, 0, '1.9', 15); wstr(b, 30, '0.4', 15);
@@ -70,7 +72,7 @@ function estatico(carro, pista) {
   wstr(b, 200, 'Fulano', 33); wstr(b, 266, 'Detal', 33);
   b.writeInt32LE(7500, 412); b.writeFloatLE(60, 416);
   // curso máximo da suspensão e raio do pneu, por roda
-  for (let i = 0; i < 4; i++) { b.writeFloatLE(params.suspensoes[i >> 1].curso, 420 + 4 * i); b.writeFloatLE(params.R, 436 + 4 * i); }
+  for (let i = 0; i < 4; i++) { const s = params.suspensoes[i >> 1]; b.writeFloatLE(cursoAmortecedor(s, s.curso), 420 + 4 * i); b.writeFloatLE(params.R, 436 + 4 * i); }
   return b;
 }
 function grafico(pid, status) {
@@ -129,7 +131,7 @@ function fisica(c) {
     f(72 + 4 * i, r.Fz);
     f(88 + 4 * i, 26 * (r.e.T + 273.15) / 313.15); // pressão pela lei dos gases (26 psi a 40 °C)
     f(104 + 4 * i, r.omega);
-    f(184 + 4 * i, r.x);
+    f(184 + 4 * i, cursoAmortecedor(r.s, r.x));
     f(152 + 4 * i, r.e.T + 273.15); // temperatura do núcleo em kelvin, como o ACR
     // contato, normal e direção da roda no mundo
     est.consulta(r.W.x, r.W.z, r.dica, Qc);

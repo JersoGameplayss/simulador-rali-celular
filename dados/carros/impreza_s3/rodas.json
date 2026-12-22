@@ -1,10 +1,11 @@
 {
-  "nota": "Raio medido no ACR; largura, massa, inércia e rigidez estimadas",
+  "nota": "Raio, massa não suspensa, rigidez e amortecimento vertical medidos no ACR; largura e inércia estimadas. efeito_giroscopico 0: no ACR as rodas girando não inclinam a carroceria na curva (deixado livre no ajuste, deu de 0 a 0,27 kg.m² em vez de 1,2)",
   "raio_m": 0.323,
   "largura_m": 0.205,
   "inercia_kgm2": 1.2,
-  "massa_nao_suspensa_kg": 42,
-  "rigidez_vertical_n_m": 220000,
-  "amortecimento_vertical_ns_m": 600,
+  "efeito_giroscopico": 0,
+  "massa_nao_suspensa_kg": 47,
+  "rigidez_vertical_n_m": 250000,
+  "amortecimento_vertical_ns_m": 470,
   "pneu_padrao": "terra_pirelli_205_65_15"
 }

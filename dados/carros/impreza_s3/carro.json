@@ -2,14 +2,14 @@
   "nome": "Subaru Impreza S3 Grupo A 1993",
   "referencia_acr": "Subaru Impreza S3",
   "provisorio": false,
-  "nota": "Medido na telemetria do ACR (Impreza S3, Cwmbiga, 22/12/2026): massa com piloto, copiloto e 20 L; CG pela transferência de carga; entre-eixos e bitolas pelos pontos de contato; inércias, arrasto, direção e diferenciais pelas forças de cada roda. Freios: o ABS do ACR estava ligado na gravação; valores estimados, coerentes com os picos medidos.",
+  "nota": "Medido na telemetria do ACR (Impreza S3, Cwmbiga, 22/12/2026): massa com piloto, copiloto e 20 L; CG, peso na frente e inércias de rolagem e arfagem pela suspensão passada no chão da gravação; entre-eixos e bitolas pelos pontos de contato; inércia de guinada, arrasto, direção e diferenciais pelas forças de cada roda. Freios: o ABS do ACR estava ligado na gravação; valores estimados, coerentes com os picos medidos.",
   "fontes": [
     "https://www.ultimatecarpage.com/spec/8213/Subaru-Impreza-Group-A.html",
     "https://isdc.ie/forum/threads/subaru-impreza-555-group-a-technical-specifications-and-stats-impreza555-com.42273/"
   ],
   "massa_kg": 1405,
-  "distribuicao_frente": 0.565,
-  "cg_altura_m": 0.585,
+  "distribuicao_frente": 0.573,
+  "cg_altura_m": 0.6,
   "entre_eixos_m": 2.512,
   "bitola_dianteira_m": 1.507,
   "bitola_traseira_m": 1.506,
@@ -19,8 +19,8 @@
     "altura": 1.405
   },
   "inercia_kgm2": {
-    "rolagem": 550,
-    "arfagem": 1650,
+    "rolagem": 420,
+    "arfagem": 1700,
     "guinada": 2050
   },
   "aero": {

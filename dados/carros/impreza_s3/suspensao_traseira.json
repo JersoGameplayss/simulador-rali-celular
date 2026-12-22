@@ -1,14 +1,15 @@
 {
-  "nota": "Medido no ACR, roda a roda (R2 0,90). anti_longitudinal: parte da força de tração que os braços transformam em carga (anti-agachamento)",
+  "nota": "Medido no ACR como a dianteira. anti_longitudinal: parte da força de tração que os braços transformam em carga (anti-agachamento), e quanto muda por metro de curso",
   "tipo": "McPherson",
-  "curso_m": 0.235,
-  "razao_alavanca": 0.95,
-  "mola_n_m": 32250,
-  "pre_carga_n": 820,
-  "batente_inicio_antes_do_fim_m": 0.048,
-  "batente_rigidez_n_m2": 8500000,
-  "amortecedor": { "compressao_lenta": 2660, "compressao_rapida": 2380, "retorno_lento": 3320, "retorno_rapido": 2990, "joelho_m_s": 0.14 },
-  "barra_n_m": 300,
-  "centro_rolagem_m": 0.158,
-  "anti_longitudinal": 0.18
+  "curso_m": 0.234,
+  "perna": { "curso_pendurada_m": 0.033, "roda_por_amortecedor": 1.2302, "roda_por_amortecedor_por_m": -1.4114 },
+  "mola_n_m": 29400,
+  "batente_inicio_antes_do_fim_m": 0.032,
+  "batente_rigidez_n_m2": 45000000,
+  "amortecedor": { "compressao_lenta": 1955, "compressao_rapida": 2020, "retorno_lento": 3050, "retorno_rapido": 3125, "joelho_m_s": 0.14 },
+  "barra_n_m": 0,
+  "centro_rolagem_m": 0.2,
+  "centro_rolagem_por_curso": -2.96,
+  "anti_longitudinal": 0.215,
+  "anti_longitudinal_por_m": -1.365
 }

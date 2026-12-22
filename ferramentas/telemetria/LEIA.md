@@ -66,6 +66,22 @@ Nada aqui lê ou copia arquivos do jogo; só a telemetria que ele publica enquan
 - `compactar.py`: `python3 compactar.py [entrada.ps1] [prefixo]` gera `<entrada>.min.ps1` (só ASCII,
   sem comentários) e as partes `<prefixo>N.txt` de até 27.500 bytes para enviar.
 
+## O que já se sabe dos canais do ACR
+
+- `suspensionTravel` é o curso do amortecedor, não o da roda, e marca 37 mm na frente e 33 mm atrás com a
+  roda pendurada. No Impreza S3, pelos pontos de contato, a roda anda 1,275 - 1,484 s metros por metro
+  dele na frente e 1,230 - 1,411 s atrás (s: curso publicado, em metros), uns 10% a mais com o carro
+  parado. Os analisadores daqui tratam esse canal como o da roda; o sintético grava o mesmo canal, então
+  comparar um com o outro continua valendo, mas os números não vão direto para o arquivo do carro.
+- O contador de pacotes (3 ms cada) pula ou repete em uns 10% das amostras, quase sempre nos trechos mais
+  batidos. O tempo certo sai da distância andada dividida pela velocidade, em múltiplos de 3 ms.
+- As rodas girando não inclinam a carroceria na curva (`efeito_giroscopico` 0 em `rodas.json`).
+- A suspensão do Impreza em `dados/` veio de refazer o chão debaixo de cada roda (pela carga e pela posição
+  da carroceria), passar por ele a suspensão do simulador com as forças horizontais gravadas e ajustar os
+  valores até curso, carga, arfagem e rolagem seguirem a gravação: 2 mm e 130 N de erro mediano em 406 s,
+  igual nos trechos que ficaram fora do ajuste. O `--aplicar` do `calibrar-suspensao.mjs` escreveria por
+  cima desses valores.
+
 Formato RALITEL1 (gzip, little-endian): cabeçalho `RALITEL1`, int64 frequência do relógio,
 int64 início (ticks UTC), int32 P, G, S (bytes gravados de cada página); depois registros
 `byte tipo (1 física, 2 gráfico, 3 estático)`, `int64 relógio`, e P, G ou S bytes.

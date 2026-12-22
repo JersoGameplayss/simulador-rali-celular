@@ -31,23 +31,39 @@ export function montarParametros(arq, pneus, superficies, nomePneu) {
   const hcgTotal = c.cg_altura_m;
   const hcg = (m * hcgTotal - 4 * mu * R) / ms;
   const suspensoes = [arq.suspensao_dianteira, arq.suspensao_traseira].map((s, eixo) => {
-    const kw = s.mola_n_m * s.razao_alavanca * s.razao_alavanca;
+    // Perna McPherson medida (opcional): a mola e o amortecedor trabalham no curso do
+    // amortecedor, e a roda anda a + b*curso metros por metro dele. Com b < 0 a suspensão
+    // vai ficando mais firme na roda conforme afunda. Sem isso, a razão é constante.
+    const g = s.perna;
+    const perna = g ? {
+      k: s.mola_n_m, a: g.roda_por_amortecedor, b: g.roda_por_amortecedor_por_m,
+      w2: (g.roda_por_amortecedor + g.roda_por_amortecedor_por_m * g.curso_pendurada_m) ** 2,
+    } : null;
+    let MR = s.razao_alavanca, kw = s.mola_n_m * MR * MR;
     const cantoSusp = (m * (eixo === 0 ? c.distribuicao_frente : 1 - c.distribuicao_frente) - 2 * mu) / 2;
     const cantoTotal = cantoSusp + mu;
     const pre = s.pre_carga_n || 0; // força da mola (na roda) com a suspensão toda estendida
-    const xs = (cantoSusp * G - pre) / kw; // compressão estática
+    let xs = (cantoSusp * G - pre) / kw; // compressão estática
+    if (perna) {
+      const W = cantoSusp * G, l = W * perna.a / (perna.k - W * perna.b); // k*l/(a + b*l) = W
+      const w = perna.a + perna.b * l;
+      xs = (w * w - perna.w2) / (2 * perna.b);
+      MR = 1 / w; kw = perna.k * perna.a / w ** 3; // equivalentes na roda com o carro parado (só para consulta)
+    }
     const deflPneu = cantoTotal * G / rd.rigidez_vertical_n_m;
     const yEstatico = (R - deflPneu) - hcg; // centro da roda em relação ao CG suspenso, parado
     return {
-      kw, pre, MR: s.razao_alavanca, curso: s.curso_m, xs,
+      kw, pre, perna, MR, curso: s.curso_m, xs,
       yDroop: yEstatico - xs,
       xBatente: s.curso_m - s.batente_inicio_antes_do_fim_m,
       kBatente: s.batente_rigidez_n_m2,
       amort: s.amortecedor,
       kBarra: s.barra_n_m,
       yRC: s.centro_rolagem_m - hcg,
-      hRC: s.centro_rolagem_m, // altura do centro de rolagem acima do chão
+      hRC: s.centro_rolagem_m, // altura do centro de rolagem acima do chão, na altura parada
+      dRC: s.centro_rolagem_por_curso || 0, // quanto ela muda por metro de curso (McPherson: desce ao afundar)
       anti: s.anti_longitudinal || 0, // N de carga por N de força longitudinal do pneu, pelos braços
+      dAnti: s.anti_longitudinal_por_m || 0, // e quanto muda por metro de curso
     };
   });
   const dif = c.diferenciais;
@@ -61,6 +77,7 @@ export function montarParametros(arq, pneus, superficies, nomePneu) {
     suspensoes,
     rodas: {
       R, I: rd.inercia_kgm2, kt: rd.rigidez_vertical_n_m, ct: rd.amortecimento_vertical_ns_m,
+      giro: rd.efeito_giroscopico ?? 1, // 0: as rodas girando não puxam a carroceria na curva (como no ACR)
     },
     pneu: prepararPneu(pneus[nomePneu || rd.pneu_padrao]),
     superficies,
@@ -132,7 +149,7 @@ export class Carro {
         sup: 'asfalto', grip: 1,
         e: novoEstadoPneu(P.pneu),
         vx: 0, vy: 0,
-        FgX: 0, FgY: 0, FgZ: 0, FnX: 0, FnZ: 0, Fsusp: 0, Va: 0, Ttyre: 0, V: 0, Mrr: v3(),
+        FgX: 0, FgY: 0, FgZ: 0, FnX: 0, FnZ: 0, Fsusp: 0, Va: 0, Ttyre: 0, V: 0, hRC: s.hRC, Mrr: v3(),
         dica: { i: 0 },
         W: v3(), fW: v3(),
       };
@@ -375,7 +392,11 @@ export class Carro {
       const barra = esq.s.kBarra * (esq.x - dirR.x);
       for (const r of [esq, dirR]) {
         const s = r.s;
-        let F = s.pre + s.kw * r.x + amortecedor(s.amort, r.xv * s.MR) * s.MR;
+        let F;
+        if (s.perna) {
+          const g = s.perna, w = Math.sqrt(Math.max(0.04, g.w2 + 2 * g.b * r.x)); // m de roda por m de amortecedor
+          F = (g.k * (w - g.a) / g.b + amortecedor(s.amort, r.xv / w)) / w;
+        } else F = s.pre + s.kw * r.x + amortecedor(s.amort, r.xv * s.MR) * s.MR;
         if (r.x > s.xBatente) { const e = r.x - s.xBatente; F += s.kBatente * e * e; }
         if (r.x > s.curso) F += 4e5 * (r.x - s.curso) + 4e3 * Math.max(0, r.xv);
         if (r.x < 0) F += 2e5 * r.x + 3e3 * Math.min(0, r.xv);
@@ -384,9 +405,13 @@ export class Carro {
         // Força de levantamento pelos braços (parte geométrica da transferência de carga):
         // a força lateral passa do contato ao centro de rolagem, no meio do carro, então
         // tem componente vertical V = -Fz_lateral * hRC / pz (empurra o corpo, a roda recebe -V).
-        r.V = -(r.FgZ - r.FnZ) * s.hRC / r.pz;
+        // O centro de rolagem de cada roda muda com o curso dela: na McPherson ele desce quando
+        // a suspensão afunda, então a roda de fora levanta menos o carro que a de dentro o segura.
+        const dx = r.x - s.xs;
+        r.hRC = s.hRC + s.dRC * dx;
+        r.V = -(r.FgZ - r.FnZ) * r.hRC / r.pz;
         // e a parte da força longitudinal que os braços levam (anti-agachamento), no plano da roda
-        r.Va = (r.FgX - r.FnX) * s.anti;
+        r.Va = (r.FgX - r.FnX) * (s.anti + s.dAnti * dx);
       }
     }
     // massa não suspensa: aceleração ao longo do eixo da suspensão
@@ -421,7 +446,7 @@ export class Carro {
       // preso ao corpo); a parte da normal no plano do corpo passa pelo centro da roda.
       const fx = r.FgX, fz = r.FgZ, ftx = fx - r.FnX, ftz = fz - r.FnZ;
       // o centro de rolagem acompanha o contato da roda (hRC acima dele)
-      const yw = r.s.yDroop + r.x, yc = yw - (R - Math.max(0, r.pen)), ry = yc + r.s.hRC;
+      const yw = r.s.yDroop + r.x, yc = yw - (R - Math.max(0, r.pen)), ry = yc + r.hRC;
       FB.x += fx; FB.z += fz;
       FB.y += r.V;
       // r x F: lateral do pneu em (px, ry, pz), longitudinal em (px, yc, pz),
@@ -477,13 +502,13 @@ export class Carro {
     // motor (em -x) quando gira, e recebe a reação (rodas: mais rolagem para fora na
     // curva; motor: arfagem na curva).
     {
-      const w = this.w, Iw = P.rodas.I, Ie = P.motor.I;
+      const w = this.w, Iw = P.rodas.I, Ie = P.motor.I, gi = P.rodas.giro;
       let dOmega = 0, soma = 0;
       for (let i = 0; i < 4; i++) { dOmega += this.rodas[i].omega - omegaAntes[i + 1]; soma += this.rodas[i].omega; }
       TB.z += Iw * dOmega / dt;
       TB.x += Ie * (this.motor.omega - omegaAntes[0]) / dt;
-      TB.x += Iw * soma * w.y;
-      TB.y += -Iw * soma * w.x + Ie * this.motor.omega * w.z;
+      TB.x += Iw * soma * w.y * gi;
+      TB.y += -Iw * soma * w.x * gi + Ie * this.motor.omega * w.z;
       TB.z += -Ie * this.motor.omega * w.y;
     }
 

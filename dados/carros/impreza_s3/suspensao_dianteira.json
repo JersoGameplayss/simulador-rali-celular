@@ -1,13 +1,15 @@
 {
-  "nota": "Medido no ACR, roda a roda (R2 0,93). Barra quase zero e amortecedor quase linear: é o acerto de terra. curso_m conta da suspensão toda estendida; pre_carga_n é a força na roda nesse ponto",
+  "nota": "Medido no ACR passando a suspensão pelo chão da gravação (erro mediano: 2 mm de curso, 130 N de carga). A mola (sem pré-carga) e o amortecedor trabalham no curso do amortecedor; a roda anda (1,275 - 1,484 x curso) metros por metro dele, e pendurada ele já está 37 mm comprimido. Sem barra: é o acerto de terra. O centro de rolagem (altura com o carro parado) desce 2,9 m por metro que a roda sobe",
   "tipo": "McPherson",
-  "curso_m": 0.225,
-  "razao_alavanca": 0.95,
-  "mola_n_m": 36300,
-  "pre_carga_n": 870,
-  "batente_inicio_antes_do_fim_m": 0.043,
-  "batente_rigidez_n_m2": 8500000,
-  "amortecedor": { "compressao_lenta": 3210, "compressao_rapida": 2580, "retorno_lento": 4010, "retorno_rapido": 3770, "joelho_m_s": 0.14 },
-  "barra_n_m": 900,
-  "centro_rolagem_m": 0.135
+  "curso_m": 0.237,
+  "perna": { "curso_pendurada_m": 0.0372, "roda_por_amortecedor": 1.275, "roda_por_amortecedor_por_m": -1.484 },
+  "mola_n_m": 31650,
+  "batente_inicio_antes_do_fim_m": 0.0375,
+  "batente_rigidez_n_m2": 6640000,
+  "amortecedor": { "compressao_lenta": 2870, "compressao_rapida": 2165, "retorno_lento": 3490, "retorno_rapido": 3690, "joelho_m_s": 0.14 },
+  "barra_n_m": 0,
+  "centro_rolagem_m": 0.199,
+  "centro_rolagem_por_curso": -2.91,
+  "anti_longitudinal": -0.051,
+  "anti_longitudinal_por_m": 0.325
 }
