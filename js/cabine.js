@@ -35,12 +35,13 @@ export const OLHO = [-1.75, 1.13, 0.36];           // olhos do piloto
 const CUBO = [-1.38, 0.775, 0.36];                  // centro do cubo do volante
 const COLUNA = 22 * Math.PI / 180;                 // inclinação da coluna sobre a horizontal
 const AVANCO = 0.10;                               // a cabine toda, para casar com os vidros da carroceria
-const PAINEL = { c: [-1.035, 0.930, 0.36], w: 0.36, h: 0.1125 };
-const TACO = { dz: -0.0183, dy: 0, r: 0.0492 };     // conta-giros grande, um pouco à esquerda do centro
-const TURBO = { dz: -0.1125, dy: -0.0113, r: 0.0281 }; // mostrador do turbo (à esquerda do conta-giros)
+const ZCAP = 0.375, LCAP = 0.245;                    // meio e meia largura da capela dos instrumentos
+const PAINEL = { c: [-1.035, 0.930, ZCAP], w: 0.38, h: 0.11 };
+const TACO = { dz: -0.0267, dy: 0.0041, r: 0.0490 };   // conta-giros grande, à esquerda do meio
+const TURBO = { dz: -0.1247, dy: -0.0165, r: 0.0282 }; // mostrador do turbo, embaixo à esquerda
 
 const COR = {
-  painel: 0x1d1d1e, painelTopo: 0x1b1b1c, capela: 0x19191a, console: 0x141517, azul: 0x10268f, porta: 0x2a2c30,
+  painel: 0x1d1d1e, painelTopo: 0x1b1b1c, capela: 0x19191a, console: 0x141517, moldura: 0x5d6975, azul: 0x10268f, porta: 0x2a2c30,
   borracha: 0x0d0d0e, preto: 0x0a0a0b, aluminio: 0xa3a7ad, aco: 0x6b6f75, vermelho: 0xb5141c,
   amarelo: 0xe8b415, cinza: 0x3a3c40, camurca: 0x222123, raio: 0x1a1b1d,
 };
@@ -273,7 +274,7 @@ const REG = {
   painel: [0, 0, 512, 160], interruptores: [512, 0, 256, 176], espelho: [768, 0, 256, 64], grade: [768, 64, 256, 64],
   faixa: [0, 176, 1024, 128], buzina: [0, 304, 128, 128], etiquetaE: [128, 304, 64, 64], gradeLateral: [192, 304, 96, 64],
   porta: [0, 512, 512, 316], pisante: [512, 512, 256, 160], carbono: [0, 840, 640, 150], medidores: [640, 840, 384, 128],
-  carbonoLiso: [288, 304, 256, 128], chaves: [544, 304, 384, 96], placaPorta: [512, 512, 81, 160],
+  carbonoLiso: [288, 304, 256, 128], chaves: [544, 304, 384, 96], placaPorta: [512, 512, 81, 160], disjuntores: [544, 400, 320, 112],
 };
 const uvDe = ([x, y, w, h]) => [x / AW, 1 - (y + h) / AH, (x + w) / AW, 1 - y / AH];
 
@@ -373,21 +374,18 @@ function atlasCabine() {
     carbono(g, x, y, w, h, 4);
     const sombra = g.createLinearGradient(0, y, 0, y + h);
     sombra.addColorStop(0, 'rgba(0,0,0,0.65)'); sombra.addColorStop(0.35, 'rgba(0,0,0,0.15)'); sombra.addColorStop(1, 'rgba(0,0,0,0)');
-    contaGiros(g, x + 230, y + 80, 70);
-    mostrador(g, x + 96, y + 96, 40, -1, 2, 1, 'TURBO bar', null, 1.6);
-    // à direita: dois botões, três luzes-espia e as chaves de baixo, com etiqueta gravada
-    const botao = (cx, cy, r, cor) => {
-      g.fillStyle = '#050505'; g.beginPath(); g.arc(cx, cy, r + 3, 0, 7); g.fill();
-      const gr = g.createRadialGradient(cx - r * 0.3, cy - r * 0.3, 1, cx, cy, r); gr.addColorStop(0, '#f0f0f0'); gr.addColorStop(0.3, cor); gr.addColorStop(1, '#060606');
-      g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
-    };
-    botao(x + 352, y + 44, 7, '#8d9096'); botao(x + 392, y + 44, 7, '#8d9096'); botao(x + 470, y + 50, 9, '#b01018');
-    rotulo(g, 'RESET', x + 352, y + 26, 7.5, '#d8d8d4'); rotulo(g, 'MODE', x + 392, y + 26, 7.5, '#d8d8d4'); rotulo(g, 'IGN', x + 470, y + 30, 7.5, '#d8d8d4');
-    [['#5a1010', 340, 'OIL'], ['#5a3a08', 372, 'ALT'], ['#0d4012', 404, 'BEAM'], ['#5a1010', 436, 'H2O']].forEach(([c, xx, t]) => {
-      g.fillStyle = '#060606'; g.beginPath(); g.arc(x + xx, y + 92, 6.5, 0, 7); g.fill();
-      g.fillStyle = c; g.beginPath(); g.arc(x + xx, y + 92, 4.5, 0, 7); g.fill(); rotulo(g, t, x + xx, y + 107, 6.5, '#b8b8b4');
-    });
-    g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(x + 320, y + 122, 172, 26); rotulo(g, 'SUBARU TECNICA INTERNATIONAL', x + 406, y + 135, 7.5, '#c9a81a');
+    contaGiros(g, x + 220, y + 74, 66);
+    mostrador(g, x + 88, y + 104, 38, -1, 2, 1, 'TURBO bar', null, 1.6);
+    // à direita do conta-giros: duas chaves no alto e a régua preta das luzes-espia
+    for (const cx of [330, 372]) {
+      g.fillStyle = '#050505'; g.beginPath(); g.arc(x + cx, y + 40, 9, 0, 7); g.fill();
+      g.fillStyle = '#9a9da2'; g.beginPath(); g.arc(x + cx, y + 40, 6, 0, 7); g.fill();
+      g.strokeStyle = '#d8dadd'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(x + cx, y + 40); g.lineTo(x + cx + 3, y + 30); g.stroke();
+    }
+    g.fillStyle = '#040405'; g.beginPath(); g.roundRect(x + 300, y + 76, 188, 26, 5); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.10)'; g.lineWidth = 1; g.beginPath(); g.roundRect(x + 300.5, y + 76.5, 187, 25, 5); g.stroke();
+    [['#5a1010', 322], ['#5a3a08', 360], ['#0d4012', 398], ['#12305a', 436], ['#5a1010', 468]].forEach(([c, xx]) => { g.fillStyle = c; g.fillRect(x + xx - 9, y + 83, 18, 12); });
+    rotulo(g, 'SUBARU TECNICA INTERNATIONAL', x + 394, y + 122, 7.5, '#c9a81a');
     g.fillStyle = sombra; g.fillRect(x, y, w, h);
   }
   // painel de interruptores de alumínio (256 x 176 = 0,24 x 0,165 m)
@@ -451,19 +449,44 @@ function atlasCabine() {
     const [x, y, w, h] = REG.chaves;
     carbono(g, x, y, w, h, 5);
     g.strokeStyle = 'rgba(0,0,0,0.8)'; g.lineWidth = 3; g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
-    ['HORN', 'W/WASH', 'WIPER', 'LIGHTS', 'SPOTS', 'FOG'].forEach((nome, k) => {
+    ['HORN', 'W/WASH', 'WIPER', 'LIGHTS', 'SPOTS', 'IGN'].forEach((nome, k) => {
       const cx = x + 40 + k * 61, cy = y + 56;
       rotulo(g, nome, cx, cy - 28, 9.5, '#e8e8e4');
       g.fillStyle = '#050505'; g.beginPath(); g.arc(cx, cy, 11, 0, 7); g.fill();
-      g.fillStyle = k === 0 ? '#b9bdc3' : '#6f7277'; g.beginPath(); g.arc(cx, cy, k === 0 ? 9 : 6, 0, 7); g.fill();
+      g.fillStyle = k === 0 ? '#b9bdc3' : k === 5 ? '#b01018' : '#6f7277'; g.beginPath(); g.arc(cx, cy, k === 0 ? 9 : 6, 0, 7); g.fill();
       g.fillStyle = 'rgba(0,0,0,0.4)'; g.beginPath(); g.ellipse(cx + 2, cy + 12, 5, 8, 0, 0, 7); g.fill();
     });
+  }
+  // console de baixo: carbono com a fila de disjuntores de capa azul, chaves e a caixa cinza
+  {
+    const [x, y, w, h] = REG.disjuntores;
+    carbono(g, x, y, w, h, 5);
+    g.strokeStyle = 'rgba(0,0,0,0.8)'; g.lineWidth = 3; g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+    for (let k = 0; k < 8; k++) {
+      const cx = x + 30 + k * 26, cy = y + 30;
+      g.fillStyle = '#050505'; g.beginPath(); g.arc(cx, cy, 9, 0, 7); g.fill();
+      const gr = g.createRadialGradient(cx - 2, cy - 3, 1, cx, cy, 8); gr.addColorStop(0, '#9fb6ff'); gr.addColorStop(0.4, k === 5 ? '#c8a418' : '#2448c8'); gr.addColorStop(1, '#0a1440');
+      g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, 7, 0, 7); g.fill();
+    }
+    for (let k = 0; k < 5; k++) {
+      const cx = x + 36 + k * 34, cy = y + 78;
+      g.fillStyle = '#050505'; g.beginPath(); g.arc(cx, cy, 8, 0, 7); g.fill(); g.fillStyle = '#8d9096'; g.beginPath(); g.arc(cx, cy, 5, 0, 7); g.fill();
+      g.strokeStyle = '#d8dadd'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + (k % 2 ? 4 : -3), cy + 12); g.stroke();
+    }
+    const cx = g.createLinearGradient(0, y + 20, 0, y + 96); cx.addColorStop(0, '#a4a8ad'); cx.addColorStop(1, '#6d7176');
+    g.fillStyle = cx; g.fillRect(x + 236, y + 22, 66, 70); g.strokeStyle = '#2a2b2e'; g.lineWidth = 2; g.strokeRect(x + 236, y + 22, 66, 70);
+    for (const [px, py] of [[242, 28], [296, 28], [242, 86], [296, 86]]) parafuso(g, x + px, y + py, 2);
   }
   // três mostradores do console
   {
     const [x, y, w, h] = REG.medidores;
-    g.fillStyle = '#232324'; g.fillRect(x, y, w, h);
-    mostrador(g, x + 64, y + 64, 58, 0, 8, 2, 'FUEL bar', 3.4); mostrador(g, x + 192, y + 64, 58, 0, 100, 25, 'DIFF °C', 62, 88); mostrador(g, x + 320, y + 64, 58, 8, 16, 2, 'VOLT', 13.8);
+    // moldura original do centro, pintada de cinza azulado: botão do aquecedor, tampa de carbono e botão vermelho
+    const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#7d8a97'); gr.addColorStop(1, '#58636e');
+    g.fillStyle = gr; g.fillRect(x, y, w, h);
+    g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 3; g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+    g.fillStyle = 'rgba(0,0,0,0.5)'; g.beginPath(); g.arc(x + 250, y + 70, 46, 0, 7); g.fill(); g.beginPath(); g.arc(x + 124, y + 70, 50, 0, 7); g.fill();
+    g.fillStyle = '#16171a'; g.fillRect(x + 20, y + 26, 34, 60); g.fillStyle = '#2a4a8a'; g.fillRect(x + 24, y + 30, 26, 10);
+    g.fillStyle = '#050505'; g.beginPath(); g.arc(x + 340, y + 64, 15, 0, 7); g.fill(); g.fillStyle = '#c01820'; g.beginPath(); g.arc(x + 340, y + 64, 10, 0, 7); g.fill();
   }
   // apoio de pés do navegador: alumínio furado
   {
@@ -636,17 +659,18 @@ export function criarCabine(P, luz = null) {
   const B = new Montador();          // tinta e metal com brilho (gaiola, alavancas)
   B.fino = false;
   const atlas = atlasCabine();
+  const dirZ0 = V(0, 0, 1);
 
   // ---------- painel do GC8 ----------
   const baixo = [[-1.03, 0.63], [-0.90, 0.585], [-0.70, 0.60], [-0.66, 0.88], [-0.67, 0.905]];
   const traseira = [[-1.093, 0.82], [-1.085, 0.72], [-1.06, 0.66]];
   // lado do navegador e centro: alto arredondado
   const perfilPainel = [...baixo, [-0.80, 0.921], [-0.92, 0.937], [-1.00, 0.942], [-1.045, 0.937], [-1.075, 0.921], [-1.090, 0.893], ...traseira];
-  M.extrudar(perfilPainel, -0.765, 0.14, COR.painel);
+  M.extrudar(perfilPainel, -0.765, ZCAP - LCAP, COR.painel);
   // lado do piloto: desce atrás do painel de instrumentos (a capelinha cobre)
   const perfilPiloto = [...baixo, [-0.80, 0.921], [-0.90, 0.932], [-0.995, 0.932], [-1.040, 0.872], [-1.088, 0.870], [-1.093, 0.84], ...traseira];
-  M.extrudar(perfilPiloto, 0.14, 0.58, COR.painel);
-  M.extrudar(perfilPainel, 0.58, 0.765, COR.painel);
+  M.extrudar(perfilPiloto, ZCAP - LCAP, ZCAP + LCAP, COR.painel);
+  M.extrudar(perfilPainel, ZCAP + LCAP, 0.765, COR.painel);
 
   // tampo do painel até a base do para-brisa. Sem ele o painel acabava 8 cm antes do vidro e
   // 5 cm abaixo dele, e o olhar passava por baixo do capô (via-se o chão entre o painel e o
@@ -694,16 +718,17 @@ export function criarCabine(P, luz = null) {
 
   // capelinha dos instrumentos: arco puxado de X -0,88 até a aba em -1,105
   {
-    const sec = [[0.150, 0.870], [0.154, 0.942], [0.166, 0.975], [0.190, 0.999], [0.225, 1.016], [0.270, 1.027], [0.315, 1.033], [0.36, 1.035],
-      [0.405, 1.033], [0.450, 1.027], [0.495, 1.016], [0.530, 0.999], [0.554, 0.975], [0.566, 0.942], [0.570, 0.870]];
+    // arco largo e liso (meia elipse), como a capela acolchoada do GC8
+    const sec = [];
+    for (let k = 0; k <= 20; k++) { const a = Math.PI * (1 - k / 20); sec.push([ZCAP + LCAP * Math.cos(a), 0.895 + 0.147 * Math.sin(a)]); }
     const nrm = sec.map((p, i) => {
       const a = sec[Math.max(0, i - 1)], b = sec[Math.min(sec.length - 1, i + 1)];
       let nz = b[1] - a[1], ny = -(b[0] - a[0]);
       const l = Math.hypot(nz, ny); nz /= l; ny /= l;
-      if (nz * (p[0] - 0.36) + ny * (p[1] - 0.90) < 0) { nz = -nz; ny = -ny; }
+      if (nz * (p[0] - ZCAP) + ny * (p[1] - 0.85) < 0) { nz = -nz; ny = -ny; }
       return [nz, ny];
     });
-    const Xf = -0.88, Xl = (z) => -1.105 + 0.022 * ((z - 0.36) / 0.21) ** 2, e = 0.005;
+    const Xf = -0.88, Xl = (z) => -1.108 + 0.024 * ((z - ZCAP) / LCAP) ** 2, e = 0.005;
     for (let i = 0; i < sec.length - 1; i++) {
       for (const lado of [1, -1]) {
         const off = lado > 0 ? 0 : -e;
@@ -723,6 +748,20 @@ export function criarCabine(P, luz = null) {
       M.quad(o(pa, na, 0), o(pb, nb, 0), o(pb, nb, e), o(pa, na, e), COR.capela, V(-1, 0, 0));
     }
   }
+
+  // borda grossa e redonda da capela
+  {
+    const pts = [];
+    for (let k = 0; k <= 20; k++) { const a = Math.PI * (1 - k / 20), z = ZCAP + LCAP * Math.cos(a); pts.push([-1.106 + 0.024 * ((z - ZCAP) / LCAP) ** 2, 0.893 + 0.147 * Math.sin(a), z]); }
+    M.tubo(pts, 0.0105, COR.capela, 44, 8);
+  }
+  // saídas do desembaçador: ovais com aro claro nos cantos do tampo
+  for (const z of [-0.64, 0.655]) {
+    M.geo(new THREE.CircleGeometry(0.026, 20).rotateX(-Math.PI / 2).scale(1, 1, 1.75), new THREE.Matrix4().makeTranslation(-0.815, 0.9285, z), 0x040405, 0.3);
+    B.geo(new THREE.TorusGeometry(0.026, 0.0035, 6, 24).rotateX(Math.PI / 2).scale(1, 1, 1.75), new THREE.Matrix4().makeTranslation(-0.815, 0.929, z), 0x8a8d92);
+  }
+  // tampo de carbono envernizado no lado do navegador
+  T.placa(V(-0.985, 0.9445, -0.44), dirZ0, V(1, 0, 0), 0.56, 0.16, uvDe(REG.carbonoLiso), 0.8);
 
   // ---------- painel de instrumentos, interruptores e saídas de ar ----------
   const vPainel = V(OLHO[0] - PAINEL.c[0], OLHO[1] - PAINEL.c[1], 0).normalize();   // normal: olha para o piloto
@@ -752,31 +791,43 @@ export function criarCabine(P, luz = null) {
     B.barra(base.toArray(), base.clone().addScaledVector(nCons, 0.004).toArray(), 0.0042, 0x8d9198, 6);
     B.barra(base.toArray(), ponta.toArray(), 0.0019, 0xd4d7dc, 6, 0.0026);
   }
+  // parte de baixo do console: placa larga de carbono com os disjuntores, descendo até o túnel
+  {
+    const cima = V(0.28, 0.96, 0).normalize(), n = V(-0.96, 0.28, 0);
+    M.caixa(0.012, 0.150, 0.300, new THREE.Matrix4().compose(V(-1.160, 0.575, 0), new THREE.Quaternion().setFromUnitVectors(V(1, 0, 0), n.clone().negate()), UM), 0x0c0d0f, 0.003);
+    T.placa(V(-1.160, 0.575, 0).addScaledVector(n, 0.0068), dirZ, cima, 0.292, 0.142, uvDe(REG.disjuntores), 0.6);
+  }
   // moldura das saídas de ar (cantos redondos), lâminas de verdade e os três mostradores
   const cimaVent = V(0.10, 0.995, 0);
   for (const z of [-0.066, 0.066]) {
-    M.caixa(0.012, 0.060, 0.122, new THREE.Matrix4().makeTranslation(-1.112, 0.868, z), 0x2a2a2b, 0.005);
+    M.caixa(0.012, 0.062, 0.126, new THREE.Matrix4().makeTranslation(-1.112, 0.868, z), COR.moldura, 0.006);
     M.caixa(0.004, 0.047, 0.108, new THREE.Matrix4().makeTranslation(-1.1175, 0.868, z), 0x050506, 0.001);
     for (let k = 0; k < 5; k++) M.caixa(0.010, 0.0028, 0.106, new THREE.Matrix4().makeRotationZ(0.35).setPosition(-1.1195, 0.850 + k * 0.009, z), 0x47474a, 0.001);
     for (const dz of [-0.027, 0, 0.027]) M.caixa(0.004, 0.046, 0.003, new THREE.Matrix4().makeTranslation(-1.1165, 0.868, z + dz), 0x2f2f31, 0.001);
   }
-  T.placa(V(-1.1235, 0.8065, 0), dirZ, cimaVent, 0.168, 0.056, uvDe(REG.medidores), 0.95);
-  for (const z of [-0.056, 0, 0.056]) B.geo(new THREE.TorusGeometry(0.0262, 0.0022, 6, 26).rotateY(Math.PI / 2), new THREE.Matrix4().makeTranslation(-1.1245, 0.8065, z), 0xb9bdc3);
-  for (const z of [-0.655, 0.655]) {
-    M.caixa(0.010, 0.068, 0.098, new THREE.Matrix4().makeTranslation(-1.090, 0.865, z), 0x2a2a2b, 0.004);
-    T.placa(V(-1.0965, 0.865, z), dirZ, cimaVent, 0.085, 0.056, uvDe(REG.gradeLateral), 0.55);
+  T.placa(V(-1.1235, 0.8065, 0), dirZ, cimaVent, 0.168, 0.056, uvDe(REG.medidores), 0.6);
+  B.barra([-1.1245, 0.8065, 0.030], [-1.142, 0.8085, 0.030], 0.0205, 0xb4b8be, 18, 0.018);       // botão do aquecedor
+  B.barra([-1.1245, 0.8065, -0.025], [-1.150, 0.8095, -0.025], 0.0225, 0x17181b, 18, 0.021);     // tampa redonda de carbono
+  // lado do navegador: saída de ar deitada; lado do piloto: saída em pé, de moldura redonda
+  M.caixa(0.010, 0.068, 0.098, new THREE.Matrix4().makeTranslation(-1.090, 0.865, -0.655), 0x2a2a2b, 0.004);
+  T.placa(V(-1.0965, 0.865, -0.655), dirZ, cimaVent, 0.085, 0.056, uvDe(REG.gradeLateral), 0.55);
+  {
+    const z = 0.693;
+    M.caixa(0.014, 0.128, 0.088, new THREE.Matrix4().makeTranslation(-1.090, 0.815, z), 0x202021, 0.014);
+    M.caixa(0.004, 0.104, 0.066, new THREE.Matrix4().makeTranslation(-1.0965, 0.815, z), 0x040405, 0.006);
+    for (let k = 0; k < 7; k++) M.caixa(0.011, 0.0030, 0.064, new THREE.Matrix4().makeRotationZ(0.35).setPosition(-1.0985, 0.773 + k * 0.014, z), 0x3c3c3f, 0.001);
+    M.caixa(0.005, 0.100, 0.004, new THREE.Matrix4().makeTranslation(-1.0975, 0.815, z), 0x2c2c2e, 0.001);
   }
   // frente do painel forrada de carbono, como nos carros de 1993: a ponta do lado da porta do
   // piloto (em volta da saída de ar) e a régua de chaves embaixo dos instrumentos
   {
     const cima = V(0.06, 0.998, 0).normalize(), fr = V(-0.998, 0.06, 0);
-    T.placa(V(-1.0935, 0.800, 0.672), dirZ, cima, 0.178, 0.205, uvDe(REG.carbonoLiso), 0.6);
     T.placa(V(-1.0935, 0.800, -0.705), dirZ, cima, 0.11, 0.205, uvDe(REG.carbonoLiso), 0.6);
-    T.placa(V(-1.094, 0.795, 0.36), dirZ, cima, 0.40, 0.100, uvDe(REG.chaves), 0.6);
+    T.placa(V(-1.094, 0.795, ZCAP - 0.01), dirZ, cima, 0.40, 0.100, uvDe(REG.chaves), 0.6);
     for (let k = 0; k < 6; k++) {
-      const base = V(-1.094, 0.795 - 0.008, 0.36 - 0.20 + (40 + k * 61) / 384 * 0.40).addScaledVector(fr, 0.002);
+      const base = V(-1.094, 0.795 - 0.008, ZCAP - 0.01 - 0.20 + (40 + k * 61) / 384 * 0.40).addScaledVector(fr, 0.002);
       if (k === 0) { B.barra(base.toArray(), base.clone().addScaledVector(fr, 0.007).toArray(), 0.0085, 0xb9bdc3, 12); continue; }
-      B.barra(base.toArray(), base.clone().addScaledVector(fr, 0.004).toArray(), 0.0046, 0x8d9198, 6);
+      B.barra(base.toArray(), base.clone().addScaledVector(fr, 0.004).toArray(), 0.0046, k === 5 ? 0xb01018 : 0x8d9198, 6);
       B.barra(base.toArray(), base.clone().addScaledVector(fr, 0.017).addScaledVector(cima, k % 2 ? 0.007 : -0.007).toArray(), 0.0019, 0xd4d7dc, 6, 0.0027);
     }
   }
@@ -800,7 +851,9 @@ export function criarCabine(P, luz = null) {
   {
     const c = cubo.clone().addScaledVector(eixo, -0.17);
     const m = new THREE.Matrix4().compose(c, qColuna, UM);
-    M.caixa(0.085, 0.075, 0.22, m, COR.preto, 0.012);
+    B.caixa(0.085, 0.075, 0.22, m, 0x15161a, 0.014);
+    const pe = cubo.clone().addScaledVector(eixo, -0.115);
+    M.barra([pe.x, pe.y - 0.01, pe.z + 0.035], [pe.x - 0.012, pe.y - 0.045, pe.z + 0.150], 0.0075, 0x0c0c0d, 8, 0.0095);
   }
   // luz de troca sobre a aba da capelinha
   const cLuz = V(-1.085, 1.04, 0.36);
@@ -808,7 +861,7 @@ export function criarCabine(P, luz = null) {
 
   // ---------- câmbio e freio de mão ----------
   // alavanca alta de haste preta e bola preta, coifa de borracha sanfonada
-  for (let k = 0; k < 5; k++) M.barra([-1.28, 0.482 + k * 0.014, 0.012], [-1.28, 0.496 + k * 0.014, 0.012], 0.066 - k * 0.010, 0x1d1d1e, 16, 0.056 - k * 0.010);
+  for (let k = 0; k < 5; k++) M.barra([-1.28, 0.482 + k * 0.014, 0.012], [-1.28, 0.496 + k * 0.014, 0.012], 0.066 - k * 0.010, 0x67655f, 16, 0.056 - k * 0.010);
   B.barra([-1.28, 0.54, 0.012], [-1.335, 0.85, 0.026], 0.0080, 0x1c1d20, 8);
   B.barra([-1.330, 0.822, 0.0248], [-1.334, 0.846, 0.0258], 0.011, 0x9a9da2, 8);              // porca sob a bola
   B.geo(new THREE.SphereGeometry(0.026, 14, 10), new THREE.Matrix4().makeTranslation(-1.338, 0.868, 0.027), 0x0d0d0e);
