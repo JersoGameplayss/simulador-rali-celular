@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Simulador de rali</title>
-<meta name="claude:search" content="Simulador de rali com física realista para jogar no navegador do iPhone, com controle Bluetooth, toque ou teclado. O jogador pilota um Subaru Impreza Grupo A de 1993 em estágios de asfalto e cascalho gerados por semente, ou de terra na Grécia: Loutraki e Elatia–Zeli pelas estradas de verdade (OpenStreetMap e relevo de satélite) e estágios gerados no mesmo estilo, com notas de copiloto, som do motor e telemetria para baixar em CSV. Visual simples em 3D com o carro azul e amarelo; parecido com jogos de rali como simuladores de PC.">
+<meta name="claude:search" content="Simulador de rali com física realista para jogar no navegador do iPhone, com controle Bluetooth, toque ou teclado. O jogador escolhe entre o Subaru Impreza Grupo A de 1993 e o Audi Sport quattro S1 E2 Grupo B de 1985 e pilota em estágios de asfalto e cascalho gerados por semente, ou de terra na Grécia: Loutraki e Elatia–Zeli pelas estradas de verdade (OpenStreetMap e relevo de satélite) e estágios gerados no mesmo estilo, com notas de copiloto, som do motor e telemetria para baixar em CSV. Visual simples em 3D com os carros nas pinturas de fábrica; parecido com jogos de rali como simuladores de PC.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -64,8 +64,15 @@
   <div class="cartao">
     <header>
       <h1>Simulador de rali</h1>
-      <p class="sub">Subaru Impreza S3 Grupo A, 1993 · fase 1</p>
+      <p class="sub" id="sub-carro">Subaru Impreza S3 Grupo A, 1993 · fase 1</p>
     </header>
+    <div class="linha regiao">
+      <span class="rotulo-linha" id="rotulo-carro">Carro</span>
+      <div class="segmentado" role="radiogroup" aria-labelledby="rotulo-carro">
+        <button type="button" role="radio" data-carro="impreza_s3" aria-checked="true">Subaru Impreza (Gr. A)</button>
+        <button type="button" role="radio" data-carro="audi_s1_e2" aria-checked="false">Audi quattro S1 E2 (Gr. B)</button>
+      </div>
+    </div>
     <div class="linha regiao">
       <span class="rotulo-linha" id="rotulo-regiao">Região</span>
       <div class="segmentado" role="radiogroup" aria-labelledby="rotulo-regiao">

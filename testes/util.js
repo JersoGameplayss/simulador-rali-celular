@@ -8,8 +8,8 @@ import { montarParametros, Carro } from '../js/fisica/carro.js';
 const raiz = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const ler = async (p) => JSON.parse(fs.readFileSync(path.join(raiz, p), 'utf8'));
 
-export async function novoCarro(nomePneu) {
-  const d = await carregarTudo(ler);
+export async function novoCarro(nomePneu, idCarro = 'impreza_s3') {
+  const d = await carregarTudo(ler, 'dados', idCarro);
   const params = montarParametros(d.arq, d.pneus, d.superficies, nomePneu);
   return { carro: new Carro(params), dados: d, params };
 }

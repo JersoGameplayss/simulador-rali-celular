@@ -79,6 +79,7 @@ export function montarParametros(arq, pneus, superficies, nomePneu) {
       lenta: mt.marcha_lenta_rpm, limitador: mt.limitador_rpm,
       atritoBase: mt.atrito_base_nm, atritoRpm: mt.atrito_por_rpm_nm,
       turbo: mt.turbo, embreagem: mt.embreagem_torque_max_nm,
+      cilindros: mt.cilindros || 4, torqueMax: Math.max(...mt.curva_torque_nm.map((p) => p[1])),
     },
     marchas: { relacoes: mc.relacoes, re: mc.re, final: mc.final, troca: mc.tempo_troca_s },
   };

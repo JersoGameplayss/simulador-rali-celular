@@ -35,7 +35,7 @@ export function geometriaPronta(d) {
 }
 
 // Junta várias peças numa geometria só (com cor por vértice, se pedida)
-function juntar(pecas, comCor = true) {
+export function juntar(pecas, comCor = true) {
   const pos = [], nor = [], cor = [];
   const c = new THREE.Color();
   for (const { geo, matriz, cor: hex } of pecas) {
@@ -54,7 +54,7 @@ function juntar(pecas, comCor = true) {
 }
 
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _um = new THREE.Vector3(1, 1, 1);
-const M = (x, y, z, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(
+export const M = (x, y, z, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(
   new THREE.Vector3(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _um);
 
 // Reflexo para a pintura e os vidros: céu em degradê, sol, nuvens claras e uma
@@ -88,7 +88,7 @@ export function criarReflexo(renderer, dirSol = new THREE.Vector3(0.4, 1, 0.3)) 
 }
 
 // Pneu de terra: banda com blocos e flanco com frisos, numa textura pequena
-function texPneu() {
+export function texPneu(rotulo = '205/65 R15   RALLY') {
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 128;
   const g = cv.getContext('2d');
   g.fillStyle = '#1b1a19'; g.fillRect(0, 0, 1024, 128);
@@ -109,14 +109,14 @@ function texPneu() {
     for (let k = 0; k < 64; k++) { g.fillStyle = 'rgba(64,60,54,0.8)'; g.fillRect(k * 16, y0 ? 94 : 28, 10, 6); }
   }
   g.fillStyle = '#b9b3a4'; g.font = 'bold 13px Arial, sans-serif'; g.textBaseline = 'middle';
-  for (let k = 0; k < 4; k++) g.fillText('205/65 R15   RALLY', k * 256 + 20, 112);
+  for (let k = 0; k < 4; k++) g.fillText(rotulo, k * 256 + 20, 112);
   for (let k = 0; k < 2600; k++) { g.fillStyle = `rgba(150,128,98,${rng() * 0.22})`; g.fillRect(rng() * 1024, rng() * 128, 1 + rng() * 3, 1 + rng() * 2); }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
   return t;
 }
 
-function geoPneu(R, rAro, larg) {
+export function geoPneu(R, rAro, larg) {
   const w = larg / 2, pts = [], vs = [];
   const p = (r, z, v) => { pts.push(new THREE.Vector2(r, z)); vs.push(v); };
   p(rAro, -w * 0.86, 0); p(rAro + 0.03, -w * 1.02, 0.08); p(R - 0.055, -w * 1.06, 0.18); p(R - 0.016, -w * 0.98, 0.26); p(R - 0.003, -w * 0.84, 0.29);

@@ -2,7 +2,7 @@
 // fixos de 1 ms (cerca de 17 por quadro a 60 quadros/s), desenha e atualiza o
 // painel. Também cuida das telas (menu, contagem, pausa, chegada).
 
-import { carregarTudo } from './dados.js';
+import { carregarTudo, carregarCarro, CARROS } from './dados.js';
 import { montarParametros, Carro } from './fisica/carro.js';
 import { Estagio } from './estagio.js';
 import { Imagem, NOMES_CAMERA } from './imagem.js';
@@ -19,7 +19,7 @@ import { Giro } from './giro.js';
   const PADRAO = {
     cambio: 'manual', direcao: 'giro', camera: 0, voz: 1, antecedencia: 4.5, zona: 0.06, linear: 1.4, reducao: 0.45,
     escorregamento: 1, telemetria: 0, qualidade: 1.5, volume: 0.8, semente: 1, regiao: 'misto',
-    estrada: 'loutraki', invertido: 0, nivelar: 1, pedal: 'altura', sensibilidade: 1,
+    estrada: 'loutraki', invertido: 0, nivelar: 1, pedal: 'altura', sensibilidade: 1, carro: 'impreza_s3',
   };
   const temToque = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
@@ -78,6 +78,7 @@ import { Giro } from './giro.js';
     if (jogo.carro) jogo.carro.blipNaReducao = aj.cambio === 'auto';
     for (const b of document.querySelectorAll('[data-cambio]')) b.setAttribute('aria-checked', String(b.dataset.cambio === aj.cambio));
     for (const b of document.querySelectorAll('[data-regiao]')) b.setAttribute('aria-checked', String(b.dataset.regiao === aj.regiao));
+    for (const b of document.querySelectorAll('[data-carro]')) b.setAttribute('aria-checked', String(b.dataset.carro === aj.carro));
     for (const b of document.querySelectorAll('[data-estrada]')) b.setAttribute('aria-checked', String(b.dataset.estrada === aj.estrada));
     for (const b of document.querySelectorAll('[data-nivelar]')) b.setAttribute('aria-pressed', String(!!aj.nivelar));
     $('invertido').checked = !!aj.invertido;
@@ -290,7 +291,7 @@ import { Giro } from './giro.js';
     const blob = new Blob([telemetria.csv()], { type: 'text/csv' });
     const est = jogo.est;
     const qual = est.real ? `${est.id}${est.invertido ? '_invertido' : ''}` : `${aj.regiao === 'grecia' ? 'grecia' : 'estagio'}${aj.semente}`;
-    const nome = `rali_impreza_${qual}_${dataLocal()}.csv`;
+    const nome = `rali_${dados?.idCarro === 'audi_s1_e2' ? 'quattro' : 'impreza'}_${qual}_${dataLocal()}.csv`;
     if (downloads) {
       try {
         await downloads.save({ filename: nome, data: blob });
@@ -631,6 +632,9 @@ import { Giro } from './giro.js';
     });
   }
   for (const b of document.querySelectorAll('[data-tela-cheia]')) b.addEventListener('click', alternarTelaCheia);
+  for (const b of document.querySelectorAll('[data-carro]')) {
+    b.addEventListener('click', () => trocarCarro(b.dataset.carro));
+  }
   for (const b of document.querySelectorAll('[data-regiao]')) {
     b.addEventListener('click', () => {
       if (aj.regiao === b.dataset.regiao) return;
@@ -661,6 +665,39 @@ import { Giro } from './giro.js';
   addEventListener('resize', () => { larguraAntes = 0; orientar(); imagem?.redimensionar(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
 
+  // ---------- carro ----------
+  const ler = async (p) => { const r = await fetch(p); if (!r.ok) throw new Error(`não achei ${p}`); return r.json(); };
+  function mostrarCarro() {
+    $('sub-carro').textContent = `${(CARROS[aj.carro] || CARROS.impreza_s3).sub} · fase 1`;
+    for (const b of document.querySelectorAll('[data-carro]')) b.setAttribute('aria-checked', String(b.dataset.carro === aj.carro));
+  }
+  // troca no menu: dados, física e modelo do outro carro, que volta para a largada
+  let pedidoCarro = 0;
+  async function trocarCarro(id) {
+    if (!CARROS[id] || !dados || (id === dados.idCarro && id === aj.carro)) return;
+    const meu = ++pedidoCarro;
+    aj.carro = id; salvar(); mostrarCarro();
+    $('largar').disabled = true; $('largar').textContent = 'Carregando o carro…';
+    try {
+      const arq = await carregarCarro(ler, `dados/carros/${id}`);
+      const p = montarParametros(arq, dados.pneus, dados.superficies);
+      const carro = new Carro(p);
+      if (meu !== pedidoCarro) return;
+      await imagem.montarCarro(carro, id);
+      if (meu !== pedidoCarro) return;
+      dados = { ...dados, arq, idCarro: id };
+      params = p;
+      entrada.volanteMax = params.relacaoVolante * params.direcaoMax;
+      jogo.carro = carro;
+      if (jogo.est) colocarNaLargada();
+      aplicarAjustes();
+    } catch (e) {
+      erro('Não consegui carregar o carro: ' + (e?.message || e));
+      aj.carro = dados.idCarro; salvar(); mostrarCarro();
+    }
+    if (meu === pedidoCarro) { $('largar').disabled = false; $('largar').textContent = 'Largar'; }
+  }
+
   // ---------- início ----------
   async function iniciar(hot) {
     carregarAjustes(hot);
@@ -675,12 +712,13 @@ import { Giro } from './giro.js';
     document.addEventListener('touchend', pedirSensor, { passive: true });
     document.addEventListener('click', pedirSensor);
     if (temToque && (aj.direcao === 'giro' || aj.nivelar) && typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission !== 'function') giro.ligar();
-    const ler = async (p) => { const r = await fetch(p); if (!r.ok) throw new Error(`não achei ${p}`); return r.json(); };
-    dados = await carregarTudo(ler);
+    dados = await carregarTudo(ler, 'dados', aj.carro);
+    aj.carro = dados.idCarro;
     params = montarParametros(dados.arq, dados.pneus, dados.superficies);
     entrada.volanteMax = params.relacaoVolante * params.direcaoMax;  // 6,5 x 30° = 195° no batente
     jogo.carro = new Carro(params);
-    imagem.montarCarro(jogo.carro);
+    await imagem.montarCarro(jogo.carro, dados.idCarro);
+    mostrarCarro();
     await montarEstagio();
     jogo.estado = 'menu';
     mostrarTela('menu');

@@ -1,0 +1,12 @@
+{
+  "provisorio": true,
+  "tipo": "McPherson",
+  "curso_m": 0.21,
+  "razao_alavanca": 0.95,
+  "mola_n_m": 30000,
+  "batente_inicio_antes_do_fim_m": 0.03,
+  "batente_rigidez_n_m2": 25000000,
+  "amortecedor": { "compressao_lenta": 2100, "compressao_rapida": 950, "retorno_lento": 4100, "retorno_rapido": 2300, "joelho_m_s": 0.10 },
+  "barra_n_m": 9000,
+  "centro_rolagem_m": 0.12
+}

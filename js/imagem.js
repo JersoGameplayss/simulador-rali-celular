@@ -916,17 +916,26 @@ export class Imagem {
   }
 
   // ---------- Carro ----------
-  montarCarro(carro) {
+  // idCarro: pasta do carro em dados/carros. O Audi (malha e cabine) só é baixado se escolhido.
+  async montarCarro(carro, idCarro = 'impreza_s3') {
+    let m, cabine;
+    if (idCarro === 'audi_s1_e2') {
+      const [{ criarQuattro }, { criarCabineQuattro }] = await Promise.all([import('./modelo_quattro.js'), import('./cabine_quattro.js')]);
+      m = criarQuattro(carro.p, this.env);
+      cabine = criarCabineQuattro(carro.p);
+    } else {
+      m = criarImpreza(carro.p, this.env);
+      cabine = criarCabine(carro.p);
+    }
     if (this.carroGrupo) this.scene.remove(this.carroGrupo);
-    const m = criarImpreza(carro.p, this.env);
     this.carroGrupo = m.grupo;
     this.rodasMesh = m.rodas;
     this.pecasFora = m.fora;
     this.casca = m.casca;
     this.luzFreio = m.luzFreio;
-    this.cabine = criarCabine(carro.p);
+    this.cabine = cabine;
     this.interior = this.cabine.grupo;
-        m.grupo.add(this.interior);
+    m.grupo.add(this.interior);
     this._prepararEspelhos(m);
     this._modoVisto = undefined;
     this.scene.add(m.grupo);

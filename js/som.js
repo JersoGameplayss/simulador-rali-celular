@@ -121,13 +121,15 @@ export class Som {
     const rp = (p, v, tau = 0.03) => p.setTargetAtTime(v, t, tau);
     const rpm = carro.rpm;
     const acel = carro.entrada.acelerador;
-    const carga = clamp(carro.motor.torque / 440, 0, 1);
-    const f = Math.max(rpm, 300) / 60 * 2; // 4 cilindros, 4 tempos
+    const pm = carro.p.motor, cil = pm.cilindros || 4;
+    const carga = clamp(carro.motor.torque / (pm.torqueMax || 440), 0, 1);
+    const f = Math.max(rpm, 300) / 60 * cil / 2; // explosões por segundo (4 tempos)
     rp(this.oscA.frequency, f);
-    rp(this.oscB.frequency, f / 2);
+    // boxer de 4: ronco na metade da frequência; 5 em linha: o "warble" na 1ª ordem (f x 0,4)
+    rp(this.oscB.frequency, cil === 5 ? f * 0.4 : f / 2);
     rp(this.oscC.frequency, f * 1.5);
     rp(this.filtroMotor.frequency, 350 + f * 2.2 + 2600 * carga);
-    rp(this.ganhoMotor.gain, 0.16 + 0.22 * carga + 0.08 * (rpm / 7500));
+    rp(this.ganhoMotor.gain, 0.16 + 0.22 * carga + 0.08 * (rpm / (pm.limitador || 7500)));
 
     const boost = carro.motor.boost;
     rp(this.oscTurbo.frequency, 1800 + 5200 * boost);

@@ -1,0 +1,11 @@
+{
+  "provisorio": true,
+  "nota": "rodas 9J x 16 com pneus de terra 18/68-16 (68 cm de diâmetro)",
+  "raio_m": 0.34,
+  "largura_m": 0.225,
+  "inercia_kgm2": 1.35,
+  "massa_nao_suspensa_kg": 44,
+  "rigidez_vertical_n_m": 230000,
+  "amortecimento_vertical_ns_m": 600,
+  "pneu_padrao": "terra_michelin_18_68_16"
+}

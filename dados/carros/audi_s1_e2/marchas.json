@@ -1,0 +1,8 @@
+{
+  "provisorio": true,
+  "nota": "6 marchas da ficha; relações estimadas para cerca de 210 km/h a 8.200 rpm e 66 km/h em primeira",
+  "relacoes": [3.00, 2.05, 1.58, 1.28, 1.08, 0.94],
+  "re": -3.20,
+  "final": 5.30,
+  "tempo_troca_s": 0.10
+}

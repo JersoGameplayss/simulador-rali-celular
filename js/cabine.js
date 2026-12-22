@@ -42,13 +42,13 @@ const COR = {
   amarelo: 0xe8b415, cinza: 0x3a3c40, camurca: 0x222123, raio: 0x1a1b1d,
 };
 
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const UM = new THREE.Vector3(1, 1, 1);
+export const V = (x, y, z) => new THREE.Vector3(x, y, z);
+export const UM = new THREE.Vector3(1, 1, 1);
 const _c = new THREE.Color();
 const ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // Luz que chega a um ponto da cabine com a normal dada: [difusa, brilho]
-function luzCabine(X, Y, Z, nx, ny, nz) {
+export function luzCabine(X, Y, Z, nx, ny, nz) {
   const sobPainel = X > -1.10 && Y < 0.935 ? 1 : 0;
   const vF = (1 - 0.88 * sobPainel) * ss(0.30, 0.97, Y);
   let L = 0.95 * Math.max(0, 0.78 * nx + 0.62 * ny) * vF;          // para-brisa
@@ -62,8 +62,9 @@ function luzCabine(X, Y, Z, nx, ny, nz) {
 }
 
 // Junta triângulos com normal, cor de base e (opcional) UV; a luz é assada no fim
-class Montador {
-  constructor(comUV = false) { this.p = []; this.n = []; this.c = []; this.l = []; this.uv = comUV ? [] : null; }
+// (luz: função como luzCabine, que diz quanta luz chega a cada ponto da cabine)
+export class Montador {
+  constructor(comUV = false, luz = luzCabine) { this.p = []; this.n = []; this.c = []; this.l = []; this.uv = comUV ? [] : null; this.luz = luz; }
   vert(p, n, cor, uv = null, luz = -1) {
     this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z);
     _c.set(cor); this.c.push(_c.r, _c.g, _c.b); this.l.push(luz);
@@ -162,7 +163,7 @@ class Montador {
     const cor = new Float32Array(this.c.length);
     for (let i = 0; i < this.l.length; i++) {
       let L = assar ? this.l[i] : 1, br = 0;
-      if (L < 0) [L, br] = luzCabine(this.p[i * 3], this.p[i * 3 + 1], this.p[i * 3 + 2], this.n[i * 3], this.n[i * 3 + 1], this.n[i * 3 + 2]);
+      if (L < 0) [L, br] = this.luz(this.p[i * 3], this.p[i * 3 + 1], this.p[i * 3 + 2], this.n[i * 3], this.n[i * 3 + 1], this.n[i * 3 + 2]);
       for (let k = 0; k < 3; k++) cor[i * 3 + k] = Math.min(1, this.c[i * 3 + k] * L * exposicao + br);
     }
     const g = new THREE.BufferGeometry();
@@ -185,7 +186,7 @@ const REG = {
 };
 const uvDe = ([x, y, w, h]) => [x / AW, 1 - (y + h) / AH, (x + w) / AW, 1 - y / AH];
 
-function rotulo(g, txt, x, y, tam, cor = '#fff', peso = 'bold', alinhar = 'center') {
+export function rotulo(g, txt, x, y, tam, cor = '#fff', peso = 'bold', alinhar = 'center') {
   g.fillStyle = cor; g.font = `${peso} ${tam}px Arial, Helvetica, sans-serif`;
   g.textAlign = alinhar; g.textBaseline = 'middle'; g.fillText(txt, x, y);
 }
@@ -215,7 +216,7 @@ function contaGiros(g, cx, cy, R) {
 }
 
 // mostrador VDO pequeno: fundo preto, 240 graus; ponteiro fixo opcional
-function mostrador(g, cx, cy, R, ini, fim, passo, nome, valor = null, vermelhoDe = null) {
+export function mostrador(g, cx, cy, R, ini, fim, passo, nome, valor = null, vermelhoDe = null) {
   const ang = (v) => (-210 + 240 * (v - ini) / (fim - ini)) * Math.PI / 180;
   const aro = g.createLinearGradient(cx, cy - R, cx, cy + R);
   aro.addColorStop(0, '#c9ccd0'); aro.addColorStop(0.5, '#55585c'); aro.addColorStop(1, '#a5a8ac');
@@ -239,7 +240,7 @@ function mostrador(g, cx, cy, R, ini, fim, passo, nome, valor = null, vermelhoDe
   g.fillStyle = '#222'; g.beginPath(); g.arc(cx, cy, 3.5, 0, 7); g.fill();
 }
 
-function riscos(g, x, y, w, h, base, n, alfa, rng) {
+export function riscos(g, x, y, w, h, base, n, alfa, rng) {
   g.fillStyle = base; g.fillRect(x, y, w, h);
   for (let i = 0; i < n; i++) {
     const yy = y + rng() * h, c = rng() < 0.5 ? 255 : 0;
@@ -263,7 +264,7 @@ function carbono(g, x, y, w, h, t = 5) {
   g.fillStyle = b; g.fillRect(x, y, w, h); g.restore();
 }
 
-function parafuso(g, x, y, r = 3) {
+export function parafuso(g, x, y, r = 3) {
   g.fillStyle = '#26272a'; g.beginPath(); g.arc(x, y, r + 1, 0, 7); g.fill();
   g.fillStyle = '#a9adb3'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
   g.fillStyle = '#3a3c40'; g.beginPath(); g.arc(x, y, r * 0.45, 0, 7); g.fill();
@@ -465,6 +466,40 @@ function telaCoralba() {
   };
   desenhar(0, 0);
   return { textura: t, desenhar };
+}
+
+// grão fino de plástico, tecido e feltro: ruído preso à peça, some ao longe
+export const grao = (m, forca) => { m.onBeforeCompile = (s) => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPg;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPg = position;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vPg;
+float hg(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float ng(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+return mix(mix(mix(hg(i), hg(i + vec3(1,0,0)), f.x), mix(hg(i + vec3(0,1,0)), hg(i + vec3(1,1,0)), f.x), f.y),
+  mix(mix(hg(i + vec3(0,0,1)), hg(i + vec3(1,0,1)), f.x), mix(hg(i + vec3(0,1,1)), hg(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+{ vec3 q = vPg * 620.0; float w = length(fwidth(q)); float a = clamp(1.7 - w, 0.0, 1.0);
+diffuseColor.rgb *= 1.0 + ${forca.toFixed(2)} * (a * (ng(q) - 0.5) + 0.45 * (ng(vPg * 23.0) - 0.5)); }`);
+}; return m; };
+
+// brilho de tinta e metal: esfera de reflexo desenhada (não custa luz de cena)
+export function materialBrilho() {
+  const cvB = document.createElement('canvas'); cvB.width = cvB.height = 128;
+  { const g = cvB.getContext('2d');
+    const f = g.createLinearGradient(0, 0, 0, 128);
+    f.addColorStop(0, '#d8dde4'); f.addColorStop(0.42, '#c4c8ce'); f.addColorStop(0.52, '#6b6e73'); f.addColorStop(0.72, '#54565a'); f.addColorStop(1, '#8a8c90');
+    g.fillStyle = f; g.fillRect(0, 0, 128, 128);
+    for (const [x, y, rx, ry, a] of [[50, 24, 34, 9, 0.95], [96, 52, 6, 22, 0.55], [26, 58, 5, 20, 0.4]]) {
+      g.save(); g.translate(x, y); g.scale(rx, ry); const h2 = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+      h2.addColorStop(0, `rgba(255,255,255,${a})`); h2.addColorStop(0.55, `rgba(255,255,255,${a * 0.7})`); h2.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = h2; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore();
+    } }
+  const tB = new THREE.CanvasTexture(cvB); tB.colorSpace = THREE.SRGBColorSpace;
+  const matBrilho = new THREE.MeshMatcapMaterial({ matcap: tB, vertexColors: true });
+  // o brilho branco do verniz soma por cima da cor da tinta
+  matBrilho.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('vec3 outgoingLight = diffuseColor.rgb * matcapColor.rgb;',
+    'vec3 outgoingLight = diffuseColor.rgb * matcapColor.rgb * 1.7 + vec3(0.30) * smoothstep(0.62, 1.0, matcapColor.r);'); };
+  return matBrilho;
 }
 
 /**
@@ -738,37 +773,9 @@ export function criarCabine(P) {
   gCor.placa(cCor.clone().addScaledVector(nCor, 0.0078), V(0, 0, 1), yCor, 0.164, 0.0615, [0, 0, 1, 1], 1);
 
   // ---------- malhas ----------
-  // grão fino de plástico, tecido e feltro: ruído preso à peça, some ao longe
-  const grao = (m, forca) => { m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPg;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPg = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vPg;
-float hg(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float ng(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(hg(i), hg(i + vec3(1,0,0)), f.x), mix(hg(i + vec3(0,1,0)), hg(i + vec3(1,1,0)), f.x), f.y),
-    mix(mix(hg(i + vec3(0,0,1)), hg(i + vec3(1,0,1)), f.x), mix(hg(i + vec3(0,1,1)), hg(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-{ vec3 q = vPg * 620.0; float w = length(fwidth(q)); float a = clamp(1.7 - w, 0.0, 1.0);
-  diffuseColor.rgb *= 1.0 + ${forca.toFixed(2)} * (a * (ng(q) - 0.5) + 0.45 * (ng(vPg * 23.0) - 0.5)); }`);
-  }; return m; };
   const matCabine = grao(new THREE.MeshBasicMaterial({ vertexColors: true }), 0.55);
   const matTex = new THREE.MeshBasicMaterial({ vertexColors: true, map: atlas });
-  // brilho de tinta e metal: esfera de reflexo desenhada (não custa luz de cena)
-  const cvB = document.createElement('canvas'); cvB.width = cvB.height = 128;
-  { const g = cvB.getContext('2d');
-    const f = g.createLinearGradient(0, 0, 0, 128);
-    f.addColorStop(0, '#d8dde4'); f.addColorStop(0.42, '#c4c8ce'); f.addColorStop(0.52, '#6b6e73'); f.addColorStop(0.72, '#54565a'); f.addColorStop(1, '#8a8c90');
-    g.fillStyle = f; g.fillRect(0, 0, 128, 128);
-    for (const [x, y, rx, ry, a] of [[50, 24, 34, 9, 0.95], [96, 52, 6, 22, 0.55], [26, 58, 5, 20, 0.4]]) {
-      g.save(); g.translate(x, y); g.scale(rx, ry); const h2 = g.createRadialGradient(0, 0, 0, 0, 0, 1);
-      h2.addColorStop(0, `rgba(255,255,255,${a})`); h2.addColorStop(0.55, `rgba(255,255,255,${a * 0.7})`); h2.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = h2; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore();
-    } }
-  const tB = new THREE.CanvasTexture(cvB); tB.colorSpace = THREE.SRGBColorSpace;
-  const matBrilho = new THREE.MeshMatcapMaterial({ matcap: tB, vertexColors: true });
-  // o brilho branco do verniz soma por cima da cor da tinta
-  matBrilho.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('vec3 outgoingLight = diffuseColor.rgb * matcapColor.rgb;',
-    'vec3 outgoingLight = diffuseColor.rgb * matcapColor.rgb * 1.7 + vec3(0.30) * smoothstep(0.62, 1.0, matcapColor.r);'); };
+  const matBrilho = materialBrilho();
   const exposicao = 1.0;
   const corpo = new THREE.Mesh(M.geometria(lf, -h, exposicao), matCabine);
   const placas = new THREE.Mesh(T.geometria(lf, -h, exposicao), matTex);

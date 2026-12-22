@@ -1,0 +1,77 @@
+{
+  "nome": "Audi Sport quattro S1 E2 Grupo B 1985",
+  "referencia_acr": null,
+  "nota_referencia": "o ACR não tem este carro (tem o quattro Grupo 4 de 1980): números das fichas, ajuste fino provisório",
+  "provisorio": true,
+  "fontes": [
+    "https://www.ultimatecarpage.com/spec/610/Audi-Sport-Quattro-S1.html",
+    "https://en.wikipedia.org/wiki/Audi_Quattro",
+    "https://rmsothebys.com/auctions/lf22/lots/r0040-1985-audi-sport-quattro-s1-e2/",
+    "https://www.motorsportmagazine.com/archive/article/november-2004/58/quattro-s1-e2"
+  ],
+  "massa_kg": 1100,
+  "distribuicao_frente": 0.57,
+  "nota_distribuicao": "o S1 tinha 60:40; no E2 radiadores, ventoinhas e até o alternador foram para trás",
+  "cg_altura_m": 0.47,
+  "entre_eixos_m": 2.224,
+  "bitola_dianteira_m": 1.465,
+  "bitola_traseira_m": 1.502,
+  "dimensoes_m": {
+    "comprimento": 4.24,
+    "largura": 1.86,
+    "altura": 1.344
+  },
+  "inercia_kgm2": {
+    "rolagem": 430,
+    "arfagem": 1650,
+    "guinada": 1780,
+    "nota": "entre-eixos curto com o motor de 5 cilindros à frente do eixo e os radiadores no porta-malas: muita massa nas pontas"
+  },
+  "aero": {
+    "cxa_m2": 0.95,
+    "cza_m2": 0.40,
+    "parte_frente": 0.40,
+    "densidade_ar": 1.2
+  },
+  "tracao": "4x4",
+  "diferenciais": {
+    "central": {
+      "tipo": "autoblocante",
+      "divisao_frente": 0.5,
+      "pre_carga_nm": 90,
+      "rampa_tracao": 0.45,
+      "rampa_desaceleracao": 0.25
+    },
+    "dianteiro": {
+      "tipo": "autoblocante",
+      "pre_carga_nm": 30,
+      "rampa_tracao": 0.2,
+      "rampa_desaceleracao": 0.1
+    },
+    "traseiro": {
+      "tipo": "autoblocante",
+      "pre_carga_nm": 110,
+      "rampa_tracao": 0.6,
+      "rampa_desaceleracao": 0.35
+    }
+  },
+  "freio_de_mao_abre_central": true,
+  "direcao": {
+    "angulo_max_graus": 30,
+    "relacao_volante": 6.5,
+    "nota_relacao": "direção hidráulica; mesma relação do Impreza até a calibração"
+  },
+  "freios": {
+    "torque_max_total_nm": 5000,
+    "distribuicao_frente": 0.68,
+    "freio_de_mao_por_roda_nm": 2100
+  },
+  "arquivos": {
+    "marchas": "marchas.json",
+    "rodas": "rodas.json",
+    "motor": "motor.json",
+    "suspensao_dianteira": "suspensao_dianteira.json",
+    "suspensao_traseira": "suspensao_traseira.json",
+    "setup": "setup_padrao.json"
+  }
+}

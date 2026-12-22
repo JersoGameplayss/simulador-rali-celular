@@ -1,0 +1,12 @@
+{
+  "provisorio": true,
+  "nota": "Faixas para a tela de setup das próximas fases; valores padrão são os dos outros arquivos",
+  "faixas": {
+    "mola_dianteira_n_m": [28000, 48000],
+    "mola_traseira_n_m": [22000, 38000],
+    "barra_dianteira_n_m": [5000, 30000],
+    "barra_traseira_n_m": [0, 25000],
+    "distribuicao_freio_frente": [0.55, 0.80],
+    "pre_carga_traseira_nm": [20, 250]
+  }
+}
