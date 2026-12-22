@@ -933,6 +933,7 @@ export class Imagem {
     this.pecasFora = m.fora;
     this.casca = m.casca;
     this.luzFreio = m.luzFreio;
+    this.olhoCapo = m.olhoCapo || [0, 1.03];      // câmera do capô: X e Y no perfil do carro
     this.cabine = cabine;
     this.interior = this.cabine.grupo;
     m.grupo.add(this.interior);
@@ -1081,7 +1082,7 @@ export class Imagem {
       // capô: 16 cm acima do capô, logo à frente da tomada de ar (o capô e a pintura aparecem embaixo)
       const P = carro.p;
       this._q.set(carro.q.x, carro.q.y, carro.q.z, carro.q.w);
-      this._v.set(P.lf + 0.0, 1.03 - P.hcg, 0).applyQuaternion(this._q);
+      this._v.set(P.lf + this.olhoCapo[0], this.olhoCapo[1] - P.hcg, 0).applyQuaternion(this._q);
       cam.position.set(carro.pos.x + this._v.x, carro.pos.y + this._v.y, carro.pos.z + this._v.z);
       cam.quaternion.copy(this._q).multiply(this._qy);
       cam.fov = 70;

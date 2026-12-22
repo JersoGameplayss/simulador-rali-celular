@@ -1,11 +1,12 @@
 """Gera a malha do Audi Sport quattro S1 E2 para o jogo (js/malha_quattro.js).
 
 Passos: campo de distância (forma.py) -> marching cubes a 1 cm -> recorte exato
-dos vidros, faróis e lanternas pelas curvas de nível dos campos de cada peça ->
-redução por quádricas, peça por peça, sem mexer nas bordas entre elas (as
-emendas continuam fechadas) -> normais com quinas vivas acima de 40 graus ->
-UV por vistas planas (lados, topo, frente, traseira) -> oclusão de ambiente pelo
-próprio campo -> base64 no mesmo formato da malha do Impreza.
+dos vidros e do fundo escuro dos rebaixos (faróis, grade, bocas e saídas de ar)
+pelas curvas de nível dos campos de cada peça -> redução por quádricas, peça por
+peça, sem mexer nas bordas entre elas (as emendas continuam fechadas) -> normais
+com quinas vivas acima de 40 graus -> UV por vistas planas (lados, topo, frente,
+traseira e asa) -> oclusão de ambiente pelo próprio campo -> base64 no mesmo
+formato da malha do Impreza.
 
 Uso: python gerar.py [saida.js] [previa.json]
 Precisa de numpy, scikit-image e pyfqmr.
@@ -23,43 +24,45 @@ import forma
 
 H = 0.010
 X0, X1 = forma.TRAS - 0.05, forma.FRENTE + 0.05
-Y0, Y1 = 0.10, forma.TETO + 0.04
+Y0, Y1 = 0.10, forma.TOPO + 0.04
 Z0, Z1 = -0.99, 0.99
 
-ALVO = {'corpo': 26000, 'vidros': 1600, 'farol': 500, 'lanterna': 500}
-ROTULOS = ['corpo', 'vidros', 'fundo', 'farol', 'lanterna']
+ALVO = {'corpo': 36000, 'vidros': 1800}
+ROTULOS = ['corpo', 'vidros', 'fundo']
 
 # ---------- atlas da pintura (2048 x 2048) ----------
 ATLAS = 2048
-S_LADO, S_TOPO, S_PONTA = 400.0, 340.0, 300.0
+S_LADO, S_TOPO, S_PONTA = 416.0, 340.0, 300.0
+X_LADO, Y_LADO = 1.01, 1.45          # canto de cima e da frente das vistas de lado
+X_TOPO = -3.25                        # traseira da vista de cima
+Y_FRENTE, Y_TRAS = 0.90, 1.35         # alto das vistas de frente e de trás
+X_ASA = -2.55                         # frente da vista de cima da asa
 REGIOES = {   # px: [col0, lin0, col1, lin1] (para a pintura)
     'esq': [0, 0, 1760, 520], 'dir': [0, 520, 1760, 1040], 'topo': [0, 1040, 1496, 1706],
     'frente': [0, 1712, 588, 1922], 'tras': [600, 1712, 1188, 2042],
     'asa': [1200, 1712, 1866, 1916],
 }
-BRANCO_UV = (2030.5, 2030.5)      # texel branco para o lado de dentro das placas da asa
 
 
 def mapa_uv(regiao, X, Y, Z):
     """Coluna e linha no atlas (px) para um ponto da carroceria vista de um lado."""
+    Zc = np.clip(Z, -0.98, 0.98)
     if regiao == 'esq':
-        c, l = (1.10 - X) * S_LADO, (1.40 - np.clip(Y, 0.10, 1.40)) * S_LADO
+        c, l = (X_LADO - X) * S_LADO, (Y_LADO - np.clip(Y, 0.20, Y_LADO)) * S_LADO
     elif regiao == 'dir':
-        c, l = (X + 3.30) * S_LADO, 520 + (1.40 - np.clip(Y, 0.10, 1.40)) * S_LADO
+        c, l = (X - X_LADO) * S_LADO + 1760, 520 + (Y_LADO - np.clip(Y, 0.20, Y_LADO)) * S_LADO
     elif regiao == 'topo':
-        c, l = (X + 3.30) * S_TOPO, 1040 + (np.clip(Z, -0.98, 0.98) + 0.98) * S_TOPO
+        c, l = (X - X_TOPO) * S_TOPO, 1040 + (Zc + 0.98) * S_TOPO
     elif regiao == 'frente':
-        c, l = (0.98 - np.clip(Z, -0.98, 0.98)) * S_PONTA, 1712 + (0.80 - np.clip(Y, 0.10, 0.80)) * S_PONTA
+        c, l = (0.98 - Zc) * S_PONTA, 1712 + (Y_FRENTE - np.clip(Y, 0.20, Y_FRENTE)) * S_PONTA
     elif regiao == 'tras':
-        c, l = 600 + (np.clip(Z, -0.98, 0.98) + 0.98) * S_PONTA, 1712 + (1.25 - np.clip(Y, 0.15, 1.25)) * S_PONTA
-    elif regiao == 'asa':
-        c, l = 1200 + (np.clip(Z, -0.98, 0.98) + 0.98) * S_TOPO, 1712 + (-2.70 - np.clip(X, -3.30, -2.70)) * S_TOPO
-    else:
-        c, l = np.full(np.shape(X), BRANCO_UV[0]), np.full(np.shape(X), BRANCO_UV[1])
+        c, l = 600 + (Zc + 0.98) * S_PONTA, 1712 + (Y_TRAS - np.clip(Y, 0.25, Y_TRAS)) * S_PONTA
+    else:   # asa vista de cima
+        c, l = 1200 + (Zc + 0.98) * S_TOPO, 1712 + (X_ASA - np.clip(X, X_ASA - 0.60, X_ASA)) * S_TOPO
     return c, l
 
 
-def campo_grade():
+def campo_grade(com_asa=True):
     xs = np.arange(X0, X1 + H, H)
     ys = np.arange(Y0, Y1 + H, H)
     zs = np.arange(Z0, Z1 + H, H)
@@ -67,7 +70,7 @@ def campo_grade():
     y = ys[None, :, None]
     z = zs[None, None, :]
     for i in range(0, len(xs), 16):
-        vol[i:i + 16] = forma.carroceria(xs[i:i + 16][:, None, None], y, z)
+        vol[i:i + 16] = forma.carroceria(xs[i:i + 16][:, None, None], y, z, com_asa=com_asa)
     return xs, ys, zs, vol
 
 
@@ -139,9 +142,7 @@ def rotular(v, f):
     n, _ = normais_face(v, f)
     x, y, z = c[:, 0], c[:, 1], c[:, 2]
     r = np.zeros(len(f), np.int64)
-    r[forma.fundo(x, y, z, n)] = 2
-    r[forma.farol(x, y, z) < 0] = 3
-    r[forma.lanterna(x, y, z) < 0] = 4
+    r[forma.fundo(x, y, z, n) | (forma.escuro(x, y, z) < 0)] = 2
     r[forma.vidro(x, y, z) < 0] = 1
     return r
 
@@ -224,16 +225,13 @@ def regiao_da_face(nf, cen):
     reg = np.where(nf[:, 0] > 0, 3, 4)                        # frente / traseira
     reg = np.where((ay >= ax) & (ay >= az * 0.95), 2, reg)    # topo (e baixo)
     reg = np.where((az > ay * 1.05) & (az >= ax * 0.95), np.where(nf[:, 2] < 0, 0, 1), reg)  # lados
-    # a asa fica sobre a tampa do porta-malas: em cima e embaixo dela vai para uma região própria
+    # a asa fica sobre a rampa traseira: o que nela olha para cima ou para baixo vai para uma região própria
     x, y, z = cen[:, 0], cen[:, 1], cen[:, 2]
-    asa = (y > 1.075) & (x < -2.80) & (np.abs(z) < 0.858) & (ay > 0.5)
-    reg = np.where(asa, 5, reg)
-    # lado de dentro das placas da asa: branco liso (senão repetiria o letreiro de fora)
-    dentro = (np.abs(z) > 0.84) & (np.abs(z) < 0.89) & (y > 0.90) & (x < -2.72) & (az > 0.5) & (np.sign(nf[:, 2]) != np.sign(z))
-    return np.where(dentro, 6, reg)
+    na_asa = (forma.asa(x, y, z) < 0.012) & ((reg == 2) | (reg == 3))    # e o pouco que olha para a frente
+    return np.where(na_asa, 5, reg)
 
 
-NOMES_REG = ['esq', 'dir', 'topo', 'frente', 'tras', 'asa', 'branco']
+NOMES_REG = ['esq', 'dir', 'topo', 'frente', 'tras', 'asa']
 
 
 def b64(a):
@@ -282,18 +280,16 @@ def main():
     t0 = time.time()
     v, f = superficie()
     print(f'marching cubes: {len(v)} vértices, {len(f)} triângulos ({time.time() - t0:.1f} s)')
-    for nome, fn in (('vidro', forma.vidro), ('farol', forma.farol), ('lanterna', forma.lanterna)):
+    for nome, fn in (('vidro', forma.vidro), ('escuro', forma.escuro)):
         v, f = cortar(v, f, fn(v[:, 0], v[:, 1], v[:, 2]))
     print(f'recortes: {len(f)} triângulos ({time.time() - t0:.1f} s)')
     r = rotular(v, f)
-    grupos = {
-        'corpo': f[(r == 0) | (r == 2)],       # lataria e fundo reduzidos juntos
-        'vidros': f[r == 1], 'farol': f[r == 3], 'lanterna': f[r == 4],
-    }
+    grupos = {'corpo': f[r == 0], 'fundo': f[r == 2], 'vidros': f[r == 1]}
+    alvos = {'corpo': ALVO['corpo'] * 0.74, 'fundo': ALVO['corpo'] * 0.26, 'vidros': ALVO['vidros']}
     pv, pf = [], []
     base = 0
     for nome, ff in grupos.items():
-        vv, fr = reduzir(v, ff, ALVO[nome])
+        vv, fr = reduzir(v, ff, alvos[nome])
         print(f'  {nome}: {len(ff)} -> {len(fr)} triângulos')
         pv.append(vv)
         pf.append(fr + base)
@@ -309,34 +305,42 @@ def main():
     ncanto = np.where(perto[..., None], gc, ncanto)
     ao = oclusao(v2, grad)
     print(f'total: {len(v2)} vértices, {len(f2)} triângulos ({time.time() - t0:.1f} s)')
-    bases = {'corpo': (1, 1, 1), 'vidros': (1, 1, 1), 'fundo': (0.075, 0.076, 0.08), 'farol': (1, 1, 1), 'lanterna': (1, 1, 1)}
+    bases = {'corpo': (1, 1, 1), 'vidros': (1, 1, 1), 'fundo': (0.075, 0.076, 0.08)}
     partes = {}
-    # faróis, grade e lanternas não vão na malha: ficam os vãos, e o jogo monta ali as
-    # peças com profundidade. Vai só o plano de cada face (x = a + b.y) e as medidas.
-    aberturas = {}
-    for k, nome in ((3, 'frente'), (4, 'tras')):
-        pts = v2[np.unique(f2[r2 == k])]
-        b_, a_ = np.polyfit(pts[:, 1], pts[:, 0], 1)
-        aberturas[nome] = [round(float(a_), 5), round(float(b_), 5)]
-        print(f'  plano {nome}: x = {a_:.4f} + {b_:.4f}.y (desvio {np.abs(pts[:, 0] - a_ - b_ * pts[:, 1]).max() * 1000:.2f} mm)')
-    aberturas.update(farol=forma.FAROL, grade=forma.GRADE, lanterna=forma.LANTERNA, painel=forma.PAINEL_TRAS,
-                     bocas=[list(b) for b in forma.BOCAS])
     for k, nome in enumerate(ROTULOS):
         m = r2 == k
-        if not m.any() or nome in ('farol', 'lanterna'):
+        if not m.any():
             continue
-        d, nv_, nt = exportar_peca(v2, f2[m], ncanto[m], nf[m], ao, nome in ('corpo', 'farol', 'lanterna'), bases[nome])
+        d, nv_, nt = exportar_peca(v2, f2[m], ncanto[m], nf[m], ao, nome == 'corpo', bases[nome])
         partes[nome] = d
         print(f'  exporta {nome}: {nv_} vértices, {nt} triângulos')
+    # medidas para as peças montadas no jogo (js/detalhes_quattro.js)
+    medidas = dict(
+        mascara=forma.MASCARA, xParachoque=forma.X_PARACHOQUE, xPainel=forma.X_PAINEL, xParachoqueT=forma.X_PARACHOQUE_T,
+        xFimPl=forma.X_FIM_PL, farol=forma.FAROL, grade=forma.GRADE, boca=forma.BOCA, pisca=forma.PISCA, saida=forma.SAIDA,
+        saidaPl=forma.SAIDA_PL, bocaPl=forma.BOCA_PL, entrada=forma.ENTRADA,
+        fundos=dict(farol=forma.FUNDO_FAROL, grade=forma.FUNDO_GRADE, boca=forma.FUNDO_BOCA, pisca=forma.FUNDO_PISCA,
+                    saida=forma.FUNDO_SAIDA, bocaPl=forma.FUNDO_BOCA_PL),
+        largPl=forma.LARG_PL, largPlf=forma.LARG_PLF, largPorta=forma.LARG_PORTA, zPlaca=forma.Z_PLACA,
+        arcos=dict(x=forma.X_ARCO, y=forma.Y_ARCO, r=forma.R_ARCO), porta=forma.X_PORTA,
+        lanterna=forma.LANTERNA, saltoLanterna=forma.SALTO_LANTERNA,
+        parabrisa=dict(p0=forma.LATERAL_CIMA[1], p1=forma.LATERAL_CIMA[2], recuo=0.075, zRecuo=0.62),
+        pinos=[[x, round(float(forma.topo_capo(np.float64(x), np.float64(abs(z)))), 4), z] for x, z in forma.PINOS_CAPO],
+        janelaPorta=forma.JANELA_PORTA, janelaTras=forma.JANELA_TRAS,
+        # meia largura da estufa: base(X) na cintura, caindo para dentro até o teto (ver meia_largura_estufa)
+        estufa=dict(x=[round(-0.40 - 0.05 * i, 2) for i in range(52)],
+                    base=[round(float(forma.BASE_ESTUFA(-0.40 - 0.05 * i)), 4) for i in range(52)],
+                    cintura=forma.CINTURA, teto=forma.TETO, a=0.155, b=0.020),
+    )
     with open(saida, 'w') as arq:
         arq.write('// Malha do Audi Sport quattro S1 E2 gerada por ferramentas/modelo_quattro/gerar.py\n')
         arq.write('// (campo de distância -> marching cubes -> redução). Posições em 1/8000 m no perfil do carro.\n')
         arq.write('export const PARTES_QUATTRO = ' + json.dumps(partes, separators=(',', ':')) + ';\n')
-        arq.write('// Vãos dos faróis, da grade e das lanternas: plano da face (x = a + b.y) e medidas de forma.py\n')
-        arq.write('export const ABERTURAS_QUATTRO = ' + json.dumps(aberturas, separators=(',', ':')) + ';\n')
+        arq.write('// Medidas de forma.py para as peças com profundidade: faróis, grade, bocas, saídas de ar\n')
+        arq.write('export const MEDIDAS_QUATTRO = ' + json.dumps(medidas, separators=(',', ':')) + ';\n')
     print('ok', saida, f'({time.time() - t0:.1f} s)')
     if previa:
-        cores = np.array([[0.93, 0.93, 0.92], [0.15, 0.25, 0.35], [0.08, 0.08, 0.09], [0.95, 0.9, 0.5], [0.8, 0.1, 0.1]])
+        cores = np.array([[0.93, 0.93, 0.92], [0.15, 0.25, 0.35], [0.08, 0.08, 0.09]])
         # previa sem desdobrar: cor por vértice do rótulo da primeira face
         cv = np.ones((len(v2), 3))
         cv[f2[:, 0]] = cores[r2]

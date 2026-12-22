@@ -14,16 +14,25 @@
 //   o painel, luz de mapa e apoio de pés de alumínio;
 // - bancos de concha com cintos de quatro pontos.
 //
-// Coordenadas de perfil: X a partir do eixo dianteiro (frente +), Y do chão,
-// Z para a direita (piloto em Z = -0,36). Medidas casadas com a carroceria de
-// malha_quattro.js (para-brisa de (-0,598; 0,912) a (-1,005; 1,312), coluna do
-// meio em X -1,74 a -1,81). A luz é assada nos vértices, como na cabine do Impreza.
+// Coordenadas da cabine: como as de perfil do carro (X a partir do eixo dianteiro,
+// frente +; Y do chão; Z para a direita, piloto em Z = -0,36), mas com o X recuado
+// de AVANCO. A cabine nasceu numa carroceria com o para-brisa 20 cm mais atrás; na
+// carroceria medida nas fotos (malha_quattro.js) o piloto, o volante e os bancos
+// ficam esses 20 cm mais à frente: o aro do volante cai em X -0,99 e o encosto do
+// banco junto da coluna do meio, como nas fotos de lado e de porta aberta. O que é
+// preso na lataria (gaiola nas colunas, tampo do painel até o vidro, parede de trás
+// e retrovisor) é dado em X de perfil e convertido por xc(). A luz é assada nos
+// vértices, como na cabine do Impreza.
 
 import * as THREE from 'three';
 import { PARTES } from './malha.js';
+import { MEDIDAS_QUATTRO as MD } from './malha_quattro.js';
 import { geometriaPronta } from './modelo.js';
 import { Montador, V, UM, rotulo, mostrador, riscos, parafuso, grao, materialBrilho } from './cabine.js';
 
+const AVANCO = 0.20;                      // quanto a cabine anda para a frente dentro da carroceria
+const xc = (X) => X - AVANCO;             // X de perfil -> X da cabine
+const X_ARCO = -1.72;                     // arco principal da gaiola, logo atrás da coluna do meio
 export const OLHO_Q = [-1.50, 1.115, -0.36];
 const CUBO = [-1.135, 0.790, -0.36];
 const COLUNA = 22 * Math.PI / 180;
@@ -256,7 +265,7 @@ function telaHalda() {
  * Devolve o mesmo que criarCabine: { grupo, atualizar(carro, dt), olho, espelho, relacao, zerarTrip }.
  */
 export function criarCabineQuattro(P) {
-  const lf = P.lf, h = P.hcg;
+  const lf = P.lf + AVANCO, h = P.hcg;
   const relacao = P.relacaoVolante || 6.5;
   const grupo = new THREE.Group();
   const M = new Montador(false, luzQuattro);
@@ -266,13 +275,17 @@ export function criarCabineQuattro(P) {
   const dirZ = V(0, 0, 1);
 
   // ---------- painel: corpo, tampo de feltro até a base do vidro ----------
-  // o vidro começa em Y 0,93 com X -0,616; o tampo para 1 cm antes
   const perfilPainel = [[-0.62, 0.60], [-0.90, 0.625], [-0.945, 0.74], [-0.958, 0.86], [-0.942, 0.902], [-0.895, 0.919], [-0.76, 0.925], [-0.628, 0.924]];
-  M.extrudar(perfilPainel, -0.770, 0.770, COR.painel);
-  // feltro por cima (fino, um tom mais escuro e sem brilho)
-  for (let i = 0; i < 12; i++) {
-    const z0 = -0.765 + i * (1.53 / 12), z1 = z0 + 1.53 / 12;
-    M.quad(V(-0.632, 0.9255, z0), V(-0.632, 0.9255, z1), V(-0.893, 0.9205, z1), V(-0.893, 0.9205, z0), COR.feltro, V(0, 1, 0));
+  M.extrudar(perfilPainel, -0.735, 0.735, COR.painel);
+  // feltro por cima (fino, um tom mais escuro e sem brilho): a beira da frente acompanha o pé do
+  // para-brisa, que é curvo na planta, e sobe num lábio até 5 mm abaixo do vidro, para não
+  // sobrar fresta entre o painel e o vidro (limites conferidos no campo de distância da forma)
+  const xFrente = (z) => xc(MD.parabrisa.p0[0] - 0.014 - 0.070 * (Math.min(Math.abs(z), 0.64) / 0.60) ** 2);
+  const yLabio = (z) => 0.927 + 0.023 * (1 - ss(0.56, 0.64, Math.abs(z)));
+  for (let i = 0; i < 24; i++) {
+    const linha = (z) => [V(-0.893, 0.9215, z), V(-0.76, 0.9265, z), V(xFrente(z) - 0.035, 0.927, z), V(xFrente(z), yLabio(z), z)];
+    const a = linha(-0.733 + i * (1.466 / 24)), b = linha(-0.733 + (i + 1) * (1.466 / 24));
+    for (let k = 0; k < 3; k++) M.quad(a[k], b[k], b[k + 1], a[k + 1], COR.feltro, V(0, 1, 0));
   }
   // console central: sai do painel e desce até o túnel
   const perfilConsole = [[-1.22, 0.47], [-0.95, 0.47], [-0.90, 0.62], [-0.93, 0.80], [-0.955, 0.905], [-0.975, 0.902], [-1.00, 0.80], [-1.035, 0.66], [-1.22, 0.50]];
@@ -382,35 +395,41 @@ export function criarCabineQuattro(P) {
   // ---------- assoalho, parede corta-fogo, portas, gaiola, bancos ----------
   M.quad(V(-0.62, 0.23, -0.78), V(-2.55, 0.23, -0.78), V(-2.55, 0.23, 0.78), V(-0.62, 0.23, 0.78), COR.chapa, V(0, 1, 0));
   M.quad(V(-0.63, 0.23, -0.78), V(-0.63, 0.62, -0.78), V(-0.63, 0.62, 0.78), V(-0.63, 0.23, 0.78), COR.chapa, V(-1, 0, 0));
-  // tampa atrás dos bancos (tanque e estepe embaixo) e parede até o vidro de trás
-  M.quad(V(-2.10, 0.50, -0.70), V(-2.62, 0.50, -0.70), V(-2.62, 0.50, 0.70), V(-2.10, 0.50, 0.70), 0x1a1a1c, V(0, 1, 0));
-  M.quad(V(-2.10, 0.23, -0.70), V(-2.10, 0.50, -0.70), V(-2.10, 0.50, 0.70), V(-2.10, 0.23, 0.70), 0x1a1a1c, V(1, 0, 0));
+  // parede atrás dos bancos e a tampa do compartimento de trás (radiadores e tanque embaixo), até a traseira
+  {
+    const xp = xc(-1.80), xt = xc(-2.93);
+    M.quad(V(xp, 0.74, -0.70), V(xt, 0.74, -0.70), V(xt, 0.74, 0.70), V(xp, 0.74, 0.70), 0x1a1a1c, V(0, 1, 0));
+    M.quad(V(xp, 0.23, -0.74), V(xp, 0.74, -0.74), V(xp, 0.74, 0.74), V(xp, 0.23, 0.74), 0x1a1a1c, V(1, 0, 0));
+  }
   const gBanco = geometriaPronta(PARTES.banco);
   for (const s of [1, -1]) {
-    const z = s * 0.785, dentro = V(0, 0, -s);
+    const z = s * 0.747, dentro = V(0, 0, -s);
     M.quad(V(-0.62, 0.23, z), V(-0.95, 0.23, z), V(-0.95, 0.92, z), V(-0.62, 0.90, z), COR.chapa, dentro);
     T.placa(V(-1.22, 0.62, z - s * 0.002), V(s > 0 ? -1 : 1, 0, 0), V(0, 1, 0), 1.0, 0.62, uvDe(REG.porta), 0.55);
-    M.caixa(1.02, 0.022, 0.05, new THREE.Matrix4().makeTranslation(-1.22, 0.948, s * 0.765), COR.borracha, 0.006);
-    // gaiola branca: perna da coluna A, trilho do teto, arco principal na coluna do meio, X nas portas
-    B.tubo([[-0.68, 0.24, s * 0.700], [-0.70, 0.80, s * 0.705], [-0.72, 0.93, s * 0.700], [-0.78, 0.99, s * 0.685], [-0.90, 1.11, s * 0.645],
-      [-1.00, 1.215, s * 0.605], [-1.09, 1.288, s * 0.565], [-1.20, 1.305, s * 0.545], [-1.50, 1.312, s * 0.535], [-1.79, 1.304, s * 0.530]], 0.0195, COR.gaiola, 52, 12);
-    B.barra([-0.76, 0.80, s * 0.700], [-1.78, 0.42, s * 0.69], 0.0195, COR.gaiola, 12);
-    B.barra([-0.76, 0.44, s * 0.700], [-1.78, 0.80, s * 0.69], 0.0195, COR.gaiola, 12);
-    B.barra([-1.79, 0.23, s * 0.69], [-1.79, 0.92, s * 0.68], 0.0195, COR.gaiola, 12);
-    B.barra([-1.79, 0.92, s * 0.68], [-1.79, 1.304, s * 0.530], 0.0195, COR.gaiola, 12);
-    B.geo(new THREE.SphereGeometry(0.0195, 12, 8), new THREE.Matrix4().makeTranslation(-1.79, 1.304, s * 0.530), COR.gaiola);
-    B.barra([-1.79, 1.300, s * 0.515], [-2.55, 0.74, s * 0.56], 0.0195, COR.gaiola, 12);
-    B.barra([-1.79, 1.290, s * 0.50], [-1.79, 0.40, s * -0.62], 0.0175, COR.gaiola, 12);
-    B.barra([-1.79, 1.300, s * 0.50], [-2.52, 0.76, s * -0.54], 0.0160, COR.gaiola, 10);
+    M.caixa(0.76, 0.022, 0.04, new THREE.Matrix4().makeTranslation(-1.38, 0.948, s * 0.715), COR.borracha, 0.006);
+    // gaiola branca (X de perfil, conferido por dentro da lataria): a perna sobe do assoalho, acompanha
+    // a coluna da frente uns 6 cm para dentro do vidro e vira o trilho do teto até o arco principal
+    const xa = xc(X_ARCO);
+    B.tubo([[-0.585, 0.32, 0.700], [-0.585, 0.80, 0.700], [-0.595, 0.93, 0.645], [-0.630, 0.99, 0.612], [-0.790, 1.11, 0.572], [-0.940, 1.215, 0.532],
+      [-1.050, 1.283, 0.505], [-1.170, 1.303, 0.495], [-1.450, 1.306, 0.500], [X_ARCO, 1.300, 0.515]].map(([X, Y, Z]) => [xc(X), Y, s * Z]), 0.0195, COR.gaiola, 56, 12);
+    // barra da porta na altura do quadril e a diagonal que desce da coluna (como na foto de porta aberta)
+    B.barra([xc(-0.585), 0.56, s * 0.700], [xa, 0.56, s * 0.69], 0.0195, COR.gaiola, 12);
+    B.barra([xc(-0.585), 0.86, s * 0.700], [xc(-0.93), 0.56, s * 0.698], 0.0175, COR.gaiola, 12);
+    B.barra([xa, 0.32, s * 0.69], [xa, 0.92, s * 0.68], 0.0195, COR.gaiola, 12);
+    B.barra([xa, 0.92, s * 0.68], [xa, 1.300, s * 0.515], 0.0195, COR.gaiola, 12);
+    B.geo(new THREE.SphereGeometry(0.0195, 12, 8), new THREE.Matrix4().makeTranslation(xa, 1.300, s * 0.515), COR.gaiola);
+    B.barra([xa, 1.296, s * 0.50], [xc(-2.45), 0.76, s * 0.56], 0.0195, COR.gaiola, 12);
+    B.barra([xa, 1.288, s * 0.49], [xa, 0.40, s * -0.62], 0.0175, COR.gaiola, 12);
+    B.barra([xa, 1.296, s * 0.49], [xc(-2.42), 0.78, s * -0.54], 0.0160, COR.gaiola, 10);
     // banco de concha com cintos
     M.pronta(gBanco, new THREE.Matrix4().makeTranslation(-1.41, 0.34, s * 0.36));
     B.barra([-1.45, 0.505, s * 0.36], [-1.425, 0.525, s * 0.36], 0.032, 0x9a9da2, 16);
     M.caixa(0.42, 0.03, 0.03, new THREE.Matrix4().makeTranslation(-1.37, 0.32, s * 0.36 + 0.19), 0x3a3c40, 0.004);
     M.caixa(0.42, 0.03, 0.03, new THREE.Matrix4().makeTranslation(-1.37, 0.32, s * 0.36 - 0.19), 0x3a3c40, 0.004);
   }
-  B.barra([-1.79, 0.93, -0.67], [-1.79, 0.93, 0.67], 0.0175, COR.gaiola, 12);
-  B.barra([-1.09, 1.288, -0.565], [-1.09, 1.288, 0.565], 0.0195, COR.gaiola, 12);
-  B.barra([-1.79, 1.304, -0.53], [-1.79, 1.304, 0.53], 0.0195, COR.gaiola, 12);
+  B.barra([xc(X_ARCO), 0.93, -0.67], [xc(X_ARCO), 0.93, 0.67], 0.0175, COR.gaiola, 12);
+  B.barra([xc(-1.050), 1.283, -0.505], [xc(-1.050), 1.283, 0.505], 0.0195, COR.gaiola, 12);
+  B.barra([xc(X_ARCO), 1.300, -0.515], [xc(X_ARCO), 1.300, 0.515], 0.0195, COR.gaiola, 12);
   // extintor no túnel, entre os bancos
   B.barra([-1.60, 0.50, 0.0], [-1.95, 0.50, 0.0], 0.045, COR.vermelho, 16);
   M.barra([-1.58, 0.50, 0.0], [-1.55, 0.53, 0.0], 0.012, 0x222224, 8);
@@ -418,7 +437,7 @@ export function criarCabineQuattro(P) {
   // ---------- retrovisor largo ----------
   let espelho = null;
   {
-    const c = V(-1.070, 1.246, 0.0);
+    const c = V(xc(-0.905), 1.236, 0.0);
     const n = V(OLHO_Q[0], OLHO_Q[1], OLHO_Q[2]).sub(c).normalize();
     const atras = V(-3.0, 1.2, 0).sub(c).normalize();
     const nm = n.clone().add(atras).normalize();
@@ -426,7 +445,7 @@ export function criarCabineQuattro(P) {
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xm.clone().negate(), ym, nm));
     M.caixa(0.235, 0.064, 0.026, new THREE.Matrix4().compose(c.clone().addScaledVector(nm, -0.016), q, UM), COR.preto, 0.011);
     T.placa(c.clone(), xm.clone().negate(), ym, 0.217, 0.052, uvDe(REG.espelho), 0.85);
-    M.barra([c.x - 0.01, c.y + 0.028, 0], [-1.10, 1.322, 0], 0.007, COR.preto, 6);
+    M.barra([c.x - 0.01, c.y + 0.028, 0], [xc(-0.985), 1.322, 0], 0.007, COR.preto, 6);
     const vidroEsp = new THREE.Mesh(new THREE.PlaneGeometry(0.217, 0.052), new THREE.MeshBasicMaterial({ color: 0xb4b8bc }));
     vidroEsp.position.set(lf + c.x, c.y - h, c.z).addScaledVector(nm, 0.0012);
     vidroEsp.quaternion.copy(q);

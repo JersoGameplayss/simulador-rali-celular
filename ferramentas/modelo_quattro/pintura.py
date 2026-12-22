@@ -1,38 +1,57 @@
 """Pintura do Audi Sport quattro S1 E2: atlas de 2048 x 2048 com as vistas planas
-usadas pelo UV da malha (lados, topo, frente, traseira).
+usadas pelo UV da malha (lados, topo, frente, traseira e asa).
 
-Para cada texel acha-se o ponto da carroceria que ele cobre (pela grade do campo
-de distância, a 1 cm) e a cor sai de camadas: base branca, frisos pretos em volta
-dos vidros (pelo campo dos vidros), juntas das portas, capô e tampa, faixas
-vermelha, dourada e preta nas laterais, faixa preta dos faróis, bocas do
-defletor, painel preto entre as lanternas; depois os letreiros e as lentes.
+A pintura é a da equipe de fábrica de 1985 (amarelo e branco), medida nas mesmas
+fotos de estúdio que deram a forma: faixa amarela na cintura e embaixo, miolo
+branco com filetes, faixa preta rebitada na beira dos para-lamas dianteiros,
+alto dos para-lamas amarelo, máscara preta dos faróis, para-choque amarelo,
+listras diagonais laranja, cinza e marrom nos cantos do capô e nas colunas de
+trás, número 5 e os letreiros. Os nomes dos patrocinadores entram em letra
+comum e o emblema da equipe é simplificado.
 
-A pintura segue o estilo branco da equipe de fábrica da Audi Sport em 1985, mas é
-uma interpretação (sem patrocinadores).
+Como se pinta: para cada texel acha-se o ponto da carroceria que ele cobre (pela
+grade do campo de distância, a 1 cm), e a cor sai de regras no espaço do carro
+(em que peça o ponto está e a que altura) mais folhas de decalques projetadas de
+lado, de cima, de frente e de trás. Assim a mesma tinta cai igual nas vistas que
+se encontram numa quina.
 
 Uso: python pintura.py [saida.webp]
+Precisa de numpy, scipy e Pillow, e das fontes Inter e Caladea do sistema.
 """
 import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from scipy import ndimage
 
 import forma
 import gerar
 
 A = gerar.ATLAS
-BRANCO = (238, 238, 233)
-PRETO = (15, 15, 17)
-JUNTA = (70, 72, 76)
-VERMELHO = (190, 16, 34)
-OURO = (196, 154, 48)
-PRATA = (196, 199, 204)
-FONTE_IT = '/usr/share/fonts/truetype/freefont/FreeSansBoldOblique.ttf'
-FONTE = '/usr/share/fonts/truetype/freefont/FreeSansBold.ttf'
+BRANCO = (236, 236, 230)
+AMARELO = (245, 199, 18)
+PRETO = (18, 18, 20)
+LARANJA = (228, 76, 24)
+CINZA = (178, 178, 180)
+MARROM = (66, 46, 46)
+ROSA = (224, 122, 98)
+VINHO = (146, 40, 30)
+VERMELHO = (202, 24, 32)
+OURO = (184, 156, 96)
+AZUL = (22, 72, 168)
+CREME = (232, 222, 188)
+JUNTA = (92, 94, 98)
+PRATA = (190, 192, 196)
+INTER = '/usr/share/fonts/opentype/inter/Inter-'
+F_PRETA, F_PRETA_IT = INTER + 'Black.otf', INTER + 'BlackItalic.otf'
+F_NEGRITO, F_NEGRITO_IT = INTER + 'Bold.otf', INTER + 'BoldItalic.otf'
+F_MEDIA, F_MEDIA_IT = INTER + 'SemiBold.otf', INTER + 'MediumItalic.otf'
+F_SERIFA = '/usr/share/fonts/truetype/crosextra/Caladea-Bold.ttf'
 
 
 # ---------- onde cada texel cai na carroceria ----------
 def primeira(vol, coords, eixo, reverso):
+    """Primeira travessia da superfície ao longo de um eixo da grade (vista de fora)."""
     v = np.moveaxis(vol, eixo, -1)
     c = coords
     if reverso:
@@ -67,201 +86,548 @@ def amostrar(mapa, g0, g1, q0, q1):
 
 
 def pontos_das_regioes():
+    """Para cada região do atlas: X, Y, Z do ponto visto por cada texel e a normal aproximada."""
     xs, ys, zs, vol = gerar.campo_grade()
+    _, _, _, sem_asa = gerar.campo_grade(com_asa=False)
     mapas = {
         'esq': primeira(vol, zs, 2, False), 'dir': primeira(vol, zs, 2, True),
-        'topo': primeira(vol, ys, 1, True),
+        'topo': primeira(sem_asa, ys, 1, True), 'asa': primeira(vol, ys, 1, True),
         'frente': primeira(vol, xs, 0, True), 'tras': primeira(vol, xs, 0, False),
     }
+    SL, ST, SP = gerar.S_LADO, gerar.S_TOPO, gerar.S_PONTA
     pts = {}
     for nome, (c0, l0, c1, l1) in gerar.REGIOES.items():
         cc, ll = np.meshgrid(np.arange(c0, c1) + 0.5, np.arange(l0, l1) + 0.5)
         if nome == 'esq':
-            X, Y = 1.10 - cc / gerar.S_LADO, 1.40 - ll / gerar.S_LADO
-            Z = amostrar(mapas['esq'], xs, ys, X, Y)
+            X, Y = gerar.X_LADO - cc / SL, gerar.Y_LADO - ll / SL
+            Z = amostrar(mapas[nome], xs, ys, X, Y)
+            gl, gc = np.gradient(np.nan_to_num(Z, nan=0.0))
+            n = np.stack([-gc * SL, -gl * SL, -np.ones_like(Z)])          # z = f(x, y), de fora (z < 0)
         elif nome == 'dir':
-            X, Y = cc / gerar.S_LADO - 3.30, 1.40 - (ll - 520) / gerar.S_LADO
-            Z = amostrar(mapas['dir'], xs, ys, X, Y)
+            X, Y = (cc - 1760) / SL + gerar.X_LADO, gerar.Y_LADO - (ll - 520) / SL
+            Z = amostrar(mapas[nome], xs, ys, X, Y)
+            gl, gc = np.gradient(np.nan_to_num(Z, nan=0.0))
+            n = np.stack([-gc * SL, gl * SL, np.ones_like(Z)])
         elif nome == 'topo':
-            X, Z = cc / gerar.S_TOPO - 3.30, (ll - 1040) / gerar.S_TOPO - 0.98
-            Y = amostrar(mapas['topo'], xs, zs, X, Z)
+            X, Z = cc / ST + gerar.X_TOPO, (ll - 1040) / ST - 0.98
+            Y = amostrar(mapas[nome], xs, zs, X, Z)
+            gl, gc = np.gradient(np.nan_to_num(Y, nan=0.0))
+            n = np.stack([-gc * ST, np.ones_like(Y), -gl * ST])
         elif nome == 'frente':
-            Z, Y = 0.98 - cc / gerar.S_PONTA, 0.80 - (ll - 1712) / gerar.S_PONTA
-            X = amostrar(mapas['frente'], ys, zs, Y, Z)
+            Z, Y = 0.98 - cc / SP, gerar.Y_FRENTE - (ll - 1712) / SP
+            X = amostrar(mapas[nome], ys, zs, Y, Z)
+            gl, gc = np.gradient(np.nan_to_num(X, nan=0.0))
+            n = np.stack([np.ones_like(X), gl * SP, gc * SP])
         elif nome == 'tras':
-            Z, Y = (cc - 600) / gerar.S_PONTA - 0.98, 1.25 - (ll - 1712) / gerar.S_PONTA
-            X = amostrar(mapas['tras'], ys, zs, Y, Z)
+            Z, Y = (cc - 600) / SP - 0.98, gerar.Y_TRAS - (ll - 1712) / SP
+            X = amostrar(mapas[nome], ys, zs, Y, Z)
+            gl, gc = np.gradient(np.nan_to_num(X, nan=0.0))
+            n = np.stack([-np.ones_like(X), -gl * SP, gc * SP])
         else:   # asa vista de cima
-            X, Z = -2.70 - (ll - 1712) / gerar.S_TOPO, (cc - 1200) / gerar.S_TOPO - 0.98
-            Y = amostrar(mapas['topo'], xs, zs, X, Z)
-        pts[nome] = (X, Y, Z)
+            Z, X = (cc - 1200) / ST - 0.98, gerar.X_ASA - (ll - 1712) / ST
+            Y = amostrar(mapas[nome], xs, zs, X, Z)
+            gl, gc = np.gradient(np.nan_to_num(Y, nan=0.0))
+            n = np.stack([gl * ST, np.ones_like(Y), -gc * ST])
+        n = n / np.linalg.norm(n, axis=0)
+        pts[nome] = (X, Y, Z, n)
     return pts
 
 
-# ---------- camadas de cor ----------
-def faixa(img, m, cor):
-    img[m] = cor
+# ---------- folhas de decalques ----------
+RF = 1000.0   # px por metro das folhas
 
 
-def linha(v, alvo, meia=0.0016):
-    return np.abs(v - alvo) < meia
+def glifo(txt, fonte, tam=220, espaco=0.0):
+    """Máscara do texto recortada na tinta. espaco: folga entre letras (fração do corpo)."""
+    f = ImageFont.truetype(fonte, tam)
+    larg = int(sum(f.getlength(c) for c in txt) + espaco * tam * len(txt) + tam)
+    im = Image.new('L', (larg, int(tam * 1.7)), 0)
+    d = ImageDraw.Draw(im)
+    x = tam * 0.3
+    for c in txt:
+        d.text((x, tam * 0.25), c, font=f, fill=255)
+        x += f.getlength(c) + espaco * tam
+    return im.crop(im.getbbox())
 
 
-def pintar_regiao(nome, X, Y, Z):
-    h, w = X.shape
-    img = np.empty((h, w, 3), np.uint8)
-    img[:] = BRANCO
+def tinta(mascara, cor):
+    im = Image.new('RGBA', mascara.size, tuple(cor) + (0,))
+    im.putalpha(mascara)
+    return im
+
+
+class Folha:
+    """Desenho num plano do carro: a é a coordenada horizontal e b a vertical (em metros)."""
+
+    def __init__(self, a0, a1, b0, b1, inv_a, inv_b):
+        self.a0, self.a1, self.b0, self.b1, self.inv_a, self.inv_b = a0, a1, b0, b1, inv_a, inv_b
+        self.img = Image.new('RGBA', (int(round((a1 - a0) * RF)), int(round((b1 - b0) * RF))), (0, 0, 0, 0))
+        self.d = ImageDraw.Draw(self.img)
+        self._pronta = None
+
+    def px(self, a, b):
+        c = (self.a1 - a) * RF if self.inv_a else (a - self.a0) * RF
+        l = (self.b1 - b) * RF if self.inv_b else (b - self.b0) * RF
+        return c, l
+
+    def _pts(self, pts):
+        return [self.px(a, b) for a, b in pts]
+
+    def poligono(self, pts, cor):
+        self.d.polygon(self._pts(pts), fill=tuple(cor) + (255,))
+
+    def linha(self, pts, cor, larg):
+        self.d.line(self._pts(pts), fill=tuple(cor) + (255,), width=max(1, int(round(larg * RF))), joint='curve')
+
+    def elipse(self, centro, ra, rb, cor, contorno=None, larg=0.0):
+        c, l = self.px(*centro)
+        self.d.ellipse([c - ra * RF, l - rb * RF, c + ra * RF, l + rb * RF], fill=tuple(cor) + (255,) if cor else None,
+                       outline=tuple(contorno) + (255,) if contorno else None, width=max(1, int(round(larg * RF))))
+
+    def ret(self, a0, a1, b0, b1, cor, raio=0.0, contorno=None, larg=0.0):
+        (c0, l0), (c1, l1) = self.px(a0, b0), self.px(a1, b1)
+        self.d.rounded_rectangle([min(c0, c1), min(l0, l1), max(c0, c1), max(l0, l1)], radius=raio * RF,
+                                 fill=tuple(cor) + (255,) if cor else None,
+                                 outline=tuple(contorno) + (255,) if contorno else None, width=max(1, int(round(larg * RF))))
+
+    def malha(self, pts, **kw):
+        """Polígono preenchido com tela metálica."""
+        P = self._pts(pts)
+        x0, y0 = int(min(p[0] for p in P)), int(min(p[1] for p in P))
+        x1, y1 = int(max(p[0] for p in P)) + 1, int(max(p[1] for p in P)) + 1
+        m = Image.new('L', (x1 - x0, y1 - y0), 0)
+        ImageDraw.Draw(m).polygon([(x - x0, y - y0) for x, y in P], fill=255)
+        t = tela(x1 - x0, y1 - y0, **kw)
+        t.putalpha(m)
+        self.img.alpha_composite(t, (x0, y0))
+
+    def colar(self, im, centro, larg, alt, girar=0):
+        """Cola uma imagem RGBA de pé, com largura e altura em metros, girada (anti-horário)."""
+        im = im.resize((max(2, int(round(larg * RF))), max(2, int(round(alt * RF)))), Image.LANCZOS)
+        if girar:
+            im = im.rotate(girar, expand=True, resample=Image.BICUBIC)
+        c, l = self.px(*centro)
+        self.img.alpha_composite(im, (int(round(c - im.width / 2)), int(round(l - im.height / 2))))
+
+    def texto(self, txt, centro, larg, alt, cor, fonte, girar=0, espaco=0.0):
+        """Texto esticado para caber na caixa larg x alt (medida da tinta nas fotos)."""
+        self.colar(tinta(glifo(txt, fonte, espaco=espaco), cor), centro, larg, alt, girar)
+
+    def amostrar(self, a, b):
+        """RGB pré-multiplicado e alfa da folha nos pontos (a, b)."""
+        if self._pronta is None:
+            arr = np.asarray(self.img.filter(ImageFilter.GaussianBlur(0.9)), np.float32) / 255.0
+            arr[..., :3] *= arr[..., 3:]
+            self._pronta = arr
+        c, l = self.px(a, b)
+        coords = np.stack([np.ravel(l) - 0.5, np.ravel(c) - 0.5])
+        out = [ndimage.map_coordinates(self._pronta[..., k], coords, order=1, mode='constant', cval=0.0) for k in range(4)]
+        forma_ = np.shape(a)
+        return np.stack([o.reshape(forma_) for o in out[:3]], -1), out[3].reshape(forma_)
+
+
+def emblema(tam=900):
+    """Emblema da equipe, simplificado: triângulo vermelho com filetes dourados, base oval,
+    coroa e as letras. Proporção 0,50 x 0,48 (largura x altura)."""
+    W, H = tam, int(tam * 0.96)
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    u = W / 0.50
+
+    def p(x, y):
+        return x * u, H - y * u
+
+    def elip(cx, cy, rx, ry, cor):
+        (a, b), (c, e) = p(cx - rx, cy + ry), p(cx + rx, cy - ry)
+        d.ellipse([a, b, c, e], fill=cor)
+
+    d.polygon([p(0.012, 0.085), p(0.488, 0.085), p(0.25, 0.415)], fill=OURO + (255,))
+    d.polygon([p(0.045, 0.085), p(0.455, 0.085), p(0.25, 0.372)], fill=(244, 240, 226, 255))
+    d.polygon([p(0.062, 0.085), p(0.438, 0.085), p(0.25, 0.350)], fill=VERMELHO + (255,))
+    elip(0.25, 0.066, 0.25, 0.066, VERMELHO + (255,))
+    elip(0.25, 0.066, 0.232, 0.052, (244, 240, 226, 255))
+    elip(0.25, 0.066, 0.224, 0.046, VERMELHO + (255,))
+    # coroa
+    for dx, r in ((-0.045, 0.026), (0.045, 0.026), (0.0, 0.034)):
+        elip(0.25 + dx, 0.430, r, r, VERMELHO + (255,))
+    d.rectangle([*p(0.185, 0.412), *p(0.315, 0.394)], fill=OURO + (255,))
+    elip(0.25, 0.470, 0.009, 0.009, OURO + (255,))
+    # letras
+    g = glifo('HB', F_SERIFA, tam=300)
+    lw, lh = int(0.235 * u), int(0.170 * u)
+    g = g.resize((lw, lh), Image.LANCZOS)
+    borda = g.filter(ImageFilter.MaxFilter(2 * max(1, int(0.004 * u)) + 1))
+    cx, cy = p(0.25, 0.212)
+    for m, cor in ((borda, PRETO), (g, (248, 246, 240))):
+        im.paste(Image.new('RGBA', m.size, cor + (255,)), (int(cx - lw / 2), int(cy - lh / 2)), m)
+    return im
+
+
+def bandeira(cores):
+    """Cruz nórdica: (fundo, cruz)."""
+    im = Image.new('RGBA', (180, 110), cores[0] + (255,))
+    d = ImageDraw.Draw(im)
+    d.rectangle([50, 0, 80, 110], fill=cores[1] + (255,))
+    d.rectangle([0, 40, 180, 70], fill=cores[1] + (255,))
+    return im
+
+
+def arredondar(pts, r, fechado):
+    """Linha quebrada com os cantos em arco (curva de Bézier quadrática em cada canto)."""
+    n = len(pts)
+    saida = []
+    for i in range(n):
+        p = np.array(pts[i], float)
+        if not fechado and (i == 0 or i == n - 1):
+            saida.append(tuple(p))
+            continue
+        a, b = np.array(pts[(i - 1) % n], float), np.array(pts[(i + 1) % n], float)
+        ta, tb = (a - p), (b - p)
+        ra, rb = min(r, np.linalg.norm(ta) / 2), min(r, np.linalg.norm(tb) / 2)
+        pa, pb = p + ta / np.linalg.norm(ta) * ra, p + tb / np.linalg.norm(tb) * rb
+        for t in np.linspace(0, 1, 9):
+            saida.append(tuple((1 - t) ** 2 * pa + 2 * t * (1 - t) * p + t * t * pb))
+    if fechado:
+        saida.append(saida[0])
+    return saida
+
+
+def letreiro_quattro(alt_x=110):
+    """O letreiro da lateral: letras largas de cantos redondos em traço vazado (contorno
+    preto, miolo amarelo), desenhadas por caminhos. Altura-x de 100 unidades."""
+    u = alt_x / 100.0
+    W, G, asc, desc, r = 250, 46, 22, 36, 42
+    fora, dentro = 36, 18
+    larguras = dict(q=W, u=W, a=W, t=176, r=176, o=W)
+    txt = 'quattro'
+    total = sum(larguras[c] for c in txt) + G * (len(txt) - 1)
+    m = fora
+    im = Image.new('RGBA', (int((total + 2 * m) * u), int((100 + asc + desc + 2 * m) * u)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    caminhos = []
+    x = 0
+    for c in txt:
+        w = larguras[c]
+        if c == 'q':
+            caminhos.append(arredondar([(x, 0), (x + w, 0), (x + w, 100), (x, 100)], r, True))
+            caminhos.append([(x + w, 50), (x + w, 100 + desc)])
+        elif c == 'u':
+            caminhos.append(arredondar([(x, 0), (x, 100), (x + w, 100), (x + w, 0)], r, False))
+        elif c == 'a':
+            caminhos.append(arredondar([(x, 0), (x + w, 0), (x + w, 100), (x, 100)], r, True))
+            caminhos.append([(x + w, 45), (x + w, 100)])
+        elif c == 't':
+            caminhos.append(arredondar([(x + 58, -asc), (x + 58, 100), (x + w, 100)], r, False))
+            caminhos.append([(x, 0), (x + w, 0)])
+        elif c == 'r':
+            caminhos.append(arredondar([(x, 100), (x, 0), (x + w, 0)], r, False))
+        else:
+            caminhos.append(arredondar([(x, 0), (x + w, 0), (x + w, 100), (x, 100)], r, True))
+        x += w + G
+    for larg, cor in ((fora, PRETO), (dentro, AMARELO)):
+        for cam in caminhos:
+            pts = [((px + m) * u, (py + asc + m) * u) for px, py in cam]
+            d.line(pts, fill=cor + (255,), width=int(larg * u), joint='curve')
+            raio = larg * u / 2
+            for (cx, cy) in (pts[0], pts[-1]):
+                d.ellipse([cx - raio, cy - raio, cx + raio, cy + raio], fill=cor + (255,))
+    return im.crop(im.getbbox())
+
+
+def tela(larg, alt, passo=9, fundo=(52, 54, 58), fio=(168, 170, 174)):
+    """Tela metálica (furos escuros entre fios claros), já no tamanho da folha: o passo de
+    9 mm dá uns três texels do atlas por furo, sem moiré."""
+    im = Image.new('RGBA', (larg, alt), fio + (255,))
+    d = ImageDraw.Draw(im)
+    for j, y in enumerate(range(0, alt + passo, passo)):
+        for x in range(-(passo // 2) * (j % 2), larg + passo, passo):
+            d.ellipse([x + 1, y + 1, x + passo - 3, y + passo - 3], fill=fundo + (255,))
+    return im
+
+
+# curvas da pintura no para-lama dianteiro (medidas na foto de lado)
+BANDA_BAIXO = forma.curva([(0.966, 0.285), (0.932, 0.309), (0.784, 0.416), (0.684, 0.490), (0.584, 0.579), (0.485, 0.650),
+                           (0.385, 0.694), (0.291, 0.723), (0.180, 0.760), (-0.255, 0.762)])
+X_FIM_BANDA = -0.245
+
+
+def linha_baixo(X):
+    """Alto da faixa amarela de baixo: reta até a frente da roda, depois desce até o lábio."""
+    return 0.484 - 0.331 * np.maximum(X - 0.42, 0)
+
+
+def folhas_de_lado():
+    """Uma folha para cada lado (vista de fora: os letreiros se leem direito nos dois)."""
+    saida = {}
+    em = emblema()
+    quattro = letreiro_quattro()
+    for s in (-1, 1):
+        F = Folha(-3.25, 1.02, 0.18, 1.46, s < 0, True)
+        # juntas da porta
+        for x in forma.X_PORTA:
+            F.linha([(x, 0.392), (x, 0.947)], JUNTA, 0.004)
+        F.linha([(forma.X_PORTA[0], 0.392), (forma.X_PORTA[1], 0.392)], JUNTA, 0.004)
+        # maçaneta e fechadura
+        F.ret(-1.607, -1.588, 0.655, 0.715, PRETO, 0.006)
+        F.elipse((-1.596, 0.757), 0.009, 0.009, PRETO)
+        # número e emblemas
+        F.texto('5', (-0.735, 0.625), 0.132, 0.220, PRETO, F_PRETA)
+        F.colar(em, (-1.300, 0.650), 0.500, 0.480)
+        F.colar(em, (0.585, 0.455), 0.290, 0.278)
+        # pneus, bancos, turbo, rolamentos, amortecedores
+        # (um pouco acima e atrás do que na foto: as caixas de roda do modelo são maiores, para a suspensão de terra)
+        F.texto('MICHELIN', (-0.305, 0.733), 0.290, 0.036, PRETO, F_PRETA, espaco=0.06)
+        F.texto('MICHELIN', (-2.200, 0.767), 0.300, 0.034, PRETO, F_PRETA, espaco=0.06)
+        F.texto('RECARO', (-2.760, 0.760), 0.300, 0.050, PRETO, F_MEDIA)
+        F.poligono([(-2.640, 0.648), (-2.690, 0.648), (-2.665, 0.698)], PRETO)
+        F.poligono([(-2.650, 0.654), (-2.680, 0.654), (-2.665, 0.685)], BRANCO)
+        F.texto('Turbolader', (-2.790, 0.697), 0.165, 0.027, PRETO, F_MEDIA_IT)
+        F.ret(-2.910, -2.610, 0.525, 0.615, AZUL)
+        F.texto('SKF', (-2.760, 0.570), 0.235, 0.056, (240, 242, 246), F_PRETA)
+        for k, letra in enumerate('BOGE'):
+            # em cada folha a leitura vai da esquerda de quem olha para a direita
+            x0 = (-2.625 - k * 0.069) if s < 0 else (-2.890 + k * 0.069)
+            xa, xb = (x0, x0 - 0.062) if s < 0 else (x0, x0 + 0.062)
+            inc = 0.008 * (-1 if s < 0 else 1)
+            F.poligono([(xa + inc, 0.910), (xb + inc, 0.910), (xb - inc, 0.866), (xa - inc, 0.866)], PRETO)
+            F.texto(letra, ((xa + xb) / 2, 0.888), 0.034, 0.030, (240, 240, 236), F_PRETA)
+        F.colar(quattro, (-2.063, 0.872), 0.650, 0.062)
+        # tampa do tanque (só à esquerda)
+        if s < 0:
+            F.ret(-2.596, -2.413, 0.843, 0.948, None, 0.010, JUNTA, 0.003)
+        # soleira
+        F.texto('BOSCH', (-0.850, 0.335), 0.240, 0.025, PRETO, F_PRETA, espaco=0.10)
+        F.texto('fuel injection', (-1.280, 0.333), 0.540, 0.031, PRETO, F_PRETA_IT)
+        # tripulação e bandeiras
+        F.texto('Hannu Mikkola', (-0.665, 0.858), 0.290, 0.028, PRETO, F_NEGRITO_IT)
+        F.texto('Arne Hertz', (-0.628, 0.813), 0.215, 0.027, PRETO, F_NEGRITO_IT)
+        F.colar(bandeira(((250, 250, 250), (0, 53, 128))), (-0.447, 0.853), 0.045, 0.027)
+        F.colar(bandeira(((0, 106, 167), (254, 204, 2))), (-0.447, 0.809), 0.045, 0.027)
+        # rebites da faixa preta e do lábio
+        for x in np.arange(0.90, -0.23, -0.108):
+            F.elipse((x, float(BANDA_BAIXO(x)) + 0.013), 0.0048, 0.0048, (74, 76, 80))
+        for x in np.arange(0.84, -0.23, -0.216):
+            F.elipse((x, float(forma.GUIA_FORA(x)) - 0.013), 0.0048, 0.0048, (74, 76, 80))
+        for x in (0.955, 0.865, 0.755, 0.645, 0.530, 0.415):
+            F.elipse((x, 0.290), 0.0055, 0.0055, (60, 52, 30))
+        F.linha([(0.966, 0.303), (0.400, 0.303)], (150, 120, 20), 0.003)
+        # parafusos das orelhas e das placas da asa
+        for p in ((-2.715, 1.268), (-2.830, 1.262), (-2.940, 1.268), (-2.995, 1.283), (-3.030, 1.312), (-3.048, 1.362)):
+            F.elipse(p, 0.008, 0.008, (120, 122, 126))
+        for p in ((-2.640, 1.130), (-2.800, 1.060), (-2.960, 1.040), (-3.020, 1.160), (-2.760, 1.215)):
+            F.elipse(p, 0.006, 0.006, (150, 152, 156))
+        saida[s] = F
+    return saida
+
+
+# listras diagonais do capô: X das beiras em função de |z| (medidas na foto de frente e na de lado)
+def _l(z0, x0, z1, x1):
+    return lambda z: x0 + (x1 - x0) * (z - z0) / (z1 - z0)
+
+
+L0, L1 = _l(0.26, 0.05, 0.715, 0.37), _l(0.26, -0.05, 0.715, 0.25)
+L2, L3 = _l(0.26, -0.25, 0.715, 0.03), _l(0.26, -0.39, 0.715, -0.33)
+
+
+def folha_de_cima():
+    F = Folha(-3.25, 1.02, -0.99, 0.99, False, False)
+    zc = forma.Z_VINCO
+    em = emblema()
+    for s in (-1, 1):
+        def q(a, za, b, zb):
+            return [(a(za), s * za), (a(zb), s * zb), (b(zb), s * zb), (b(za), s * za)]
+        F.poligono(q(L0, 0.255, L1, zc), LARANJA)
+        F.poligono(q(L1, 0.400, L2, zc), CINZA)
+        F.poligono(q(L2, 0.260, L3, zc), MARROM)
+        # grelhas no pé do para-brisa
+        F.ret(-0.260, -0.100, s * 0.140, s * 0.390, (150, 152, 156))
+        for x in np.arange(-0.250, -0.105, 0.012):
+            F.linha([(x, s * 0.146), (x, s * 0.384)], (84, 86, 90), 0.004)
+        # juntas do capô
+        F.linha([(0.745, s * 0.622), (0.320, s * 0.658), (-0.090, s * 0.692), (-0.415, s * 0.712)], JUNTA, 0.004)
+        # telas em trapézio e emblemas
+        F.malha([(0.515, s * 0.050), (0.515, s * 0.230), (0.293, s * 0.161), (0.293, s * 0.094)])
+        F.colar(em, (0.400, s * 0.355), 0.190, 0.182, girar=90)
+        # pinos do capô
+        F.elipse((0.540, s * 0.570), 0.013, 0.013, (170, 172, 176), (60, 62, 66), 0.003)
+        # alto dos para-lamas: de fora para dentro
+        g = 180 if s < 0 else 0
+        F.texto('Castrol', (0.530, s * 0.790), 0.250, 0.086, PRETO, F_PRETA_IT, girar=g)
+        F.texto('Audi Sport', (0.150, s * 0.800), 0.310, 0.078, PRETO, F_NEGRITO, girar=g)
+        # grelha de lâminas no ombro dos para-lamas traseiros
+        F.ret(-2.916, -2.400, s * 0.742, s * 0.908, (44, 46, 50), 0.012, PRATA, 0.006)
+        for z in np.arange(0.764, 0.900, 0.027):
+            F.linha([(-2.900, s * z), (-2.416, s * z)], PRATA, 0.011)
+        for x in np.arange(-2.850, -2.44, 0.066):
+            F.linha([(x, s * 0.750), (x, s * 0.900)], PRATA, 0.005)
+    F.linha([(-0.415, -0.712), (-0.415, 0.712)], JUNTA, 0.004)
+    # telas do meio, placa, oval e a tela retangular do lado direito
+    F.malha([(0.283, -0.067), (0.283, 0.067), (0.428, 0.0)])
+    F.malha([(0.590, 0.215), (0.735, 0.215), (0.735, 0.420), (0.590, 0.420)])
+    F.ret(0.170, 0.270, -0.258, 0.258, (244, 244, 240), 0.006, PRETO, 0.005)
+    F.texto('IN-YN 31', (0.220, 0.0), 0.440, 0.068, PRETO, F_NEGRITO, girar=90, espaco=0.10)
+    F.elipse((0.637, 0.0), 0.118, 0.197, VINHO)
+    F.elipse((0.637, 0.0), 0.107, 0.186, None, (240, 238, 230), 0.004)
+    F.texto('Audi', (0.637, 0.0), 0.255, 0.092, (244, 242, 236), F_PRETA, girar=90)
+    F.elipse((0.638, 0.0), 0.013, 0.013, (170, 172, 176), (60, 62, 66), 0.003)
+    # teto: oval e emblema (lidos de frente, como no capô)
+    F.elipse((-1.250, 0.0), 0.105, 0.175, VINHO)
+    F.elipse((-1.250, 0.0), 0.095, 0.165, None, (240, 238, 230), 0.004)
+    F.texto('Audi', (-1.250, 0.0), 0.225, 0.082, (244, 242, 236), F_PRETA, girar=90)
+    F.colar(em, (-1.620, 0.0), 0.220, 0.211, girar=90)
+    return F
+
+
+def folha_da_frente():
+    F = Folha(-0.99, 0.99, 0.18, 1.46, True, True)
+    F.texto('MICHELIN', (0.0, 0.398), 0.640, 0.062, PRETO, F_PRETA, espaco=0.06)
+    em = emblema()
+    for s in (-1, 1):
+        F.colar(em, (s * 0.550, 0.395), 0.180, 0.172)
+    return F
+
+
+def folha_de_tras():
+    F = Folha(-0.99, 0.99, 0.18, 1.46, False, True)
+    # asa: filete amarelo e o nome da equipe na face de trás do plano de cima
+    F.linha([(-0.640, 1.266), (0.640, 1.266)], AMARELO, 0.007)
+    F.texto('HB Audi TEAM', (0.0, 1.216), 0.720, 0.052, PRETO, F_PRETA_IT)
+    # caixa de baixo: placa e emblema
+    F.ret(-0.580, -0.060, 0.990, 1.100, (244, 244, 240), 0.006, PRETO, 0.005)
+    F.texto('IN-YN 31', (-0.320, 1.045), 0.440, 0.068, PRETO, F_NEGRITO, espaco=0.10)
+    F.colar(emblema(), (0.360, 1.040), 0.150, 0.144)
+    # para-choque: chapa furada e os dois fechos
+    F.malha([(-0.585, 0.535), (0.585, 0.535), (0.585, 0.631), (-0.585, 0.631)], passo=11, fundo=(70, 72, 76), fio=(186, 188, 192))
+    for z in (-0.110, 0.110):
+        F.ret(z - 0.034, z + 0.034, 0.634, 0.656, PRETO, 0.005)
+    return F
+
+
+# ---------- regras de cor no espaço do carro ----------
+def sobre(cor, m, c):
+    a = np.asarray(m, np.float32)[..., None]
+    cor *= 1 - a
+    cor += a * np.asarray(c, np.float32)
+
+
+def acima(v, v0, px):
+    return np.clip((v - v0) / px + 0.5, 0, 1)
+
+
+def entre(v, v0, v1, px):
+    return acima(v, v0, px) * (1 - acima(v, v1, px))
+
+
+def faixas_lado(cor, Y, m, px, alto, baixo):
+    """Lateral onde m: amarelo acima de `alto` e abaixo de `baixo`, com os filetes."""
+    sobre(cor, m * acima(Y, alto, px), AMARELO)
+    sobre(cor, m * entre(Y, alto - 0.009, alto - 0.005, px), ROSA)
+    sobre(cor, m * entre(Y, alto - 0.022, alto - 0.013, px), AMARELO)
+    sobre(cor, m * entre(Y, baixo + 0.013, baixo + 0.022, px), AMARELO)
+    sobre(cor, m * entre(Y, baixo + 0.005, baixo + 0.009, px), ROSA)
+    sobre(cor, m * (1 - acima(Y, baixo, px)), AMARELO)
+
+
+def pintar(nome, X, Y, Z, N, folhas, px):
     valido = ~(np.isnan(X) | np.isnan(Y) | np.isnan(Z))
     X = np.nan_to_num(X, nan=9.0)
     Y = np.nan_to_num(Y, nan=9.0)
     Z = np.nan_to_num(Z, nan=9.0)
     az = np.abs(Z)
-    lado = nome in ('esq', 'dir')
-    if lado:
-        # faixas da lateral (de baixo para cima: preta, vermelha, dourada), do bico à traseira
-        faixa(img, (Y > 0.452) & (Y < 0.462), PRETO)
-        faixa(img, (Y > 0.468) & (Y < 0.540), VERMELHO)
-        faixa(img, (Y > 0.548) & (Y < 0.562), OURO)
-        # saias pretas e soleira
-        faixa(img, (Y < 0.304) & (X < -0.52) & (X > -1.70), PRETO)
-        # juntas da porta e maçaneta
-        faixa(img, linha(X, -0.523) & (Y > 0.30) & (Y < 0.945), JUNTA)
-        faixa(img, linha(X, -1.716) & (Y > 0.30) & (Y < 0.958), JUNTA)
-        faixa(img, (X > -1.575) & (X < -1.455) & (Y > 0.862) & (Y < 0.884), PRETO)
-        faixa(img, (X > -1.570) & (X < -1.460) & (Y > 0.879) & (Y < 0.882), (120, 122, 126))
-        # coluna do meio preta
-        faixa(img, (X < -1.736) & (X > -1.814) & (Y > 0.950) & (Y < 1.300), PRETO)
-        # bocal de combustível no para-lama de trás (lado direito)
-        if nome == 'dir':
-            faixa(img, (X + 2.80) ** 2 + (Y - 0.80) ** 2 < 0.045 ** 2, (205, 206, 204))
-            faixa(img, np.abs(np.hypot(X + 2.80, Y - 0.80) - 0.045) < 0.0018, JUNTA)
-    if nome == 'topo':
-        # juntas do capô e da tampa do porta-malas
-        faixa(img, linha(az, 0.780) & (X > -0.49) & (X < 0.935), JUNTA)
-        faixa(img, linha(X, -0.490) & (az < 0.780), JUNTA)
-        faixa(img, linha(az, 0.705) & (X < -2.64) & (X > -3.15), JUNTA)
-        faixa(img, linha(X, -2.640) & (az < 0.705), JUNTA)
-        # entrada de ar dos radiadores na tampa, sob a asa
-        faixa(img, (X < -2.74) & (X > -2.98) & (az < 0.62), (24, 24, 26))
-        for k in range(12):
-            faixa(img, linha(X, -2.75 - k * 0.02, 0.003) & (az < 0.60), (58, 59, 62))
-        # placa do rali no capô
-        faixa(img, (X > 0.48) & (X < 0.80) & (az < 0.25), (250, 250, 248))
-        borda = ((X > 0.48) & (X < 0.80) & (az < 0.25)) & ~((X > 0.495) & (X < 0.785) & (az < 0.235))
-        faixa(img, borda, VERMELHO)
-    if nome == 'frente':
-        # faixa preta dos faróis e da grade
-        faixa(img, (Y > 0.508) & (Y < 0.712) & (az < 0.79), PRETO)
-        # bocas do defletor: fundo preto com tela
-        for zc, hz, yc, hy in forma.BOCAS:
-            m = (np.abs(Z - zc) < hz - 0.004) & (np.abs(Y - yc) < hy - 0.004)
-            faixa(img, m, (12, 12, 13))
-            tela = m & ((np.mod(Z * 90 + Y * 90, 1) < 0.22) | (np.mod(Z * 90 - Y * 90, 1) < 0.22))
-            faixa(img, tela, (44, 45, 48))
-        faixa(img, Y < 0.168, PRETO)
-    if nome == 'tras':
-        # painel preto entre as lanternas, para-choque de baixo e junta da tampa
-        faixa(img, (Y > 0.730) & (Y < 0.915) & (az < 0.768), PRETO)
-        faixa(img, (Y < 0.330), PRETO)
-        faixa(img, linha(Y, 0.928) & (az < 0.705), JUNTA)
-        # faixas continuam na traseira, cortadas pela placa
-        placa = (az < 0.26) & (Y > 0.40) & (Y < 0.53)
-        faixa(img, (Y > 0.452) & (Y < 0.462) & ~placa, PRETO)
-        faixa(img, (Y > 0.468) & (Y < 0.540) & ~placa, VERMELHO)
-        faixa(img, (Y > 0.548) & (Y < 0.562) & ~placa, OURO)
-        faixa(img, placa, (248, 248, 246))
-        faixa(img, placa & ~((az < 0.25) & (Y > 0.41) & (Y < 0.52)), PRETO)
-    if nome == 'asa':
-        faixa(img, X < -3.250, PRETO)                     # borda de fuga
-        faixa(img, (X < -2.875) & (X > -2.882), VERMELHO)
-        img[~valido] = BRANCO
-        return img
-    # frisos pretos em volta dos vidros (o vidro mesmo é outra peça)
+    cor = np.empty(X.shape + (3,), np.float32)
+    cor[:] = BRANCO
+    peca = forma.peca_de(X, Y, Z)
+    miolo, estufa, plf, plt, saia, asa = (peca == k for k in range(6))
+
+    # para-lamas dianteiros: alto amarelo, faixa preta na beira, branco e a faixa amarela de baixo
+    gf = forma.GUIA_FORA(X)
+    fora = plf & (Y < gf + 0.004) & (az > forma.larg_plf(X) - 0.020)     # face de fora; o resto é o alto e a rampa
+    topo = plf & ~fora
+    sobre(cor, topo * acima(Y, 0.682, px), AMARELO)
+    sobre(cor, topo * entre(Y, 0.671, 0.676, px), ROSA)
+    sobre(cor, topo * entre(Y, 0.657, 0.666, px), AMARELO)
+    atras = X < X_FIM_BANDA
+    lb = linha_baixo(X)
+    faixas_lado(cor, Y, fora & atras, px, 0.800, 0.484)
+    faixas_lado(cor, Y, fora & ~atras, px, 9.0, lb)
+    # o lábio amarelo dá a volta no canto da frente (rampa e quina do para-lama), por baixo da faixa preta
+    sobre(cor, (plf & ~fora) * (1 - acima(Y, 0.303, px)), AMARELO)
+    sobre(cor, (fora & ~atras) * acima(Y, BANDA_BAIXO(X), px), PRETO)
+
+    # portas e soleira
+    porta = miolo & (X < -0.47) & (X > -1.66) & (az > 0.60)
+    faixas_lado(cor, Y, porta, px, 0.800, 0.484)
+    sobre(cor, saia, AMARELO)
+
+    # para-lamas traseiros: as faixas sobem 1,2 cm; o ombro (em cima) fica branco
+    faixas_lado(cor, Y, plt & (Y < 0.9535), px, 0.812, 0.496)
+
+    # bico: máscara preta dos faróis, para-choque amarelo, defletor branco e o lábio amarelo
+    bico = miolo & (X > 0.60) & (Y < 0.806)
+    sobre(cor, bico * entre(Y, 0.624, 0.787, px), PRETO)
+    sobre(cor, bico * entre(Y, 0.578, 0.624, px), AMARELO)
+    sobre(cor, bico * (1 - acima(Y, 0.303, px)), AMARELO)
+
+    # traseira: filete amarelo no alto do painel e a saia amarela embaixo do para-choque
+    tras = miolo & (X < -2.40)
+    sobre(cor, (tras & (X < -2.85)) * entre(Y, 0.915, 0.958, px), AMARELO)
+    sobre(cor, tras * (1 - acima(Y, 0.505, px)), AMARELO)
+
+    # estufa: listras diagonais nas colunas de trás e os frisos pretos dos vidros
+    st = X + 0.52 * Y - 0.80 * az
+    col = estufa & (X < -1.90) & (Y > 0.992) & (az > 0.25)
+    sobre(cor, col * entre(st, -1.896, -1.766, px), LARANJA)
+    sobre(cor, col * entre(st, -2.140, -1.896, px), CINZA)
+    sobre(cor, col * entre(st, -2.510, -2.140, px), MARROM)
     v = forma.vidro(X, Y, Z)
-    faixa(img, (v < 0.015) & (Y > 0.93) & (Y < 1.33), PRETO)
+    sobre(cor, ((estufa | miolo) & (Y > 0.940) & (X < -0.36)) * (1 - acima(v, 0.022, px)), PRETO)
+
+    # asa: borda creme das orelhas
+    orelha = forma.poligono(X, Y, forma.ORELHA)
+    sobre(cor, (asa & (Y > 1.20) & (np.abs(az - forma.Z_PLACA) < 0.05) & (orelha < 0.015)) * acima(orelha, -0.028, px), CREME)
+
+    # folhas de decalques, cada uma só onde a superfície olha para o lado dela
+    def colar(F, a, b, m):
+        rgb, alfa = F.amostrar(a, b)
+        alfa = alfa * m
+        cor[:] = cor * (1 - alfa[..., None]) + rgb * 255.0 * m[..., None]
+
+    nx, ny, nz = N
+    lateral = (np.abs(nz) > 0.30) & (az > 0.60) & ~estufa
+    colar(folhas['lado'][-1], X, Y, (lateral & (Z < 0)).astype(np.float32))
+    colar(folhas['lado'][1], X, Y, (lateral & (Z > 0)).astype(np.float32))
+    colar(folhas['cima'], X, Z, ((ny > 0.30) & ~asa).astype(np.float32))
+    colar(folhas['frente'], Z, Y, ((nx > 0.35) & miolo & (X > 0.78)).astype(np.float32))
+    colar(folhas['tras'], Z, Y, ((nx < -0.35) & (X < -2.90) & (miolo | asa)).astype(np.float32))
+
     # poeira de estrada de terra embaixo
-    if nome != 'topo':
-        p = np.clip((0.42 - Y) / 0.30, 0, 1) ** 1.5 * 0.30
-        img[:] = (img * (1 - p[..., None]) + np.array([150, 128, 98]) * p[..., None]).astype(np.uint8)
-    img[~valido] = BRANCO
+    p = (np.clip((0.44 - Y) / 0.28, 0, 1) ** 1.5 * 0.26)[..., None]
+    cor[:] = cor * (1 - p) + np.array([150, 128, 98], np.float32) * p
+
+    img = np.clip(cor + 0.5, 0, 255).astype(np.uint8)
+    # fora da silhueta: repete a cor do texel pintado mais próximo (evita emendas claras)
+    if not valido.all() and valido.any():
+        idx = ndimage.distance_transform_edt(~valido, return_distances=False, return_indices=True)
+        img = img[idx[0], idx[1]]
     return img
-
-
-# ---------- letreiros e lentes (desenhados por cima) ----------
-def texto(img, txt, centro, alt, cor, fonte=FONTE_IT, girar=0, esticar=1.0):
-    f = ImageFont.truetype(fonte, int(alt * 1.35))
-    x0, y0, x1, y1 = f.getbbox(txt)
-    cam = Image.new('L', (x1 - x0 + 8, y1 - y0 + 8), 0)
-    ImageDraw.Draw(cam).text((4 - x0, 4 - y0), txt, font=f, fill=255)
-    if esticar != 1.0:
-        cam = cam.resize((int(cam.width * esticar), cam.height), Image.LANCZOS)
-    if girar:
-        cam = cam.rotate(girar, expand=True, resample=Image.BICUBIC)
-    cx, cy = centro
-    img.paste(Image.new('RGB', cam.size, cor), (int(cx - cam.width / 2), int(cy - cam.height / 2)), cam)
-
-
-def argolas(d, cx, cy, r, cor, larg):
-    """As quatro argolas (desenho simples)."""
-    passo = r * 1.42
-    for k in range(4):
-        x = cx + (k - 1.5) * passo
-        d.ellipse([x - r, cy - r, x + r, cy + r], outline=cor, width=larg)
-
-
-def px_esq(X, Y):
-    return (1.10 - X) * gerar.S_LADO, (1.40 - Y) * gerar.S_LADO
-
-
-def px_dir(X, Y):
-    return (X + 3.30) * gerar.S_LADO, 520 + (1.40 - Y) * gerar.S_LADO
-
-
-def px_frente(Z, Y):
-    return (0.98 - Z) * gerar.S_PONTA, 1712 + (0.80 - Y) * gerar.S_PONTA
-
-
-def px_tras(Z, Y):
-    return 600 + (Z + 0.98) * gerar.S_PONTA, 1712 + (1.25 - Y) * gerar.S_PONTA
-
-
-def px_topo(X, Z):
-    return (X + 3.30) * gerar.S_TOPO, 1040 + (Z + 0.98) * gerar.S_TOPO
-
-
-def detalhes(img):
-    d = ImageDraw.Draw(img)
-    S = gerar.S_LADO
-    for px in (px_esq, px_dir):
-        texto(img, 'quattro', px(-1.11, 0.655), 0.095 * S, PRETO, esticar=1.05)
-        texto(img, 'AUDI SPORT', px(-2.90, 0.665), 0.050 * S, PRETO, FONTE)
-        texto(img, 'quattro', px(-3.07, 1.160), 0.060 * S, VERMELHO)   # placa da asa
-        cx, cy = px(0.66, 0.640)
-        argolas(d, cx, cy, 0.022 * S, PRETO, 3)
-    # frente: letreiro no defletor (faróis, grade e argolas são peças em relevo no jogo)
-    texto(img, 'AUDI SPORT', px_frente(0.0, 0.428), 0.040 * gerar.S_PONTA, PRETO, FONTE)
-    # traseira: letreiros (lanternas e painel com as argolas são peças em relevo)
-    texto(img, 'quattro', px_tras(0.0, 0.640), 0.075 * gerar.S_PONTA, PRETO)
-    texto(img, 'AUDI SPORT', px_tras(0.0, 0.468), 0.036 * gerar.S_PONTA, PRETO, FONTE)
-    # placa do capô (lida de frente para o carro)
-    texto(img, 'RALI', px_topo(0.70, 0.0), 0.070 * gerar.S_TOPO, VERMELHO, FONTE, girar=90)
-    texto(img, '1', px_topo(0.57, 0.0), 0.095 * gerar.S_TOPO, PRETO, FONTE, girar=90)
-    # asa: letreiro em cima do plano, lido de trás
-    texto(img, 'AUDI SPORT', (1200 + 0.98 * gerar.S_TOPO, 1712 + 0.36 * gerar.S_TOPO), 0.10 * gerar.S_TOPO, PRETO, FONTE)
 
 
 def main():
     saida = sys.argv[1] if len(sys.argv) > 1 else '../../imagens/quattro.webp'
     pts = pontos_das_regioes()
+    folhas = dict(lado=folhas_de_lado(), cima=folha_de_cima(), frente=folha_da_frente(), tras=folha_de_tras())
     atlas = np.empty((A, A, 3), np.uint8)
     atlas[:] = BRANCO
+    px = dict(esq=1 / gerar.S_LADO, dir=1 / gerar.S_LADO, topo=1 / gerar.S_TOPO, asa=1 / gerar.S_TOPO,
+              frente=1 / gerar.S_PONTA, tras=1 / gerar.S_PONTA)
     for nome, (c0, l0, c1, l1) in gerar.REGIOES.items():
-        X, Y, Z = pts[nome]
-        atlas[l0:l1, c0:c1] = pintar_regiao(nome, X, Y, Z)
+        X, Y, Z, N = pts[nome]
+        atlas[l0:l1, c0:c1] = pintar(nome, X, Y, Z, N, folhas, px[nome])
     img = Image.fromarray(atlas)
-    detalhes(img)
-    img = img.filter(ImageFilter.SMOOTH)
-    img.save(saida, 'WEBP', quality=90, method=6)
+    if saida.endswith('.png'):
+        img.save(saida)
+    else:
+        img.save(saida, 'WEBP', quality=90, method=6)
     print('ok', saida)
 
 
