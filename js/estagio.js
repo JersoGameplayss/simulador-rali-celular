@@ -1,10 +1,11 @@
 // Estágio: estrada gerada por semente (traçado com transições suaves, perfil
 // com lombadas, cristas e um salto, inclinação lateral, valetas) e consulta de
 // altura, normal e superfície para a física. A mesma geometria alimenta a imagem.
-// Dois temas: "misto" (asfalto e depois cascalho, entre barrancos e mata) e
-// "grecia" (só cascalho: estrada estreita de montanha, grampos, subidas fortes,
-// pedra solta, corte na rocha de um lado e barranco do outro). Os estágios da
-// Grécia são originais, no estilo dos ralis de lá; não copiam traçado de jogo.
+// Três temas: "misto" (asfalto e depois cascalho, entre barrancos e mata), "grecia" (só
+// cascalho: estrada estreita de montanha, grampos, subidas fortes, pedra solta, corte na
+// rocha de um lado e barranco do outro) e "gales" (estrada florestal de cascalho com
+// valeta dos dois lados; só em estágios de verdade). Os estágios de verdade vêm do
+// OpenStreetMap; os sorteados são originais. Nenhum copia traçado de jogo.
 
 import { clamp, smoothstep } from './fisica/vetor.js';
 
@@ -47,6 +48,9 @@ export const NOMES_SUP = ['asfalto', 'cascalho', 'cascalho_solto'];
 export const TEMAS = {
   misto: { comprimento: 4000, parteAsfalto: 0.42 },
   grecia: { comprimento: 4600, parteAsfalto: 0, irregularidade: 1.3, detritos: 0.26 },
+  // estrada florestal do País de Gales: cascalho de ardósia compactado e nivelado para os
+  // caminhões de madeira, mais liso que o grego, com valeta de drenagem dos dois lados
+  gales: { irregularidade: 1, detritos: 0.2, vala: { largura: 1.7, fundo: 0.38 }, corte: 0.95 },
 };
 
 // Nomes dos estágios da Grécia (palavras gregas comuns: olival, morro de pedra,
@@ -343,8 +347,9 @@ export class Estagio {
   // terreno natural a cada 4 m (altura em relação à pista, dos dois lados) e uma
   // grade do relevo ao redor para as montanhas e o mar.
   _carregarReal(D, inv) {
-    const T = TEMAS.grecia;
-    this.tema = 'grecia'; this.real = true; this.invertido = inv; this.id = D.id;
+    this.tema = TEMAS[D.tema] ? D.tema : 'grecia';
+    const T = TEMAS[this.tema];
+    this.real = true; this.invertido = inv; this.id = D.id;
     this.fatorIrreg = T.irregularidade; this.detritos = T.detritos;
     this.nome = inv ? (D.nome_invertido || `${D.nome} (invertido)`) : D.nome;
     this.local = D.local; this.fonte = D.fonte;
@@ -406,8 +411,9 @@ export class Estagio {
       dm[i] = v >= 32768 ? v - 65536 : v;
     }
     this.relevo = { x0: R.x0, z0: R.z0, passo: R.passo, nx: R.nx, nz: R.nz, dm };
+    if (R.mata) this.relevo.mata = Uint8Array.from(atob(R.mata), (c) => c.charCodeAt(0));   // um bit por ponto da grade
     const acost = new Float64Array(n);
-    for (let i = 0; i < n; i++) acost[i] = 0.4 + 0.8 * (0.5 + 0.5 * ruido1(i / 60, 10));
+    for (let i = 0; i < n; i++) acost[i] = (T.vala ? 0.3 : 0.4) + (T.vala ? 0.4 : 0.8) * (0.5 + 0.5 * ruido1(i / 60, 10));
     const zeros = () => new Float64Array(n);
     const segX = new Float64Array(n), segZ = new Float64Array(n), segInvL2 = new Float64Array(n), segInvL = new Float64Array(n);
     for (let i = 0; i < n - 1; i++) {
@@ -427,6 +433,14 @@ export class Estagio {
     this.cristas = (D.cristas || []).map((c) => (inv ? n - 1 - c : c)).sort((a, b) => a - b);
     this.inicio = inv ? n - 1 - D.chegada : D.largada;
     this.fim = inv ? n - 1 - D.largada : D.chegada;
+    // valeta de drenagem (0 a 1): some onde o terreno já cai para longe da pista
+    this.corte = T.corte ?? 1.35;
+    if (T.vala) {
+      this.vala = T.vala;
+      const bruta = (lado) => Float32Array.from({ length: n }, (_, i) => smoothstep(-0.32, -0.12, this._secao(i, lado, 8) / 8));
+      const media = (a) => a.map((_, i) => { let q = 0, c = 0; for (let j = Math.max(0, i - 8); j <= Math.min(n - 1, i + 8); j += 2) { q += a[j]; c++; } return q / c; });
+      this.valaD = media(bruta(1)); this.valaE = media(bruta(-1));
+    }
     // talude de cada lado (corte > 0 ou aterro < 0, largura em m), para pintar e espalhar a vegetação
     const taludeD = new Float32Array(n), taludeE = new Float32Array(n);
     for (let i = 0; i < n; i++) {
@@ -435,6 +449,7 @@ export class Estagio {
         for (let ee = 0.25; ee < 30; ee += 0.5) {
           const t = this._tipoFora(i, lado * (larg[i] / 2 + acost[i] + ee));
           if (t === 0) break;
+          if (t === 4) continue;
           tipo = t; w = ee;
         }
         (lado > 0 ? taludeD : taludeE)[i] = tipo === 1 ? w : -w;
@@ -457,9 +472,10 @@ export class Estagio {
     return h0 * (1 - t) + h1 * t;
   }
 
-  // Fora da pista numa estrada de verdade: acostamento de pedra solta e depois o terreno
-  // do relevo, mas com o corte na rocha (até ~53°) onde o morro sobe e o aterro (~39°)
-  // onde ele cai, como a estrada aberta na encosta.
+  // Fora da pista numa estrada de verdade: acostamento de pedra solta (e a valeta, onde
+  // tem) e depois o terreno do relevo, mas com o corte no morro (até ~53° na rocha da
+  // Grécia, ~44° no barro de Gales) onde ele sobe e o aterro (~39°) onde ele cai, como a
+  // estrada aberta na encosta.
   _foraReal(i, u, s, d, lado, e, yEdge, comRuido) {
     const j = Math.min(i + 1, this.n - 1);
     const ac = this.acost[i] + (this.acost[j] - this.acost[i]) * u;
@@ -468,20 +484,29 @@ export class Estagio {
     const ee = e - ac;
     const yc = this.py[i] + (this.py[j] - this.py[i]) * u;
     const nat = yc + this._secao(s, lado, Math.abs(d));
-    let y = Math.min(yS + 1.35 * ee, Math.max(yS - 0.8 * ee, nat));
+    let y = Math.min(yS + this.corte * ee, Math.max(yS - 0.8 * ee, nat));
+    if (this.vala) {
+      const V = lado > 0 ? this.valaD : this.valaE, f = V[i] + (V[j] - V[i]) * u, L = this.vala.largura, e2 = ee - L;
+      if (f > 0) y += f * ((e2 < 0 ? yS - this.vala.fundo * Math.sin(Math.PI * ee / L) : Math.min(yS + this.corte * e2, Math.max(yS - 0.8 * e2, nat))) - y);
+    }
     if (comRuido) y += 0.06 * ruido2(s / 1.5, d / 1.5, 13) * Math.min(1, ee);
     y += 0.5 * ruido2(s / 25, d / 25, 17) * Math.min(1, ee / 8) * (1 - smoothstep(30, 90, ee));
     return y;
   }
 
-  // 0 terreno natural, 1 corte na rocha, 2 aterro, 3 acostamento (sem ruído)
+  // 0 terreno natural, 1 corte no morro, 2 aterro, 3 acostamento, 4 valeta (sem ruído)
   _tipoFora(i, d) {
     const hw = this.larg[i] / 2, ad = Math.abs(d), e = ad - hw, ac = this.acost[i];
     if (e <= ac) return 3;
-    const lado = Math.sign(d), ee = e - ac;
+    const lado = Math.sign(d);
+    let ee = e - ac;
+    if (this.vala && (lado > 0 ? this.valaD : this.valaE)[i] > 0.5) {
+      if (ee < this.vala.largura) return 4;
+      ee -= this.vala.largura;
+    }
     const yS = this.py[i] - this.banco[i] * lado * hw - 0.04 * ac;
     const nat = this.py[i] + this._secao(i, lado, ad);
-    if (nat > yS + 1.35 * ee) return 1;
+    if (nat > yS + this.corte * ee) return 1;
     if (nat < yS - 0.8 * ee) return 2;
     return 0;
   }
@@ -499,7 +524,16 @@ export class Estagio {
     return { enc, W: enc > 0 ? 1.25 * this.parede[i] * enc + 0.5 : enc < 0 ? 4 + 0.9 * this.queda[i] * -enc : 0 };
   }
 
-  // Até onde (m do eixo) o terreno deste lado pode ir sem cobrir outro trecho da estrada
+  // É mata no mapa? (só nos estágios com a máscara de mata do OpenStreetMap)
+  naMata(x, z) {
+    const R = this.relevo;
+    if (!R || !R.mata) return true;
+    const a = Math.round((x - R.x0) / R.passo), b = Math.round((z - R.z0) / R.passo);
+    if (a < 0 || b < 0 || a >= R.nx || b >= R.nz) return false;
+    const k = b * R.nx + a;
+    return ((R.mata[k >> 3] >> (k & 7)) & 1) === 1;
+  }
+
   // Até onde o terreno do lado 'lado' da estação i pode ir (m do eixo) sem cobrir outro
   // trecho da estrada. Nos estágios de verdade vale também a folga medida no mapa.
   folgaLado(i, lado) {
@@ -715,7 +749,7 @@ export class Estagio {
       out.sup = nome;
       const det = nome === 'cascalho' && this.detritos !== null ? this.detritos : (this.superficies[nome].detritos_borda || 0);
       out.grip = 1 - det * smoothstep(w - 1.0, w, ad);
-    } else if (this.tema === 'grecia' && ad <= w + this.acost[i]) {
+    } else if (this.tema !== 'misto' && ad <= w + this.acost[i]) {
       out.sup = 'cascalho_solto';   // acostamento de pedra solta
       out.grip = 0.85;
     } else {

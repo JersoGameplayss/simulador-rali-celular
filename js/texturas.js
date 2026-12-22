@@ -313,9 +313,10 @@ export function texCascalho(tam = 512, opc = {}) {
   const bordaDe = (u) => suave(0.13, 0.015, Math.min(u, 1 - u));
   const soltoDe = (u, v) => { const o = ondulaDe(u * w, v * h); return Math.max(0, Math.min(1, 1 - trilhaDe(u, o) * 1.1 + bordaDe(u) * 0.4)); };
   const A = new Float32Array(w * h), T = new Float32Array(w * h);
-  espalharPedras(A, T, w, h, 3.4, r, 0.9, (u, v) => 0.55 + 0.3 * soltoDe(u, v), 0.5);
-  espalharPedras(A, T, w, h, 6.5, r, 0.75, (u, v) => 0.2 + 0.75 * soltoDe(u, v), 0.78);
-  espalharPedras(A, T, w, h, 12, r, 0.5, (u, v) => { const s = soltoDe(u, v); return s < 0.35 ? 0 : 0.15 + 0.6 * s + 0.35 * bordaDe(u); }, 1);
+  const P = opc.pedras || [3.4, 6.5, 12], Q = opc.quantas || [0.9, 0.75, 0.5];   // tamanho (px) e fartura das pedras
+  espalharPedras(A, T, w, h, P[0], r, Q[0], (u, v) => 0.55 + 0.3 * soltoDe(u, v), 0.5);
+  espalharPedras(A, T, w, h, P[1], r, Q[1], (u, v) => 0.2 + 0.75 * soltoDe(u, v), 0.78);
+  espalharPedras(A, T, w, h, P[2], r, Q[2], (u, v) => { const s = soltoDe(u, v); return s < 0.35 ? 0 : 0.15 + 0.6 * s + 0.35 * bordaDe(u); }, 1);
   // buracos rasos e irregulares nas trilhas
   const buracos = [];
   for (let k = 0; k < 3; k++) buracos.push([(r() < 0.5 ? 0.29 : 0.71) * w + (r() - 0.5) * 20, r() * h, 12 + r() * 10, 8 + r() * 6, r() * 10]);
@@ -360,15 +361,18 @@ export function texCascalho(tam = 512, opc = {}) {
 }
 
 // ---------- terreno ----------
-export function texGrama(tam = 512) {
+export function texGrama(tam = 512, opc = {}) {
   const [c, ctx] = tela(tam, tam);
-  const r = rngDe(37);
+  const r = rngDe(opc.semente ?? 37);
+  const F = opc.fundo || [70, 98, 44], S = opc.secar || [40, 18, 0], T = opc.terra || [104, 88, 62];
+  // folhas: [fatia, cor de base, variação, opacidade]
+  const folhas = opc.folhas || [[0.5, [48, 80, 28], [30, 40, 16], 0.75], [0.85, [100, 126, 52], [40, 30, 20], 0.6], [1, [150, 140, 84], [30, 20, 0], 0.5]];
   const n1 = fbm(tam, tam, r, 4, 5), n2 = fbm(tam, tam, r, 16, 3), seco = fbm(tam, tam, r, 2, 3);
   pintar(ctx, tam, tam, (x, y) => {
     const a = n1(x, y), b = n2(x, y), s = seco(x, y);
     const terra = Math.max(0, (0.38 - a) * 3) * 0.6;
-    let R = 70 + (b - 0.5) * 40 + s * 40, G = 98 + (b - 0.5) * 50 + s * 18, B = 44 + (b - 0.5) * 20;
-    R = R * (1 - terra) + 104 * terra; G = G * (1 - terra) + 88 * terra; B = B * (1 - terra) + 62 * terra;
+    let R = F[0] + (b - 0.5) * 40 + s * S[0], G = F[1] + (b - 0.5) * 50 + s * S[1], B = F[2] + (b - 0.5) * 20 + s * S[2];
+    R = R * (1 - terra) + T[0] * terra; G = G * (1 - terra) + T[1] * terra; B = B * (1 - terra) + T[2] * terra;
     return [R, G, B];
   });
   // folhas de capim
@@ -376,8 +380,8 @@ export function texGrama(tam = 512) {
   for (let i = 0; i < tam * tam / 10; i++) {
     const x = r() * tam, y = r() * tam, l = 2 + r() * 5, a = -Math.PI / 2 + (r() - 0.5) * 1.2;
     const v = r();
-    ctx.strokeStyle = v < 0.5 ? `rgba(${48 + r() * 30},${80 + r() * 40},${28 + r() * 16},0.75)` :
-      v < 0.85 ? `rgba(${100 + r() * 40},${126 + r() * 30},${52 + r() * 20},0.6)` : `rgba(${150 + r() * 30},${140 + r() * 20},${84},0.5)`;
+    const [, C, D, op] = folhas.find((f) => v <= f[0]);
+    ctx.strokeStyle = `rgba(${C[0] + r() * D[0]},${C[1] + r() * D[1]},${C[2] + r() * D[2]},${op})`;
     ctx.lineWidth = 0.7 + r() * 0.6;
     for (const dx of [0, -tam, tam]) for (const dy of [0, -tam, tam]) {
       const xx = x + dx, yy = y + dy;
@@ -430,12 +434,12 @@ function tronco(ctx, cx, yBase, yTopo, larg0, larg1, cor) {
   ctx.closePath(); ctx.fill();
 }
 
-function abeto(ctx, x0, w, h, r, jovem) {
+function abeto(ctx, x0, w, h, r, jovem, cor = [25, 52, 31]) {
   const cx = x0 + w / 2, topo = h * 0.015, baseCopa = h * (jovem ? 0.985 : 0.9);
   const larg = (t) => w * 0.47 * (0.05 + 0.95 * Math.pow(t, 0.85));
   tronco(ctx, cx, h, topo + h * 0.05, w * 0.03, w * 0.006, '#3b2e24');
   // miolo escuro e irregular: a copa não fica vazada por dentro (só um pouco embaixo)
-  ctx.fillStyle = 'rgb(14,28,18)';
+  ctx.fillStyle = corRGBA(cor[0] * 0.56, cor[1] * 0.54, cor[2] * 0.58);
   ctx.beginPath(); ctx.moveTo(cx, topo + h * 0.01);
   const P = 30;
   for (const lado of [1, -1]) {
@@ -465,7 +469,7 @@ function abeto(ctx, x0, w, h, r, jovem) {
         const luz = (0.42 + 0.58 * s) * (lado < 0 ? 1.15 : 0.86) * (0.85 + 0.3 * r()) * (0.9 + 0.2 * (1 - t));
         const nova = s > 0.88 ? 1.2 : 1; // ponta de crescimento novo, mais clara
         for (let q = 0; q < 3; q++) {
-          ctx.fillStyle = corRGBA(25 * luz * nova, 52 * luz * nova, 31 * luz, 0.95);
+          ctx.fillStyle = corRGBA(cor[0] * luz * nova, cor[1] * luz * nova, cor[2] * luz, 0.95);
           ctx.beginPath();
           ctx.ellipse(px + (r() - 0.5) * 3, py + (r() - 0.25) * 5, 2.2 + r() * 2.8, 1.4 + r() * 2, lado * (0.3 + s * 0.4) + (r() - 0.5) * 0.7, 0, Math.PI * 2);
           ctx.fill();
@@ -475,7 +479,7 @@ function abeto(ctx, x0, w, h, r, jovem) {
         for (let q = 0; q < 5; q++) {
           const s = q / 4, px = rx + dir * l * 0.5 * s, py = ry + l * s;
           const luz = (0.6 + 0.3 * s) * (lado < 0 ? 1.1 : 0.85) * (0.8 + 0.3 * r());
-          ctx.fillStyle = corRGBA(23 * luz, 48 * luz, 29 * luz, 0.95);
+          ctx.fillStyle = corRGBA(cor[0] * 0.92 * luz, cor[1] * 0.92 * luz, cor[2] * 0.93 * luz, 0.95);
           ctx.beginPath(); ctx.ellipse(px, py, 2 + r() * 2, 1.4 + r() * 1.6, dir * 0.8, 0, Math.PI * 2); ctx.fill();
         }
       }
@@ -525,7 +529,7 @@ function pinheiro(ctx, x0, w, h, r) {
   }
 }
 
-function betula(ctx, x0, w, h, r) {
+function betula(ctx, x0, w, h, r, verde = [92, 128, 50], amarelas = 0.08) {
   const cx = x0 + w / 2;
   // tronco branco com marcas pretas, inclinado de leve
   tronco(ctx, cx, h, h * 0.25, w * 0.026, w * 0.012, '#e4e0d6');
@@ -552,8 +556,8 @@ function betula(ctx, x0, w, h, r) {
     const buraco = Math.sin(px * 0.11 + Math.cos(py * 0.07) * 3) * Math.cos(py * 0.09 + px * 0.03);
     if (buraco > 0.55 && d > 0.25) continue;
     const luz = (1.08 - 0.35 * ((px - cx) / rx + (py - fc) / ry)) * (0.75 + 0.45 * r());
-    const amarela = r() < 0.08;
-    ctx.fillStyle = amarela ? corRGBA(170 * luz, 168 * luz, 70 * luz, 0.95) : corRGBA(92 * luz, 128 * luz, 50 * luz, 0.95);
+    const amarela = r() < amarelas;
+    ctx.fillStyle = amarela ? corRGBA(170 * luz, 168 * luz, 70 * luz, 0.95) : corRGBA(verde[0] * luz, verde[1] * luz, verde[2] * luz, 0.95);
     ctx.beginPath(); ctx.ellipse(px, py, 1.6 + r() * 2, 1.2 + r() * 1.4, r() * 3, 0, Math.PI * 2); ctx.fill();
   }
 }
@@ -966,5 +970,88 @@ export function texturasGrecia() {
     arvores: texArvoresGregas(),
     capim: texCapim(256, 128, { semente: 619, seca: 0.82, secaBase: [156, 138, 84], secaPonta: [214, 196, 132], verde: [86, 98, 56], verdePonta: [130, 138, 84] }),
     rocha: texRocha(256, { semente: 631, base: 176, liquen: 0.25, veio: 0.35 }),
+  };
+}
+
+// ---------- País de Gales: floresta plantada no outono ----------
+// Samambaia-das-águias (bracken): frondes arqueadas que nascem do chão, cor de ferrugem
+// no outono, com algumas ainda verdes. Ocupa a parte de baixo da coluna do atlas.
+function samambaia(ctx, x0, w, h, r) {
+  const alto = h * 0.25;
+  for (let k = 0; k < 46; k++) {
+    const lado = r() < 0.5 ? -1 : 1, bx = x0 + w * (0.5 + (r() - 0.5) * 0.62), comp = alto * (0.55 + r() * 0.5);
+    const abre = lado * (0.15 + r() * 0.75), verde = r() < 0.16, v = 0.65 + r() * 0.5;
+    const C = verde ? [92, 104, 44] : [[136, 92, 50], [116, 78, 44], [152, 112, 66], [94, 66, 42]][Math.floor(r() * 4)];
+    let px = bx, py = h;
+    const N = 15;
+    for (let j = 1; j <= N; j++) {
+      const t = j / N, ang = -Math.PI / 2 + abre * (0.35 + 1.5 * t * t);
+      const nx = px + Math.cos(ang) * comp / N, ny = py + Math.sin(ang) * comp / N;
+      ctx.strokeStyle = corRGBA(C[0] * v * 0.6, C[1] * v * 0.6, C[2] * v * 0.6); ctx.lineWidth = 1.5 - t;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(nx, ny); ctx.stroke();
+      const l = w * 0.085 * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.9)) * (0.8 + r() * 0.4);
+      const luz = v * (0.72 + 0.45 * t);
+      if (t > 0.22) for (const s of [-1, 1]) {
+        ctx.fillStyle = corRGBA(C[0] * luz, C[1] * luz, C[2] * luz, 0.96);
+        const a = ang + s * 1.15;
+        ctx.beginPath(); ctx.ellipse(nx + Math.cos(a) * l * 0.5, ny + Math.sin(a) * l * 0.5, l * 0.52, 1.5 + r() * 1.1, a, 0, Math.PI * 2); ctx.fill();
+      }
+      px = nx; py = ny;
+    }
+  }
+}
+
+// Atlas de 5 colunas: 0 e 1 abeto-de-sitka adulto (azulado), 2 bétula de folha
+// amarelando, 3 abeto-de-sitka jovem, 4 samambaia
+export function texArvoresGalesas(w = 256, h = 512) {
+  const [c, ctx] = tela(w * 5, h);
+  ctx.clearRect(0, 0, w * 5, h);
+  abeto(ctx, 0, w, h, rngDe(701), false, [46, 76, 55]);
+  abeto(ctx, w, w, h, rngDe(727), false, [52, 80, 50]);
+  betula(ctx, w * 2, w, h, rngDe(733), [104, 112, 50], 0.22);
+  abeto(ctx, w * 3, w, h, rngDe(739), true, [56, 90, 64]);
+  samambaia(ctx, w * 4, w, h, rngDe(743));
+  const t = textura(c, false);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+// Casca e topo das toras empilhadas na beira da estrada: metade esquerda casca (enrolada
+// na tora), metade direita o corte claro com os anéis
+export function texTora(tam = 128) {
+  const [c, ctx] = tela(tam * 2, tam);
+  const r = rngDe(751);
+  ctx.fillStyle = '#5d5148'; ctx.fillRect(0, 0, tam, tam);
+  for (let i = 0; i < 900; i++) {
+    const v = 0.65 + r() * 0.7;
+    ctx.fillStyle = corRGBA(98 * v, 84 * v, 72 * v, 0.55);
+    ctx.fillRect(r() * tam, r() * tam, 3 + r() * 9, 1 + r() * 2.5);
+  }
+  ctx.fillStyle = '#6b5a4a'; ctx.fillRect(tam, 0, tam, tam);
+  const cx = tam * 1.5, cy = tam / 2;
+  for (let k = 26; k > 0; k--) {
+    const t = k / 26, v = 0.86 + 0.14 * (k % 2) - 0.12 * (1 - t);
+    ctx.fillStyle = corRGBA(214 * v, 178 * v, 128 * v);
+    ctx.beginPath(); ctx.ellipse(cx + (r() - 0.5) * 1.5, cy, tam * 0.47 * t, tam * 0.45 * t, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  const t = textura(c, false);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+// Tudo o que muda no cenário do País de Gales: grama molhada com capim palha, barro
+// cinzento, cascalho de ardósia, abetos plantados, samambaia e pedra com musgo
+export function texturasGales() {
+  return {
+    grama: texGrama(512, { semente: 757, fundo: [84, 104, 54], secar: [44, 24, 16], terra: [84, 76, 60],
+      folhas: [[0.5, [54, 82, 32], [34, 38, 18], 0.75], [0.8, [100, 122, 58], [36, 28, 20], 0.6], [1, [158, 148, 100], [34, 28, 22], 0.5]] }),
+    terra: texTerra(512, { semente: 761, fundo: [98, 88, 74], pedras: 11,
+      cores: [[134, 130, 124], [92, 88, 84], [116, 108, 98], [156, 150, 142]] }),
+    cascalho: texCascalho(512, { semente: 769, fundo: [120, 115, 106], pedras: [2.8, 4.8, 8], quantas: [0.9, 0.7, 0.3],
+      cores: [[142, 140, 136], [112, 112, 112], [92, 94, 98], [128, 122, 114], [136, 126, 112], [104, 102, 100], [164, 162, 158], [118, 110, 98]] }),
+    arvores: texArvoresGalesas(),
+    capim: texCapim(256, 128, { semente: 773, seca: 0.6, secaBase: [138, 118, 70], secaPonta: [206, 182, 124], verde: [66, 84, 36], verdePonta: [118, 130, 62] }),
+    rocha: texRocha(256, { semente: 787, base: 112, liquen: 1.1, veio: 0.7 }),
+    tora: texTora(),
   };
 }

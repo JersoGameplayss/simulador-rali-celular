@@ -84,13 +84,12 @@ def ultima_versao(sessao):
     return versoes[-1]
 
 
-def baixar_vias(area, caixa, pasta, versao=None):
-    """Grava <pasta>/vias_<area>.parquet com as ruas e estradas da caixa (lon0, lat0, lon1, lat1)."""
+def _ler_caixa(tema, colunas, caixa, versao=None):
+    """Lê do Overture só os grupos de linhas que tocam a caixa (lon0, lat0, lon1, lat1)."""
     import requests, pyarrow as pa, pyarrow.parquet as pq, pyarrow.compute as pc
     s = requests.Session()
     versao = versao or ultima_versao(s)
-    pref = f'release/{versao}/theme=transportation/type=segment/'
-    arquivos, _ = _listar(s, pref)
+    arquivos, _ = _listar(s, f'release/{versao}/{tema}/')
     a, b, c, d = caixa
 
     def faixa(rg, nome):
@@ -111,7 +110,6 @@ def baixar_vias(area, caixa, pasta, versao=None):
                 grupos.append(i)
         return chave, tam, grupos
 
-    colunas = ['id', 'names', 'subtype', 'class', 'subclass', 'connectors', 'road_surface', 'width_rules', 'geometry', 'bbox']
     tabelas = []
     with cf.ThreadPoolExecutor(6) as ex:
         for chave, tam, grupos in ex.map(examinar, [x for x in arquivos if x[0].endswith('.parquet') or 'part-' in x[0]]):
@@ -122,15 +120,34 @@ def baixar_vias(area, caixa, pasta, versao=None):
                 bb = tb.column('bbox')
                 m = pc.and_(pc.and_(pc.less_equal(pc.struct_field(bb, 'xmin'), c), pc.greater_equal(pc.struct_field(bb, 'xmax'), a)),
                             pc.and_(pc.less_equal(pc.struct_field(bb, 'ymin'), d), pc.greater_equal(pc.struct_field(bb, 'ymax'), b)))
-                tb = tb.filter(m)
-                tabelas.append(tb.filter(pc.equal(tb.column('subtype'), 'road')))
-    if not tabelas: raise RuntimeError(f'nenhuma estrada na caixa {caixa}')
+                tabelas.append(tb.filter(m))
+    if not tabelas: raise RuntimeError(f'nada de {tema} na caixa {caixa}')
+    return pa.concat_tables(tabelas), versao
+
+
+def baixar_vias(area, caixa, pasta, versao=None):
+    """Grava <pasta>/vias_<area>.parquet com as ruas e estradas da caixa (lon0, lat0, lon1, lat1)."""
+    import pyarrow.parquet as pq, pyarrow.compute as pc
+    tb, versao = _ler_caixa('theme=transportation/type=segment',
+                            ['id', 'names', 'subtype', 'class', 'subclass', 'connectors', 'road_surface', 'width_rules', 'geometry', 'bbox'], caixa, versao)
+    tb = tb.filter(pc.equal(tb.column('subtype'), 'road'))
+    if not tb.num_rows: raise RuntimeError(f'nenhuma estrada na caixa {caixa}')
     os.makedirs(pasta, exist_ok=True)
-    tb = pa.concat_tables(tabelas)
     pq.write_table(tb, os.path.join(pasta, f'vias_{area}.parquet'))
     with open(os.path.join(pasta, f'vias_{area}.json'), 'w') as f:
         json.dump({'overture': versao, 'caixa': caixa, 'segmentos': tb.num_rows}, f)
     print(f'{area}: {tb.num_rows} segmentos (Overture {versao})')
+
+
+def baixar_mata(area, caixa, pasta, versao=None):
+    """Grava <pasta>/mata_<area>.json com os contornos de mata do OpenStreetMap (WKB em hexadecimal)."""
+    from shapely import wkb
+    tb, versao = _ler_caixa('theme=base/type=land', ['subtype', 'geometry', 'bbox'], caixa, versao)
+    geos = [r['geometry'] for r in tb.to_pylist() if r['subtype'] == 'forest']
+    geos = [g.hex() for g in geos if wkb.loads(g).geom_type in ('Polygon', 'MultiPolygon')]
+    os.makedirs(pasta, exist_ok=True)
+    with open(os.path.join(pasta, f'mata_{area}.json'), 'w') as f: json.dump(geos, f)
+    print(f'{area}: {len(geos)} contornos de mata (Overture {versao})')
 
 
 def nome_dem(lat0, lon0):

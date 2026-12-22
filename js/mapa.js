@@ -17,7 +17,8 @@ function imagemRelevo(est) {
   let lo = Infinity, hi = -Infinity;
   for (const v of dm) { if (v < lo) lo = v; if (v > hi) hi = v; }
   const H = (i, j) => dm[limitar(j, 0, nz - 1) * nx + limitar(i, 0, nx - 1)] / 10;
-  const faixas = [[30, 50, 46], [62, 72, 54], [104, 96, 70], [150, 134, 104]];
+  // Gales é verde até o alto; na Grécia a serra seca vai para o ocre
+  const faixas = est.tema === 'gales' ? [[34, 54, 46], [54, 78, 54], [86, 102, 66], [126, 128, 92]] : [[30, 50, 46], [62, 72, 54], [104, 96, 70], [150, 134, 104]];
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const h = H(i, j), k = (j * nx + i) * 4;
     let c;
@@ -132,17 +133,20 @@ export function desenharMapa(cv, est, area, conta = '') {
   if (meio < est.fim) { g.strokeStyle = TERRA; linha(meio, est.fim); }
   const fonte = (peso, px) => { g.font = `${peso} ${px}px Saira, system-ui, sans-serif`; };
   // rótulo do lado para onde a estrada não vai, se couber
-  const ponta = (i, cor, txt) => {
+  const ponta = (i, cor, txt, sobe = 0) => {
     const x = X(est.px[i]), y = Z(est.pz[i]), dentro = limitar(i === est.inicio ? i + 60 / esc : i - 60 / esc, est.inicio, est.fim) | 0;
     g.beginPath(); g.arc(x, y, 6.5, 0, 7); g.fillStyle = cor; g.fill(); g.lineWidth = 2.5; g.strokeStyle = TINTA; g.stroke();
     fonte(600, 13); g.textBaseline = 'middle';
     const l = g.measureText(txt).width, cabeD = x + 14 + l < area.x + area.w, cabeE = x - 14 - l > area.x;
     const dir = cabeD && (!cabeE || X(est.px[dentro]) <= x);
     g.textAlign = dir ? 'left' : 'right';
-    g.lineWidth = 4; g.strokeStyle = 'rgba(6,10,18,0.8)'; g.strokeText(txt, x + (dir ? 13 : -13), y);
-    g.fillStyle = TINTA; g.fillText(txt, x + (dir ? 13 : -13), y);
+    g.lineWidth = 4; g.strokeStyle = 'rgba(6,10,18,0.8)'; g.strokeText(txt, x + (dir ? 13 : -13), y + sobe);
+    g.fillStyle = TINTA; g.fillText(txt, x + (dir ? 13 : -13), y + sobe);
   };
-  ponta(est.fim, '#e0262b', 'Chegada'); ponta(est.inicio, '#2fae5b', 'Largada');
+  // largada e chegada quase no mesmo lugar (Cwmbiga): afasta os dois nomes na vertical
+  const dy = Z(est.pz[est.fim]) - Z(est.pz[est.inicio]), perto = Math.abs(dy) < 18 && Math.abs(X(est.px[est.fim]) - X(est.px[est.inicio])) < 70;
+  const abre = perto ? (18 - Math.abs(dy)) / 2 * (dy > 0 ? 1 : -1) : 0;
+  ponta(est.fim, '#e0262b', 'Chegada', abre); ponta(est.inicio, '#2fae5b', 'Largada', -abre);
 
   // ---------- perfil de altitude ----------
   if (!comPerfil) return;

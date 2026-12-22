@@ -8,7 +8,7 @@ Fontes (as duas abertas, com atribuição):
     Space GmbH 2014-2018, fornecido pelo programa COPERNICUS da União Europeia e da ESA
 
 Uso (precisa de requests, numpy, scipy, pyarrow, shapely, tifffile, imagecodecs):
-  python ferramentas/estagio_real.py loutraki elatia
+  python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno
 Na primeira vez baixa as estradas da área (uns 4 MB por área) e os quadrados do relevo
 (30 a 40 MB cada) para ferramentas/geo_dados/ (ou para a pasta da variável GEO).
 O resultado vai para dados/estagios/<id>.json, que fica sob a ODbL 1.0 (derivado do
@@ -24,7 +24,7 @@ from scipy.ndimage import gaussian_filter1d, median_filter
 AQUI = os.path.dirname(os.path.abspath(__file__))
 GEO = os.environ.get('GEO', os.path.join(AQUI, 'geo_dados'))
 sys.path.insert(0, AQUI)
-from geo import DEM, Proj, carregar, grafo, baixar_vias  # noqa: E402
+from geo import DEM, Proj, carregar, grafo, baixar_vias, baixar_mata  # noqa: E402
 
 TERRA = {'unpaved', 'gravel', 'dirt', 'compacted', 'fine_gravel', 'ground'}
 
@@ -54,10 +54,38 @@ ESTAGIOS = {
                   'com sulcos e pedra exposta.',
         descricao_invertida='Liga Zeli a Elatia pela estrada de terra que corta o morro: larga, rápida, '
                             'com sulcos e pedra exposta.'),
+    # Floresta Hafren, País de Gales. Os nomes e os comprimentos são os dos trechos usados em
+    # rali ali; o caminho é o que os liga só por estrada florestal.
+    'cwmbiga': dict(
+        nome='Cwmbiga–Afon Biga', local='Floresta Hafren, País de Gales', area='hafren', centro=(52.48, -3.69),
+        caixa=(-3.80, 52.41, -3.54, 52.55), tiles=[(52, -4)], tema='gales', so_terra=True, largura=4.7, rampa_max=0.12,
+        # sai da ponte de Cwmbiga, dá a volta no morro Fuches e desce o vale do rio Biga até a mesma ponte
+        pontos=[(52.48698, -3.68084), (52.48361, -3.68164), (52.47244, -3.68977), (52.47419, -3.69497),
+                (52.48421, -3.69922), (52.48788, -3.71211), (52.48769, -3.68106)],
+        inicio_no=0, recuo=-75, comprimento=11030, nome_invertido='Afon Biga–Cwmbiga',
+        vegetacao={'abetos': 1.0, 'mudas': 0.5, 'samambaias': 0.8, 'capim': 1.0},
+        descricao='Sai da ponte de Cwmbiga e sobe pela floresta Hafren: primeira metade travada, com grampos, '
+                  'e segunda metade rápida, descendo o vale do rio Biga.',
+        descricao_invertida='Sobe o vale do rio Biga em alta velocidade e desce a floresta Hafren até Cwmbiga: '
+                            'começa rápido e termina travado, com grampos.'),
+    'bidno': dict(
+        nome='Afon Bidno–Severn', local='Floresta Hafren, País de Gales', area='hafren', centro=(52.46, -3.69),
+        caixa=(-3.80, 52.41, -3.54, 52.55), tiles=[(52, -4)], tema='gales', so_terra=True, largura=4.7, rampa_max=0.12,
+        # do rio Bidno, por cima do morro, até a ponte do Severn em Rhyd-y-benwch
+        pontos=[(52.44925, -3.70132), (52.44825, -3.68642), (52.44724, -3.68191), (52.45313, -3.68550),
+                (52.45501, -3.68440), (52.46100, -3.68595), (52.46392, -3.68398), (52.46484, -3.68824),
+                (52.46537, -3.68850), (52.46706, -3.68684), (52.46895, -3.68391)],
+        inicio_no=0, recuo=-75, comprimento=4430, nome_invertido='Severn–Afon Bidno',
+        vegetacao={'abetos': 0.9, 'mudas': 0.5, 'samambaias': 0.8, 'capim': 1.0},
+        descricao='Vai do rio Bidno ao Severn por cima do morro: metade de pé embaixo na estrada larga da floresta, '
+                  'metade travada, com cruzamentos e grampos.',
+        descricao_invertida='Vai do Severn ao rio Bidno por cima do morro: começa travado, com cruzamentos e grampos, '
+                            'e termina de pé embaixo.'),
 }
 
-def peso(e):
+def peso(e, so_terra=False):
     s = e['seg']
+    if so_terra and (s['classe'] not in ('track', 'service', 'unknown') or s['sup'] in ('paved', 'asphalt')): return 0
     if s['classe'] in ('footway', 'path', 'steps', 'cycleway', 'pedestrian', 'bridleway', 'motorway', 'trunk'):
         return 0
     if s['sup'] in TERRA: return 1.0
@@ -76,7 +104,7 @@ def rota(cfg, proj, nos, arestas, adj):
             if n == b: break
             if cu > custo[n] + 1e-9: continue
             for k, v in adj.get(n, []):
-                w = peso(arestas[k])
+                w = peso(arestas[k], cfg.get('so_terra'))
                 if w <= 0 or k in proib: continue
                 nc = cu + arestas[k]['L'] / w
                 if nc < custo.get(v, 1e18): custo[v] = nc; pai[v] = (n, k); heapq.heappush(fila, (nc, v))
@@ -148,6 +176,25 @@ def suavizar_rumo(x, y, sigma=4.0, sigma_corr=40.0):
     s1 = np.arange(0, d[-1], 1.0)
     return np.interp(s1, d, x2), np.interp(s1, d, y2)
 
+def tirar_degraus(z, gmax, peso_baixo=0.65):
+    """Limita a rampa sem deriva: média entre a envoltória de baixo e a de cima com
+    inclinação gmax (a de baixo pesa mais, porque a árvore só soma altura)."""
+    lo, hi = z.copy(), z.copy()
+    for a, b in ((range(1, len(z)), -1), (range(len(z) - 2, -1, -1), 1)):
+        for i in a:
+            lo[i] = min(lo[i], lo[i + b] + gmax); hi[i] = max(hi[i], hi[i + b] - gmax)
+    return peso_baixo * lo + (1 - peso_baixo) * hi
+
+def mascara_mata(cfg, proj, E, N):
+    """Onde é mata no OpenStreetMap (natural=wood, landuse=forest), um bit por ponto da grade."""
+    from shapely import wkb, prepare, contains_xy
+    arq = os.path.join(GEO, f"mata_{cfg['area']}.json")
+    if not os.path.exists(arq): baixar_mata(cfg['area'], cfg['caixa'], GEO)
+    la, lo = proj.ll(E, N); m = np.zeros(E.shape, bool)
+    for h in json.load(open(arq)):
+        g = wkb.loads(bytes.fromhex(h)); prepare(g); m |= contains_xy(g, lo, la)
+    return m
+
 def main(ident):
     cfg = ESTAGIOS[ident]
     if not os.path.exists(os.path.join(GEO, f"vias_{cfg['area']}.parquet")):
@@ -188,8 +235,12 @@ def main(ident):
     # altura: DEM na linha suavizada, filtrado
     la, lo = proj.ll(X, Y)
     zraw = dem.alt(la, lo)
-    z = median_filter(zraw, size=31, mode='nearest')
-    z = gaussian_filter1d(z, 18, mode='nearest')
+    if 'rampa_max' in cfg:
+        # floresta plantada: o relevo do satélite inclui a copa das árvores, e na beira de um
+        # talhão cortado ele dá um degrau de 10 a 15 m que a estrada não tem
+        z = tirar_degraus(gaussian_filter1d(median_filter(zraw, size=61, mode='nearest'), 22, mode='nearest'), cfg['rampa_max'])
+    else:
+        z = gaussian_filter1d(median_filter(zraw, size=31, mode='nearest'), 18, mode='nearest')
     g = np.diff(z); gmax = 0.17
     z2 = np.r_[z[0], z[0] + np.cumsum(np.clip(g, -gmax, gmax))]
     z2 += (z - z2).mean()  # corrige a deriva do corte de rampa
@@ -211,7 +262,13 @@ def main(ident):
         for lado, dest in ((1, secD), (-1, secE)):
             ex = X[est] + lado * o * (-tz[est]); ny = Y[est] + lado * o * (-tx[est])
             la2, lo2 = proj.ll(ex, ny)
-            dest[:, col] = dem.alt(la2, lo2) - zc[est]
+            nat = dem.alt(la2, lo2)
+            dest[:, col] = nat - zc[est]
+            if 'rampa_max' in cfg:
+                # a estrada foi alisada por cima dos degraus da copa: perto dela o terreno se
+                # mede a partir do relevo no eixo, senão ela ficaria num corredor de barrancos
+                p = np.clip((o - 25) / 75, 0, 1)
+                dest[:, col] = nat - (zraw[est] * (1 - p) + zc[est] * p)
     # suaviza as seções ao longo do estágio (o DEM tem 30 m)
     secD = gaussian_filter1d(secD, 1.5, axis=0, mode='nearest'); secE = gaussian_filter1d(secE, 1.5, axis=0, mode='nearest')
     # largura: a classe que mais aparece no estágio dá a base (a estrada do rali é uma só;
@@ -219,7 +276,7 @@ def main(ident):
     # nas curvas fechadas
     LARG = {'tertiary': 6.4, 'secondary': 7.0, 'unclassified': 5.8, 'track': 5.0, 'residential': 5.4, 'service': 4.8}
     from collections import Counter
-    base = LARG.get(Counter(classe[int(PRE):]).most_common(1)[0][0], 5.6)
+    base = cfg.get('largura') or LARG.get(Counter(classe[int(PRE):]).most_common(1)[0][0], 5.6)
     rv = np.random.default_rng(7 + sum(map(ord, ident)))
     ruido = gaussian_filter1d(rv.normal(0, 1, n), 120, mode='nearest'); ruido /= (np.abs(ruido).max() + 1e-9)
     larg = base + 0.45 * ruido
@@ -275,7 +332,7 @@ def main(ident):
         'versao': 1, 'id': ident, 'nome': cfg['nome'], 'local': cfg['local'], 'descricao': cfg['descricao'], 'descricao_invertida': cfg['descricao_invertida'],
         'fonte': 'Traçado: © colaboradores do OpenStreetMap (ODbL 1.0), via Overture Maps. Relevo: Copernicus DEM GLO-30 '
                  '© DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, programa COPERNICUS (UE e ESA).',
-        'nome_invertido': cfg['nome_invertido'], 'vegetacao': cfg['vegetacao'],
+        'nome_invertido': cfg['nome_invertido'], 'tema': cfg.get('tema', 'grecia'), 'vegetacao': cfg['vegetacao'],
         'origem_latlon': [round(float(la[largada]), 6), round(float(lo[largada]), 6)],
         'altitude_largada': round(y0), 'largada': largada, 'chegada': chegada, 'nivel_mar': round(nivel_mar, 1),
         'cristas': cristas,
@@ -286,6 +343,9 @@ def main(ident):
         'relevo': {'x0': round(gx0, 1), 'z0': round(gz0, 1), 'passo': PG, 'nx': nx_, 'nz': nz_,
                    'dm': base64.b64encode(grade.tobytes()).decode('ascii')},
     }
+    if cfg.get('tema') == 'gales':
+        bits = np.packbits(mascara_mata(cfg, proj, E, N).ravel(), bitorder='little')
+        saida['relevo']['mata'] = base64.b64encode(bits.tobytes()).decode('ascii')
     # resumo
     pyv = zc - y0
     ss = slice(largada, chegada + 1)

@@ -107,9 +107,11 @@ import { desenharMapa } from './mapa.js';
   // ---------- estágio ----------
   const fmtKm = (m) => (m / 1000).toFixed(1).replace('.', ',') + ' km';
   let timerEstagio = 0;
-  const ehReal = () => aj.regiao === 'grecia' && aj.estrada !== 'gerado';
-  // as quatro escolhas do menu: as duas estradas de verdade e os dois tipos de sorteio
-  const pistaAtual = () => (aj.regiao !== 'grecia' ? 'misto' : aj.estrada === 'gerado' ? 'grecia' : aj.estrada);
+  // estradas de verdade, na ordem do "Próximo estágio"
+  const REAIS = ['loutraki', 'elatia', 'cwmbiga', 'bidno'];
+  const ehReal = () => aj.regiao !== 'misto' && aj.estrada !== 'gerado';
+  // as escolhas do menu: as estradas de verdade e os dois tipos de sorteio
+  const pistaAtual = () => (aj.regiao === 'misto' ? 'misto' : aj.estrada === 'gerado' ? 'grecia' : aj.estrada);
   // o que ainda está sendo preparado: só dá para largar com o carro e o estágio prontos
   const preparando = { carro: true, estagio: true };
   function atualizarLargar() {
@@ -189,7 +191,7 @@ import { desenharMapa } from './mapa.js';
     $('fonte-estagio').hidden = !est.real;
     if (est.real) {
       $('nome-pista').textContent = est.nome;
-      $('porta-pista').textContent = `${est.nome}, ${fmtKm(total)} de terra`;
+      $('porta-pista').textContent = `${est.nome}, ${fmtKm(total)} de ${est.tema === 'gales' ? 'cascalho' : 'terra'}`;
       $('info-estagio').textContent = est.descricao.split(':')[0] + '.';
       $('fonte-estagio').textContent = 'Mapa: © OpenStreetMap, Copernicus';
     } else if (est.tema === 'grecia') {
@@ -225,6 +227,7 @@ import { desenharMapa } from './mapa.js';
     $('menu-pe').hidden = !comMapa() && !comCarro();
     $('dica-girar').hidden = para !== 'garagem' || giradoAntes;
     if (para === 'garagem') imagem?.baixarCarro('audi_s1_e2').catch(() => {});   // já adianta o carro que vem à parte
+    if (comMapa()) document.querySelector('.pista[aria-checked=true]')?.scrollIntoView({ block: 'nearest' });
     refazerMenu();
   }
   // o espaço livre para o carro ou o mapa: à direita dos botões e acima do pé
@@ -397,7 +400,7 @@ import { desenharMapa } from './mapa.js';
     if (!telemetria.linhas) { saida.textContent = 'Ainda não há telemetria gravada.'; return; }
     const blob = new Blob([telemetria.csv()], { type: 'text/csv' });
     const est = jogo.est;
-    const qual = est.real ? `${est.id}${est.invertido ? '_invertido' : ''}` : `${aj.regiao === 'grecia' ? 'grecia' : 'estagio'}${aj.semente}`;
+    const qual = est.real ? `${est.id}${est.invertido ? '_invertido' : ''}` : `${est.tema === 'grecia' ? 'grecia' : 'estagio'}${aj.semente}`;
     const nome = `rali_${dados?.idCarro === 'audi_s1_e2' ? 'quattro' : 'impreza'}_${qual}_${dataLocal()}.csv`;
     if (downloads) {
       try {
@@ -733,7 +736,7 @@ import { desenharMapa } from './mapa.js';
   $('c-proximo').addEventListener('click', () => {
     if (ehReal()) {
       if (!aj.invertido) aj.invertido = 1;
-      else { aj.invertido = 0; aj.estrada = aj.estrada === 'loutraki' ? 'elatia' : 'loutraki'; }
+      else { aj.invertido = 0; aj.estrada = REAIS[(REAIS.indexOf(aj.estrada) + 1) % REAIS.length]; }
       aplicarAjustes(); pedirEstagio();
     } else trocarSemente(aj.semente + 1);
     irMenu();

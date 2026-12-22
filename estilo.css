@@ -117,6 +117,12 @@ input[type=range] { width: 100%; height: 44px; accent-color: var(--amarelo); }
 .carro { padding: 8px 14px 9px; }
 .carro img { display: block; width: 100%; height: clamp(54px, 21cqh, 92px); object-fit: contain; margin-bottom: 2px; }
 .pista { padding: 7px 14px 8px; }
+/* pistas: só a lista rola; o título e o sentido invertido ficam sempre à vista */
+#menu[data-vista=pistas] #menu-lado { overflow: hidden; }
+#menu-lado .painel[data-painel=pistas] { min-height: 0; }
+[data-painel=pistas] > :not(.lista) { flex: none; }
+[data-painel=pistas] .lista { min-height: 0; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+[data-painel=pistas] .lista button { flex: none; }
 #linha-invertido, #linha-semente { margin-top: 8px; }
 #linha-semente { gap: 6px; }
 #linha-semente label { font-weight: 600; }
@@ -165,7 +171,7 @@ input[type=range] { width: 100%; height: 44px; accent-color: var(--amarelo); }
   #numeros-carro { gap: 12px; }
   #numeros-carro dd { font-size: 19px; }
 }
-/* celular deitado: as listas cabem sem rolar */
+/* celular deitado: linhas mais baixas */
 @container jogo (max-height: 400px) and (min-aspect-ratio: 1/1) {
   .cabeca { margin-bottom: 6px; }
   .lista { gap: 5px; }

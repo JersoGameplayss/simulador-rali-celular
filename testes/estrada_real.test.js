@@ -1,4 +1,4 @@
-// Estágios da Grécia. Os das estradas de verdade (dados/estagios/*.json) carregam rápido, têm o
+// Estágios da Grécia e do País de Gales. Os das estradas de verdade (dados/estagios/*.json) carregam rápido, têm o
 // comprimento e a altitude da estrada real, terreno contínuo, e o piloto automático
 // completa os dois sentidos; os gerados são só de terra. Rode com `node --test testes/*.test.js`
 import test from 'node:test';
@@ -11,6 +11,9 @@ const ESPERADO = {
   // comprimento (km) e faixa de altitude (m) das estradas reais
   loutraki: { km: 10.34, min: 270, max: 584 },
   elatia: { km: 11.55, min: 240, max: 721 },
+  // aos 8,2 km a descida forte de pedra solta logo depois do alto pede entrar mais devagar que a conta do piloto
+  cwmbiga: { km: 10.89, min: 313, max: 514, tema: 'gales', piloto: { muTerra: 0.39 } },
+  bidno: { km: 4.36, min: 325, max: 450, tema: 'gales' },
 };
 
 for (const [id, esp] of Object.entries(ESPERADO)) {
@@ -21,7 +24,7 @@ for (const [id, esp] of Object.entries(ESPERADO)) {
       const t0 = performance.now();
       const est = new Estagio(0, sup, { real: D, invertido });
       assert.ok(performance.now() - t0 < 400, 'demorou para carregar');
-      assert.ok(est.real && est.tema === 'grecia');
+      assert.ok(est.real && est.tema === (esp.tema || 'grecia'));
       const km = (est.fim - est.inicio) / 1000;
       assert.ok(Math.abs(km - esp.km) < 0.15, `${km} km`);
       let lo = Infinity, hi = -Infinity, rampa = 0, kmax = 0;
@@ -55,7 +58,7 @@ for (const [id, esp] of Object.entries(ESPERADO)) {
   });
 }
 
-for (const [id, invertido] of [['loutraki', false], ['loutraki', true], ['elatia', false], ['elatia', true]]) {
+for (const [id, invertido] of Object.keys(ESPERADO).flatMap((id) => [[id, false], [id, true]])) {
   test(`${id}${invertido ? ' invertido' : ''}: o piloto automático completa sem sair da estrada`, async () => {
     const sup = await ler('dados/superficies.json');
     const est = new Estagio(0, sup, { real: await ler(`dados/estagios/${id}.json`), invertido });
@@ -63,7 +66,7 @@ for (const [id, invertido] of [['loutraki', false], ['loutraki', true], ['elatia
     carro.colocar(est, est.inicio, 0);
     // até 119 km/h: as retas daqui passam disso, e o piloto de teste é simples
     // (freia reto e não corrige a traseira) para frear a 140 km/h em curva de terra
-    const piloto = criarPiloto(est, { vMax: 33 });
+    const piloto = criarPiloto(est, { vMax: 33, ...ESPERADO[id].piloto });
     let fora = 0, terminou = false, k = 0;
     for (; k < 1200000; k++) {
       const p = piloto(carro);
@@ -77,6 +80,26 @@ for (const [id, invertido] of [['loutraki', false], ['loutraki', true], ['elatia
     assert.ok(media > 40, `média ${media} km/h`);
   });
 }
+
+test('Gales: valeta dos dois lados onde o terreno não cai, e a mata do mapa em volta da estrada', async () => {
+  const sup = await ler('dados/superficies.json');
+  for (const id of ['cwmbiga', 'bidno']) {
+    const est = new Estagio(0, sup, { real: await ler(`dados/estagios/${id}.json`) });
+    let comVala = 0, mata = 0, total = 0;
+    for (let i = est.inicio; i < est.fim; i += 10) {
+      for (const lado of [-1, 1]) {
+        const borda = est.larg[i] / 2 + est.acost[i], f = (lado > 0 ? est.valaD : est.valaE)[i];
+        const y0 = est.alturaSD(i, 0, lado * borda, false), y1 = est.alturaSD(i, 0, lado * (borda + 0.85), false);
+        if (f > 0.95) { comVala++; assert.ok(y0 - y1 > 0.25 && y0 - y1 < 0.5, `valeta de ${y0 - y1} m em ${i}`); }
+        const x = est.px[i] - est.tz[i] * lado * 60, z = est.pz[i] + est.tx[i] * lado * 60;
+        if (est.naMata(x, z)) mata++;
+        total++;
+      }
+    }
+    assert.ok(comVala / total > 0.5, `valeta em ${comVala} de ${total}`);
+    assert.ok(mata / total > 0.85, `mata em ${mata} de ${total}`);
+  }
+});
 
 test('Grécia gerada: só terra, uns 4,6 km, e o piloto automático termina sem sair da estrada', async () => {
   const sup = await ler('dados/superficies.json');

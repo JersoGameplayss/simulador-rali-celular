@@ -2,7 +2,7 @@
 
 Simulador de rali para o navegador, feito para o iPhone: Subaru Impreza 555 de
 Grupo A (1995-96), física a 1 ms por passo, estágios de asfalto e cascalho
-gerados por número, estradas de terra de verdade da Grécia, notas do copiloto e
+gerados por número, estradas de terra de verdade da Grécia e do País de Gales, notas do copiloto e
 cabine do carro de rali.
 
 Projeto pessoal, sem fins comerciais. O Impreza foi medido na telemetria de uma
@@ -40,7 +40,7 @@ do jogo.
 Na tela inicial o carro escolhido aparece em 3D numa garagem, com os botões à
 esquerda e o Largar à direita. **Garagem** troca de carro (arraste para girar) e
 mostra a ficha do carro de verdade; **Pistas** mostra o mapa, com o relevo real nas
-estradas da Grécia, e o perfil de altitude; **Ajustes** e **Comandos** têm o resto.
+estradas de verdade, e o perfil de altitude; **Ajustes** e **Comandos** têm o resto.
 A cena da garagem está em `js/garagem.js` e o mapa em `js/mapa.js`.
 
 ## Estágios
@@ -56,15 +56,28 @@ A cena da garagem está em `js/garagem.js` e o mapa em `js/mapa.js`.
   - **Serra sorteada:** estágio grego gerado pelo número, só de terra, com grampos,
     corte na rocha de um lado e barranco do outro.
 
-As duas estradas da Grécia são as estradas reais, ponto a ponto: o traçado vem
+- **País de Gales (cascalho), floresta Hafren:**
+  - **Cwmbiga–Afon Biga:** 10,9 km, da ponte de Cwmbiga em volta do morro Fuches e
+    de volta pelo vale do rio Biga, de 313 a 514 m. Primeira metade travada, segunda
+    rápida.
+  - **Afon Bidno–Severn:** 4,4 km, do rio Bidno até a ponte do Severn em
+    Rhyd-y-benwch, de 325 a 450 m.
+  - **Invertido:** as duas no sentido contrário.
+
+Os nomes e os comprimentos de Gales são os dos trechos de rali usados ali. Nenhuma
+lista pública dá as coordenadas: o caminho foi achado no mapa, seguindo só estrada
+florestal entre os lugares do nome. No trecho maior o comprimento e a altitude máxima
+(514 m) batem com os divulgados; no menor é a melhor combinação, sem confirmação.
+
+As quatro estradas são as estradas reais, ponto a ponto: o traçado vem
 do OpenStreetMap e a altitude do relevo Copernicus (30 m). As curvas e o perfil
 foram só suavizados (o mapa é uma linha de pontos e o relevo tem um ponto a cada
-30 m). O terreno dos dois lados e os morros e o mar ao redor vêm do mesmo relevo.
+30 m, e em Gales inclui a copa das árvores). O terreno dos dois lados e os morros e o mar ao redor vêm do mesmo relevo.
 
 Fontes e licenças:
 
 - Traçado: © colaboradores do OpenStreetMap, lido do Overture Maps (tema
-  transportation). Os arquivos `dados/estagios/*.json` são derivados do
+  transportation; em Gales, também os contornos de mata do tema base). Os arquivos `dados/estagios/*.json` são derivados do
   OpenStreetMap e ficam sob a [ODbL 1.0](https://www.openstreetmap.org/copyright).
 - Relevo: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 e © Airbus Defence and
   Space GmbH 2014-2018, fornecido pelo programa COPERNICUS da União Europeia e
@@ -74,7 +87,7 @@ Para montar de novo ou acrescentar outra estrada (Python com requests, numpy,
 scipy, pyarrow, shapely, tifffile e imagecodecs):
 
 ```
-python ferramentas/estagio_real.py loutraki elatia
+python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno
 ```
 
 Na primeira vez baixa as estradas da área (uns 4 MB) e os quadrados do relevo
@@ -116,6 +129,6 @@ node --test testes/*.test.js
 Equilíbrio de forças e momentos do carro inteiro, simetria, transferência de
 carga, rolagem e arfagem, aderência por superfície, marchas, velocidade máxima,
 desaceleração livre, freio de mão, queda livre, círculo de atrito, convergência
-do passo de tempo, pista inclinada e energia. Nas estradas da Grécia: comprimento
-e altitude das estradas reais, terreno sem degraus, e o piloto automático de teste
+do passo de tempo, pista inclinada e energia. Nas estradas da Grécia e do País de
+Gales: comprimento e altitude das estradas reais, terreno sem degraus, valetas, e o piloto automático de teste
 completa os dois sentidos sem sair da estrada.
