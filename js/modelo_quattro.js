@@ -104,7 +104,8 @@ export function criarQuattro(P, envMap = null) {
   const luzFreio = detalhes.luzFreio;
   fora.push(vidros, fundo, detalhes.grupo);
   corpo.userData.carroceria = true;
-  // lado de dentro das colunas e do teto (a lataria não tem espessura), na cor da chapa pintada
+  // lado de dentro das colunas e do teto (a lataria não tem espessura): chapa pintada de branco, como
+  // a cabine toda; a luz própria faz o papel da claridade rebatida lá dentro
   const gc = corpo.geometry, pc = gc.attributes.position.array, ic = gc.index.array, sub = [];
   for (let t = 0; t < ic.length; t += 3) {
     const a = 3 * ic[t], b = 3 * ic[t + 1], c = 3 * ic[t + 2];
@@ -117,7 +118,7 @@ export function criarQuattro(P, envMap = null) {
   gCasca.setAttribute('color', gc.attributes.color);
   gCasca.setIndex(sub);
   gCasca.boundingSphere = gc.boundingSphere;
-  const casca = new THREE.Mesh(gCasca, new THREE.MeshLambertMaterial({ color: 0x8e8e8a, vertexColors: true, side: THREE.BackSide }));
+  const casca = new THREE.Mesh(gCasca, new THREE.MeshLambertMaterial({ color: 0xb9b7ae, emissive: 0x5c5b55, vertexColors: true, side: THREE.BackSide }));
   casca.position.copy(corpo.position);
   casca.renderOrder = 1;
   grupo.add(casca);
@@ -165,19 +166,19 @@ export function criarQuattro(P, envMap = null) {
   const PB = MD.parabrisa, incl = (PB.p0[0] - PB.p1[0]) / (PB.p1[1] - PB.p0[1]);
   const nPB = new THREE.Vector3(1, incl, 0).normalize();
   const noVidro = (y, z, fora = 0) => new THREE.Vector3(bx(PB.p0[0] - (y - PB.p0[1]) * incl - PB.recuo * (z / PB.zRecuo) ** 2) + nPB.x * fora, by(y) + nPB.y * fora, z);
-  const ESP = { x: -0.795, y: 1.004, z: 0.735, w: 0.120, h: 0.086 };   // centro e tamanho do vidro dos espelhos
+  const ESP = { x: -0.795, y: 1.004, z: 0.735, r: 0.068 };   // centro e raio do vidro dos espelhos (redondo, 13,6 cm)
   for (const s of [-1, 1]) {
-    // espelho de corrida da época: carcaça branca em gota, que nasce no canto da frente da porta
-    // e cresce até o aro preto em volta do vidro (medidas da foto de lado)
-    const NS = 9, NA = 18, pos = [], idx = [];
-    const X0 = ESP.x + 0.034, X1 = -0.600;
+    // espelho de corrida da época: carcaça branca em bala, que nasce no canto da frente da porta e
+    // cresce até o aro preto em volta do vidro redondo (medidas das fotos de lado e de porta aberta)
+    const NS = 9, NA = 20, pos = [], idx = [];
+    const X0 = ESP.x + 0.030, X1 = -0.600;
     for (let k = 0; k < NS; k++) {
       const u = k / (NS - 1), e = 1 - Math.pow(u, 1.7), d = Math.pow(u, 1.2);
       const X = X0 + (X1 - X0) * u, yc = ESP.y + (0.946 - ESP.y) * d, zc = ESP.z + (0.712 - ESP.z) * d;
-      const ry = 0.013 + (ESP.h / 2 - 0.005) * e, rz = 0.012 + (ESP.w / 2 - 0.004) * e;
+      const r = 0.012 + (ESP.r + 0.005 - 0.012) * e;
       for (let j = 0; j < NA; j++) {
-        const a = j / NA * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
-        pos.push(bx(X), by(yc + ry * Math.sign(sn) * Math.abs(sn) ** 0.75), s * (zc + rz * Math.sign(c) * Math.abs(c) ** 0.75));
+        const a = j / NA * Math.PI * 2;
+        pos.push(bx(X), by(yc + r * Math.sin(a)), s * (zc + r * Math.cos(a)));
       }
     }
     for (let k = 0; k < NS - 1; k++) for (let j = 0; j < NA; j++) {
@@ -188,13 +189,11 @@ export function criarQuattro(P, envMap = null) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setIndex(idx); g.computeVertexNormals();
     sempre.push({ geo: g, cor: BRANCO });
-    // caixa preta do vidro com a borda saliente em volta dele
-    const AE = ESP.h + 0.018, LE = ESP.w + 0.018, borracha = 0x0c0d0f;
-    sempre.push({ geo: new THREE.BoxGeometry(0.032, AE, LE), matriz: M(bx(ESP.x + 0.024), by(ESP.y), s * ESP.z), cor: borracha });
-    for (const v of [-1, 1]) {
-      sempre.push({ geo: new THREE.BoxGeometry(0.016, 0.007, LE), matriz: M(bx(ESP.x + 0.002), by(ESP.y + v * (AE / 2 - 0.0035)), s * ESP.z), cor: borracha });
-      sempre.push({ geo: new THREE.BoxGeometry(0.016, AE, 0.007), matriz: M(bx(ESP.x + 0.002), by(ESP.y), s * ESP.z + v * (LE / 2 - 0.0035)), cor: borracha });
-    }
+    // aro preto de borracha em volta do vidro e o friso claro na beira dele, virados como o vidro
+    // (um pouco para dentro)
+    const noEsp = (dx, rot) => M(bx(ESP.x), by(ESP.y), s * ESP.z, 0, -s * 0.10, 0).multiply(new THREE.Matrix4().makeTranslation(dx, 0, 0)).multiply(rot);
+    sempre.push({ geo: new THREE.CylinderGeometry(ESP.r + 0.008, ESP.r + 0.006, 0.034, 28), matriz: noEsp(0.019, new THREE.Matrix4().makeRotationZ(Math.PI / 2)), cor: 0x0c0d0f });
+    sempre.push({ geo: new THREE.RingGeometry(ESP.r - 0.001, ESP.r + 0.004, 28), matriz: noEsp(0.0014, new THREE.Matrix4().makeRotationY(-Math.PI / 2)), cor: 0xd9d9d2 });
   }
   const vara = (A, B, r, cor) => {
     const d = B.clone().sub(A);
@@ -256,14 +255,14 @@ export function criarQuattro(P, envMap = null) {
     g.fillStyle = '#e4e4de'; g.beginPath(); g.moveTo(0, 70); g.lineTo(34, 70); g.lineTo(38, 104); g.lineTo(0, 104); g.closePath(); g.fill();
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     for (const s of [-1, 1]) {
-      const pl = new THREE.PlaneGeometry(ESP.w, ESP.h);
-      pl.applyMatrix4(M(bx(ESP.x + 0.001), by(ESP.y), s * ESP.z, 0, -s * 0.10, 0).multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 2)));
+      const pl = new THREE.CircleGeometry(ESP.r, 28);
+      pl.applyMatrix4(M(bx(ESP.x), by(ESP.y), s * ESP.z, 0, -s * 0.10, 0).multiply(new THREE.Matrix4().makeTranslation(0.0008, 0, 0)).multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 2)));
       const vidro = new THREE.Mesh(pl, new THREE.MeshBasicMaterial({ map: tex, color: 0xc8ccd0 }));
       grupo.add(vidro);
       if (s < 0) {
         const pos = new THREE.Vector3(bx(ESP.x - 0.005), by(ESP.y), -ESP.z);
         espelhoDir = { malha: vidro, pos, alvo: pos.clone().add(new THREE.Vector3(-1, -0.035, -0.105).multiplyScalar(20)),
-          fov: 14.4, aspecto: ESP.w / ESP.h, perto: 0.02, tinta: tex };
+          fov: 22.6, aspecto: 1, perto: 0.02, tinta: tex };
       }
     }
   }
