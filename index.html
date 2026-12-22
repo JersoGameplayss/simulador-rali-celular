@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>Simulador de rali</title>
-<meta name="claude:search" content="Simulador de rali com física realista para jogar no navegador do iPhone, com controle Bluetooth, toque ou teclado. O jogador escolhe entre o Subaru Impreza Grupo A de 1993 e o Audi Sport quattro S1 E2 Grupo B de 1985 e pilota em estágios de asfalto e cascalho gerados por semente, ou de terra na Grécia: Loutraki e Elatia–Zeli pelas estradas de verdade (OpenStreetMap e relevo de satélite) e estágios gerados no mesmo estilo, com notas de copiloto, som do motor e telemetria para baixar em CSV. Visual simples em 3D com os carros nas pinturas de fábrica; parecido com jogos de rali como simuladores de PC.">
+<meta name="claude:search" content="Simulador de rali com física realista para jogar no navegador do iPhone, por toque, giro do celular ou controle. O menu mostra em 3D, numa garagem, o carro escolhido: Subaru Impreza Grupo A de 1993 ou Audi Sport quattro S1 E2 Grupo B de 1985. As pistas têm mapa e perfil de altitude: Loutraki e Elatia–Zeli, na Grécia, pelas estradas de verdade, e estágios sorteados de asfalto e terra. Tem notas de copiloto, som do motor e telemetria em CSV; lembra os simuladores de rali de PC.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Rali">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#0b2a6f">
+<meta name="theme-color" content="#090c12">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-180.png">
@@ -60,102 +60,119 @@
   </div>
 </div>
 
-<section id="menu" class="tela">
-  <div class="cartao">
-    <header>
+<section id="menu" data-vista="inicio">
+  <canvas id="mapa" role="img" aria-label="Mapa do estágio"></canvas>
+  <div id="palco"></div>
+  <div id="menu-lado">
+    <div class="painel" data-painel="inicio">
       <h1>Simulador de rali</h1>
-      <p class="sub" id="sub-carro">Subaru Impreza S3 Grupo A, 1993 · fase 1</p>
-    </header>
-    <div class="linha regiao">
-      <span class="rotulo-linha" id="rotulo-carro">Carro</span>
-      <div class="segmentado" role="radiogroup" aria-labelledby="rotulo-carro">
-        <button type="button" role="radio" data-carro="impreza_s3" aria-checked="true">Subaru Impreza (Gr. A)</button>
-        <button type="button" role="radio" data-carro="audi_s1_e2" aria-checked="false">Audi quattro S1 E2 (Gr. B)</button>
+      <nav class="portas">
+        <button type="button" class="porta" data-ir="garagem"><b>Garagem</b><span>Ver e trocar o carro</span></button>
+        <button type="button" class="porta" data-ir="pistas"><b>Pistas</b><span id="porta-pista">Escolher o estágio</span></button>
+      </nav>
+      <div class="menores">
+        <button type="button" data-ir="ajustes">Ajustes</button>
+        <button type="button" data-ir="comandos">Comandos</button>
+        <button type="button" class="botao-tela" data-tela-cheia>Tela cheia</button>
+      </div>
+      <p id="status-curto"></p>
+    </div>
+    <div class="painel" data-painel="garagem" hidden>
+      <div class="cabeca"><button type="button" class="voltar" data-ir="inicio" aria-label="Voltar ao início"></button><h2>Garagem</h2></div>
+      <div class="lista" role="radiogroup" aria-label="Carro">
+        <button type="button" role="radio" class="carro" data-carro="impreza_s3" aria-checked="true">
+          <img src="imagens/perfil_impreza.webp" alt="" width="480" height="168"><b>Subaru Impreza S3</b><span>Grupo A, 1993</span></button>
+        <button type="button" role="radio" class="carro" data-carro="audi_s1_e2" aria-checked="false">
+          <img src="imagens/perfil_quattro.webp" alt="" width="480" height="168"><b>Audi Sport quattro S1 E2</b><span>Grupo B, 1985</span></button>
       </div>
     </div>
-    <div class="linha regiao">
-      <span class="rotulo-linha" id="rotulo-regiao">Região</span>
-      <div class="segmentado" role="radiogroup" aria-labelledby="rotulo-regiao">
-        <button type="button" role="radio" data-regiao="misto" aria-checked="true">Asfalto e terra</button>
-        <button type="button" role="radio" data-regiao="grecia" aria-checked="false">Grécia (terra)</button>
+    <div class="painel" data-painel="pistas" hidden>
+      <div class="cabeca"><button type="button" class="voltar" data-ir="inicio" aria-label="Voltar ao início"></button><h2>Pistas</h2></div>
+      <div class="lista" role="radiogroup" aria-label="Estágio">
+        <button type="button" role="radio" class="pista" data-pista="loutraki" aria-checked="false"><b>Loutraki</b><span>Grécia, 10,3 km de terra</span></button>
+        <button type="button" role="radio" class="pista" data-pista="elatia" aria-checked="false"><b>Elatia–Zeli</b><span>Grécia, 11,5 km de terra</span></button>
+        <button type="button" role="radio" class="pista" data-pista="grecia" aria-checked="false"><b>Serra sorteada</b><span>Grécia, cascalho estreito</span></button>
+        <button type="button" role="radio" class="pista" data-pista="misto" aria-checked="true"><b>Asfalto e terra</b><span>Sorteada, com salto</span></button>
       </div>
-    </div>
-    <div class="linha" id="linha-estrada" hidden>
-      <span class="rotulo-linha" id="rotulo-estrada">Estágio</span>
-      <div class="seletor">
-        <div class="segmentado" role="radiogroup" aria-labelledby="rotulo-estrada">
-          <button type="button" role="radio" data-estrada="loutraki" aria-checked="true">Loutraki</button>
-          <button type="button" role="radio" data-estrada="elatia" aria-checked="false">Elatia–Zeli</button>
-          <button type="button" role="radio" data-estrada="gerado" aria-checked="false">Gerado</button>
-        </div>
-        <label class="caixa"><input type="checkbox" id="invertido"> Invertido</label>
-      </div>
-    </div>
-    <div class="linha" id="linha-semente">
-      <label for="semente">Estágio nº</label>
-      <div class="seletor">
-        <button id="sem-menos" class="redondo" aria-label="Estágio anterior">−</button>
+      <label class="caixa" id="linha-invertido"><input type="checkbox" id="invertido"> Sentido invertido</label>
+      <div class="seletor" id="linha-semente">
+        <label for="semente">Nº</label>
+        <button type="button" id="sem-menos" class="redondo" aria-label="Estágio anterior">−</button>
         <input id="semente" type="number" inputmode="numeric" min="1" max="99999" value="1">
-        <button id="sem-mais" class="redondo" aria-label="Próximo estágio">+</button>
-        <button id="sorteio" class="texto">Sortear</button>
+        <button type="button" id="sem-mais" class="redondo" aria-label="Próximo estágio">+</button>
+        <button type="button" id="sorteio" class="texto">Sortear</button>
       </div>
     </div>
-    <p id="info-estagio" class="info">Gerando o estágio…</p>
-    <p id="fonte-estagio" class="fonte" hidden></p>
-    <button id="largar" class="principal" disabled>Carregando…</button>
-    <div class="rapidos">
-      <div class="segmentado" role="radiogroup" aria-label="Câmbio">
-        <span class="rotulo" aria-hidden="true">Câmbio</span>
-        <button type="button" role="radio" data-cambio="manual" aria-checked="true">Manual</button>
-        <button type="button" role="radio" data-cambio="auto" aria-checked="false">Automático</button>
-      </div>
-      <button type="button" class="botao-nivelar texto" data-nivelar aria-pressed="true">Imagem nivelada</button>
-      <button type="button" class="botao-deslizar texto" data-deslizar aria-pressed="false">Deslizar para cima</button>
-      <button type="button" class="botao-tela texto" data-tela-cheia>Tela cheia</button>
+  </div>
+  <div id="menu-pe">
+    <div class="ficha" data-ficha="carro">
+      <h2 id="nome-carro">Subaru Impreza S3</h2>
+      <p id="sub-carro">Grupo A, 1993</p>
+      <p id="motor-carro"></p>
+      <dl id="numeros-carro"></dl>
     </div>
-    <p id="status-controle" class="info">Controle: não encontrado. Ligue o controle Bluetooth e aperte um botão.</p>
-    <details id="ajustes">
-      <summary>Ajustes</summary>
+    <div class="ficha" data-ficha="pista" hidden>
+      <h2 id="nome-pista">Estágio</h2>
+      <p id="info-estagio">Gerando o estágio…</p>
+      <p id="fonte-estagio" class="fonte" hidden></p>
+    </div>
+    <p id="dica-girar" hidden>Arraste para girar o carro</p>
+    <button type="button" id="largar" class="principal" disabled>Carregando…</button>
+  </div>
+  <div class="folha" data-painel="ajustes" hidden>
+    <div class="cabeca"><button type="button" class="voltar" data-ir="inicio" aria-label="Voltar ao início"></button><h2>Ajustes</h2></div>
+    <div class="rolar" id="ajustes">
+      <div class="rapidos">
+        <div class="segmentado" role="radiogroup" aria-label="Câmbio">
+          <span class="rotulo" aria-hidden="true">Câmbio</span>
+          <button type="button" role="radio" data-cambio="manual" aria-checked="true">Manual</button>
+          <button type="button" role="radio" data-cambio="auto" aria-checked="false">Automático</button>
+        </div>
+        <button type="button" class="botao-nivelar texto" data-nivelar aria-pressed="true">Imagem nivelada</button>
+      </div>
       <div class="grade">
-        <label for="op-direcao">Direção no celular</label>
-        <select id="op-direcao"><option value="giro">Girar o celular como volante</option><option value="arrastar">Arrastar o dedo para os lados</option></select>
-        <label for="op-sensibilidade">Sensibilidade do giro</label>
+        <p><label for="op-direcao">Direção no celular</label>
+        <select id="op-direcao"><option value="giro">Girar o celular como volante</option><option value="arrastar">Arrastar o dedo para os lados</option></select></p>
+        <p><label for="op-sensibilidade">Sensibilidade do giro</label>
         <select id="op-sensibilidade">
-          <option value="1">Original: até o batente, Impreza 243°, Audi 195°</option>
+          <option value="1">Original: Impreza 243°, Audi 195°</option>
           <option value="1.5">1,5×: Impreza 162°, Audi 130°</option>
           <option value="2">2×: Impreza 122°, Audi 98°</option>
           <option value="2.5">2,5×: Impreza 97°, Audi 78°</option>
           <option value="3">3×: Impreza 81°, Audi 65°</option>
           <option value="4">4×: Impreza 61°, Audi 49°</option>
-        </select>
-        <label for="op-pedal">Freio e acelerador no toque</label>
-        <select id="op-pedal"><option value="altura">Altura do dedo</option><option value="deslizar">Deslizar para cima</option></select>
-        <label for="op-cambio">Câmbio</label>
-        <select id="op-cambio"><option value="manual">Manual (sequencial)</option><option value="auto">Automático</option></select>
-        <label for="op-camera">Câmera</label>
-        <select id="op-camera"><option value="0">Perseguição</option><option value="1">Capô</option><option value="2">Cabine</option></select>
-        <label for="op-voz">Notas faladas (inglês)</label>
-        <select id="op-voz"><option value="1">Ligadas</option><option value="0">Desligadas</option></select>
-        <label for="op-antecedencia">Hora da nota</label>
-        <select id="op-antecedencia"><option value="3">Perto</option><option value="4.5">Médio</option><option value="6">Longe</option></select>
-        <label for="op-zona">Zona morta da direção</label>
-        <input id="op-zona" type="range" min="0" max="0.2" step="0.01" value="0.06">
-        <label for="op-linear">Suavidade no centro</label>
-        <input id="op-linear" type="range" min="1" max="2.5" step="0.1" value="1.4">
-        <label for="op-reducao">Menos esterço em alta</label>
-        <input id="op-reducao" type="range" min="0" max="0.8" step="0.05" value="0.45">
-        <label for="op-escorregamento">Barras de escorregamento</label>
-        <select id="op-escorregamento"><option value="1">Mostrar</option><option value="0">Esconder</option></select>
-        <label for="op-telemetria">Telemetria na tela</label>
-        <select id="op-telemetria"><option value="0">Esconder</option><option value="1">Mostrar</option></select>
-        <label for="op-qualidade">Qualidade da imagem</label>
-        <select id="op-qualidade"><option value="1">Leve</option><option value="1.5">Média</option><option value="2">Alta</option></select>
-        <label for="op-volume">Volume</label>
-        <input id="op-volume" type="range" min="0" max="1" step="0.05" value="0.8">
+        </select></p>
+        <p><label for="op-pedal">Freio e acelerador no toque</label>
+        <select id="op-pedal"><option value="altura">Altura do dedo</option><option value="deslizar">Deslizar para cima</option></select></p>
+        <p><label for="op-camera">Câmera</label>
+        <select id="op-camera"><option value="0">Perseguição</option><option value="1">Capô</option><option value="2">Cabine</option></select></p>
+        <p><label for="op-voz">Notas faladas (inglês)</label>
+        <select id="op-voz"><option value="1">Ligadas</option><option value="0">Desligadas</option></select></p>
+        <p><label for="op-antecedencia">Hora da nota</label>
+        <select id="op-antecedencia"><option value="3">Perto</option><option value="4.5">Médio</option><option value="6">Longe</option></select></p>
+        <p><label for="op-zona">Zona morta da direção</label>
+        <input id="op-zona" type="range" min="0" max="0.2" step="0.01" value="0.06"></p>
+        <p><label for="op-linear">Suavidade no centro</label>
+        <input id="op-linear" type="range" min="1" max="2.5" step="0.1" value="1.4"></p>
+        <p><label for="op-reducao">Menos esterço em alta</label>
+        <input id="op-reducao" type="range" min="0" max="0.8" step="0.05" value="0.45"></p>
+        <p><label for="op-volume">Volume</label>
+        <input id="op-volume" type="range" min="0" max="1" step="0.05" value="0.8"></p>
+        <p><label for="op-escorregamento">Barras de escorregamento</label>
+        <select id="op-escorregamento"><option value="1">Mostrar</option><option value="0">Esconder</option></select></p>
+        <p><label for="op-telemetria">Telemetria na tela</label>
+        <select id="op-telemetria"><option value="0">Esconder</option><option value="1">Mostrar</option></select></p>
+        <p><label for="op-qualidade">Qualidade da imagem</label>
+        <select id="op-qualidade"><option value="1">Leve</option><option value="1.5">Média</option><option value="2">Alta</option></select></p>
       </div>
-    </details>
-    <details>
-      <summary>Comandos</summary>
+      <p class="nota-rodape">Impreza medido na telemetria do ACR, no cascalho. Audi ainda com valores provisórios, de fichas públicas.</p>
+      <p class="nota-rodape">Estradas da Grécia: traçado © colaboradores do OpenStreetMap (ODbL). Relevo: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, programa Copernicus (UE e ESA).</p>
+    </div>
+  </div>
+  <div class="folha" data-painel="comandos" hidden>
+    <div class="cabeca"><button type="button" class="voltar" data-ir="inicio" aria-label="Voltar ao início"></button><h2>Comandos</h2></div>
+    <div class="rolar">
+      <p id="status-controle" class="info">Controle: não encontrado. Ligue o controle Bluetooth e aperte um botão.</p>
       <table class="comandos">
         <tr><th></th><th>Controle</th><th>Toque</th><th>Teclado</th></tr>
         <tr><td>Direção</td><td>analógico esquerdo</td><td>girar o celular como volante (no original, 1 para 1: até o batente, 243° no Impreza e 195° no Audi; a sensibilidade nos ajustes faz o celular girar menos) ou arrastar o dedo</td><td>← → ou A D</td></tr>
@@ -170,8 +187,7 @@
         <tr><td>Telemetria</td><td>direcional ↑</td><td>nos ajustes</td><td>T</td></tr>
         <tr><td>Pausa</td><td>Menu / Options</td><td>II</td><td>Esc</td></tr>
       </table>
-    </details>
-    <p class="nota-rodape">Impreza medido na telemetria do ACR, no cascalho. Audi ainda com valores provisórios, de fichas públicas.</p>
+    </div>
   </div>
 </section>
 
@@ -217,7 +233,7 @@
       <li>Toque em <b>Adicionar à Tela de Início</b>, deixe <b>Abrir como App Web</b> ligado e toque em <b>Adicionar</b>.</li>
       <li>Jogue pelo ícone <b>Rali</b> que aparece na Tela de Início.</li>
     </ol>
-    <div class="linha botoes-ajuda">
+    <div class="botoes-ajuda">
       <button id="ajuda-copiar" class="secundario" hidden>Copiar o endereço</button>
       <button id="ajuda-fechar" class="principal">Entendi</button>
     </div>

@@ -11,6 +11,7 @@ import { Som } from './som.js';
 import { Telemetria } from './telemetria.js';
 import { gerarNotas, Copiloto } from './copiloto.js';
 import { Giro } from './giro.js';
+import { desenharMapa } from './mapa.js';
 
 {
   const $ = (id) => document.getElementById(id);
@@ -55,7 +56,7 @@ import { Giro } from './giro.js';
     for (const k of ['forcaMin', 'forcaMax', 'forcaAperto', 'forcaApertoV']) delete aj[k];
   }
   const CAMPOS_AJ = {
-    'op-cambio': ['cambio', String], 'op-direcao': ['direcao', String], 'op-pedal': ['pedal', String],
+    'op-direcao': ['direcao', String], 'op-pedal': ['pedal', String],
     'op-sensibilidade': ['sensibilidade', Number],
     'op-camera': ['camera', Number], 'op-voz': ['voz', Number],
     'op-antecedencia': ['antecedencia', Number], 'op-zona': ['zona', Number], 'op-linear': ['linear', Number],
@@ -77,14 +78,12 @@ import { Giro } from './giro.js';
     $('b-marchas').hidden = aj.cambio === 'auto';
     if (jogo.carro) jogo.carro.blipNaReducao = aj.cambio === 'auto';
     for (const b of document.querySelectorAll('[data-cambio]')) b.setAttribute('aria-checked', String(b.dataset.cambio === aj.cambio));
-    for (const b of document.querySelectorAll('[data-regiao]')) b.setAttribute('aria-checked', String(b.dataset.regiao === aj.regiao));
     for (const b of document.querySelectorAll('[data-carro]')) b.setAttribute('aria-checked', String(b.dataset.carro === aj.carro));
-    for (const b of document.querySelectorAll('[data-estrada]')) b.setAttribute('aria-checked', String(b.dataset.estrada === aj.estrada));
+    for (const b of document.querySelectorAll('[data-pista]')) b.setAttribute('aria-checked', String(b.dataset.pista === pistaAtual()));
     for (const b of document.querySelectorAll('[data-nivelar]')) b.setAttribute('aria-pressed', String(!!aj.nivelar));
     $('invertido').checked = !!aj.invertido;
-    $('linha-estrada').hidden = aj.regiao !== 'grecia';
-    $('invertido').parentElement.hidden = aj.estrada === 'gerado';
-    $('linha-semente').hidden = aj.regiao === 'grecia' && aj.estrada !== 'gerado';
+    $('linha-invertido').hidden = !ehReal();
+    $('linha-semente').hidden = ehReal();
     $('b-centro').hidden = aj.direcao !== 'giro' && !aj.nivelar;
     som.definirVolume(aj.volume);
     if (imagem) { imagem.modoCamera = aj.camera; imagem.definirQualidade(aj.qualidade); }
@@ -109,13 +108,24 @@ import { Giro } from './giro.js';
   const fmtKm = (m) => (m / 1000).toFixed(1).replace('.', ',') + ' km';
   let timerEstagio = 0;
   const ehReal = () => aj.regiao === 'grecia' && aj.estrada !== 'gerado';
+  // as quatro escolhas do menu: as duas estradas de verdade e os dois tipos de sorteio
+  const pistaAtual = () => (aj.regiao !== 'grecia' ? 'misto' : aj.estrada === 'gerado' ? 'grecia' : aj.estrada);
+  // o que ainda está sendo preparado: só dá para largar com o carro e o estágio prontos
+  const preparando = { carro: true, estagio: true };
+  function atualizarLargar() {
+    const b = $('largar');
+    b.disabled = preparando.carro || preparando.estagio;
+    b.textContent = b.disabled ? 'Carregando…' : 'Largar';
+  }
   function pedirEstagio() {
     salvar();
-    $('largar').disabled = true;
-    $('info-estagio').textContent = ehReal() ? 'Carregando a estrada…' : 'Gerando o estágio…';
+    preparando.estagio = true; atualizarLargar();
     clearTimeout(timerEstagio);
-    timerEstagio = setTimeout(() => montarEstagio(), 250);
+    timerEstagio = setTimeout(() => montarEstagio(), 200);
   }
+  const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+  // deixa o navegador pintar a tela antes de um trabalho pesado (com a aba escondida não há quadros)
+  const pintar = () => Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), espera(120)]);
   function trocarSemente(n) {
     n = Math.max(1, Math.min(99999, Math.round(Number(n) || 1)));
     aj.semente = n; $('semente').value = String(n);
@@ -148,35 +158,129 @@ import { Giro } from './giro.js';
       }
     }
     if (!est) est = new Estagio(aj.semente, dados.superficies, { tema: aj.regiao });
+    const notas = gerarNotas(est);
+    // primeiro o mapa e os números, que saem na hora; o cenário em 3D demora mais e só
+    // começa se a escolha não mudar logo em seguida
+    mostrarEstagio(est, notas, falhou);
+    await pintar(); await espera(250);
+    if (meu !== pedidoEstagio) return;
     jogo.est = est;
-    jogo.notas = gerarNotas(est);
-    jogo.copiloto = new Copiloto(jogo.notas);
+    jogo.notas = notas;
+    jogo.copiloto = new Copiloto(notas);
     imagem.montarEstagio(est);
     colocarNaLargada();
+    aplicarAjustes();
+    if (jogo.estado === 'menu') aquecer();
+    preparando.estagio = false; atualizarLargar();
+  }
+  // Um quadro do estágio por trás do menu: a placa de vídeo recebe o cenário e prepara as
+  // cores agora, e não na contagem. A garagem é redesenhada por cima antes de aparecer.
+  function aquecer() {
+    imagem.desenhar(jogo.carro, 0);
+    cenaMenu(0, true);
+  }
+  function mostrarEstagio(est, notas, falhou) {
+    mapaEst = est;
     const total = est.fim - est.inicio;
     const asf = Math.max(0, est.sT - est.inicio);
-    const curvas = jogo.notas.filter((x) => x.tipoNota === 'curva').length;
+    const curvas = notas.filter((x) => x.tipoNota === 'curva').length;
+    const grampos = notas.filter((x) => x.tipo === 'hairpin').length;
+    const conta = `${curvas} curvas` + (grampos ? `, ${grampos} ${grampos > 1 ? 'grampos' : 'grampo'}` : '');
     $('fonte-estagio').hidden = !est.real;
     if (est.real) {
-      const grampos = jogo.notas.filter((x) => x.tipo === 'hairpin').length;
-      let lo = Infinity, hi = -Infinity;
-      for (let i = est.inicio; i <= est.fim; i++) { lo = Math.min(lo, est.py[i]); hi = Math.max(hi, est.py[i]); }
-      $('info-estagio').textContent = `${est.nome}, ${est.local}: ${fmtKm(total)} de terra pela estrada de verdade, ${grampos} grampos, ` +
-        `${curvas} curvas, de ${Math.round(est.altitudeLargada + lo)} a ${Math.round(est.altitudeLargada + hi)} m de altitude. ${est.descricao}`;
-      $('fonte-estagio').textContent = 'Traçado: © colaboradores do OpenStreetMap (ODbL). Relevo: Copernicus DEM GLO-30 (UE e ESA).';
+      $('nome-pista').textContent = est.nome;
+      $('porta-pista').textContent = `${est.nome}, ${fmtKm(total)} de terra`;
+      $('info-estagio').textContent = est.descricao.split(':')[0] + '.';
+      $('fonte-estagio').textContent = 'Mapa: © OpenStreetMap, Copernicus';
     } else if (est.tema === 'grecia') {
-      const grampos = jogo.notas.filter((x) => x.tipo === 'hairpin').length;
-      let subida = 0;
-      for (let i = est.inicio + 1; i <= est.fim; i++) subida += Math.max(0, est.py[i] - est.py[i - 1]);
-      $('info-estagio').textContent = `${est.nome}: ${fmtKm(total)} de cascalho de montanha, ${grampos} grampos, ${curvas} curvas, ` +
-        `${Math.round(subida)} m de subida. Estrada estreita, pedra solta, barranco de um lado.` +
-        (falhou ? ' (A estrada de verdade não carregou, sem internet? Este é um estágio gerado.)' : '');
+      $('nome-pista').textContent = est.nome;
+      $('porta-pista').textContent = `${est.nome}, ${fmtKm(total)} de cascalho`;
+      $('info-estagio').textContent = falhou
+        ? 'A estrada de verdade não carregou (sem internet?). No lugar dela, um estágio sorteado.'
+        : `Sorteado, nº ${aj.semente}. Estrada estreita, pedra solta, barranco de um lado.`;
     } else {
-      $('info-estagio').textContent = `${fmtKm(total)}: ${fmtKm(asf)} de asfalto e ${fmtKm(total - asf)} de cascalho, ${curvas} curvas` +
-        (est.sSalto > 0 ? ', um salto (bom a uns 75 km/h).' : '.');
+      $('nome-pista').textContent = `Asfalto e terra nº ${aj.semente}`;
+      $('porta-pista').textContent = `Asfalto e terra nº ${aj.semente}, ${fmtKm(total)}`;
+      $('info-estagio').textContent = `${fmtKm(asf)} de asfalto (branco) e ${fmtKm(total - asf)} de cascalho (amarelo)` +
+        (est.sSalto > 0 ? ', com um salto bom a uns 75 km/h.' : '.');
     }
-    $('largar').disabled = false; $('largar').textContent = 'Largar';
-    aplicarAjustes();
+    mapaConta = conta;
+    $('mapa').setAttribute('aria-label', `Mapa do estágio: ${fmtKm(total)}, ${conta}`);
+    refazerMenu();
+  }
+
+  // ---------- menu ----------
+  // Uma cena só atrás de tudo: a garagem com o carro (início e garagem) ou o mapa do
+  // estágio (pistas). Cada vista troca o painel da esquerda e o pé da tela.
+  let vista = 'inicio', mapaEst = null, mapaConta = '', menuSujo = true, giradoAntes = false;
+  const comMapa = () => vista === 'pistas';
+  const comCarro = () => vista === 'inicio' || vista === 'garagem';
+  const refazerMenu = () => { menuSujo = true; };
+  function ir(para) {
+    vista = para;
+    const m = $('menu');
+    m.dataset.vista = para;
+    for (const p of m.querySelectorAll('[data-painel]')) p.hidden = p.dataset.painel !== para;
+    for (const f of m.querySelectorAll('[data-ficha]')) f.hidden = f.dataset.ficha !== (comMapa() ? 'pista' : 'carro');
+    $('menu-pe').hidden = !comMapa() && !comCarro();
+    $('dica-girar').hidden = para !== 'garagem' || giradoAntes;
+    if (para === 'garagem') imagem?.baixarCarro('audi_s1_e2').catch(() => {});   // já adianta o carro que vem à parte
+    refazerMenu();
+  }
+  // o espaço livre para o carro ou o mapa: à direita dos botões e acima do pé
+  function areaLivre() {
+    const m = $('menu'), l = $('menu-lado'), pe = $('menu-pe'), e = getComputedStyle(m);
+    const emPe = l.offsetTop >= pe.offsetTop + pe.offsetHeight;
+    const x = emPe ? parseFloat(e.paddingLeft) : l.offsetLeft + l.offsetWidth + 18, y = parseFloat(e.paddingTop);
+    return { x, y, w: m.clientWidth - parseFloat(e.paddingRight) - x, h: pe.offsetTop - 8 - y };
+  }
+  function cenaMenu(dt, forcar = false) {
+    if (!imagem?.carroGrupo) return;
+    if (!imagem.naGaragem) {
+      imagem.entrarGaragem((CARROS[imagem.idCarro] || CARROS.impreza_s3).letreiro);
+      menuSujo = true;
+    }
+    const g = imagem.garagem;
+    g.luzAlvo = trocandoCarro ? 0 : comCarro() ? 1 : comMapa() ? 0 : 0.5;
+    if (menuSujo) {
+      menuSujo = false; forcar = true;
+      if (comCarro()) g.enquadrar(areaLivre(), $('menu').clientWidth, $('menu').clientHeight);
+      else if (comMapa() && mapaEst) desenharMapa($('mapa'), mapaEst, areaLivre(), mapaConta);
+    }
+    // atrás do mapa e dos ajustes nada se mexe: para de desenhar e poupa a bateria
+    if (!forcar && !comCarro() && g.quieta) return;
+    if (comCarro()) {
+      const t = entrada.teclas, lado = (t.has('ArrowRight') ? 1 : 0) - (t.has('ArrowLeft') ? 1 : 0);
+      if (lado) { g.mexido = true; g.arrastar(lado * 260 * dt, 0, 0); }
+    }
+    imagem.desenharGaragem(dt);
+  }
+  // arrastar gira o carro; com a tela deitada pelo jogo, o eixo do dedo é o da página
+  {
+    const palco = $('palco');
+    let dedo = null, x = 0, y = 0, t = 0;
+    const ponto = (e) => { const p = entrada._pontoJogo(e.clientX, e.clientY); return [p.x, p.y]; };
+    palco.addEventListener('pointerdown', (e) => {
+      if (dedo !== null || !comCarro() || !imagem?.garagem) return;
+      dedo = e.pointerId; [x, y] = ponto(e); t = e.timeStamp;
+      try { palco.setPointerCapture(dedo); } catch { /* o dedo já saiu */ }
+      imagem.garagem.pegar();
+    });
+    palco.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== dedo) return;
+      const [nx, ny] = ponto(e);
+      imagem.garagem.arrastar(nx - x, ny - y, (e.timeStamp - t) / 1000);
+      if (Math.abs(nx - x) > 2) { giradoAntes = true; $('dica-girar').hidden = true; }
+      x = nx; y = ny; t = e.timeStamp;
+    });
+    for (const ev of ['pointerup', 'pointercancel']) {
+      palco.addEventListener(ev, (e) => {
+        if (e.pointerId !== dedo) return;
+        dedo = null;
+        if (e.timeStamp - t > 80) imagem.garagem.giroV = 0;   // o dedo parou antes de soltar
+        imagem.garagem.soltar();
+      });
+    }
   }
   function colocarNaLargada() {
     const est = jogo.est;
@@ -227,6 +331,7 @@ import { Giro } from './giro.js';
     $('pausa').hidden = qual !== 'pausa';
     $('chegada').hidden = qual !== 'chegada';
     $('hud').hidden = qual === 'menu';
+    if (qual === 'menu') ir('inicio');
   }
   function pausar() {
     if (jogo.estado !== 'correndo' && jogo.estado !== 'contagem') return;
@@ -248,6 +353,8 @@ import { Giro } from './giro.js';
     try { speechSynthesis?.cancel(); } catch { /* sem voz */ }
     colocarNaLargada();
     mostrarTela('menu');
+    if (imagem.garagem) imagem.garagem.luz = 0;
+    $('largar').focus({ preventScroll: true });
   }
   function recolocar(automatico) {
     if (jogo.estado !== 'correndo' && jogo.estado !== 'pausa') return;
@@ -314,7 +421,7 @@ import { Giro } from './giro.js';
   function tratarEventos(lista) {
     for (const ev of lista) {
       const c = jogo.carro;
-      if (ev === 'pausa') { if (jogo.estado === 'pausa') continuar(); else pausar(); }
+      if (ev === 'pausa') { if (jogo.estado === 'pausa') continuar(); else if (jogo.estado === 'menu') ir('inicio'); else pausar(); }
       else if (ev === 'camera') { aj.camera = imagem.trocarCamera(); $('op-camera').value = String(aj.camera); salvar(); document.body.classList.toggle('cabine', aj.camera === 2); if (jogo.estado !== 'menu') aviso('Câmera: ' + NOMES_CAMERA[aj.camera], 1); }
       else if (ev === 'centro') { giro.calibrar(); aviso(aj.nivelar ? 'Volante e imagem centralizados' : 'Volante centralizado', 1); }
       else if (ev === 'telemetria') { aj.telemetria = aj.telemetria ? 0 : 1; $('op-telemetria').value = String(aj.telemetria); aplicarAjustes(); salvar(); }
@@ -349,8 +456,8 @@ import { Giro } from './giro.js';
   // ---------- passo de física ----------
   function passo(ent) {
     const c = jogo.carro, e = c.entrada, est = jogo.est;
-    if (jogo.estado === 'contagem' || jogo.estado === 'menu') {
-      e.acelerador = jogo.estado === 'menu' ? 0 : ent.acelerador;
+    if (jogo.estado === 'contagem') {
+      e.acelerador = ent.acelerador;
       e.freio = 1; e.freioMao = 1; e.direcao = ent.direcao;
       c.segurarEmbreagem = true;
     } else if (jogo.estado === 'chegada') {
@@ -445,8 +552,16 @@ import { Giro } from './giro.js';
     requestAnimationFrame(quadro);
     const dt = Math.min(0.1, Math.max(0, (tms - jogo.antes) / 1000));
     jogo.antes = tms;
-    if (!jogo.carro || !jogo.est || jogo.estado === 'carregando') return;
+    if (jogo.estado === 'carregando') return;
     if (dt > 0) jogo.fps += (1 / dt - jogo.fps) * 0.05;
+    if (jogo.estado === 'menu') {
+      entrada.ler(dt, 0);
+      tratarEventos(entrada.pegarEventos());
+      orientar();
+      cenaMenu(dt);
+      statusControle(dt);
+      return;
+    }
     const c = jogo.carro;
     // window.__piloto e window.__acelerar existem só para os testes automáticos
     const ent = window.__piloto ? window.__piloto(jogo) : entrada.ler(dt, c.velFrente);
@@ -458,10 +573,8 @@ import { Giro } from './giro.js';
       let n = 0;
       while (jogo.acumulador >= DT && n < 120 * ac) { passo(ent); jogo.acumulador -= DT; n++; }
       if (n >= 120 * ac) jogo.acumulador = 0;
-      if (jogo.estado !== 'menu' && jogo.estado !== 'pausa') {
-        const p = jogo.est.progresso(c.pos.x, c.pos.z, jogo.dica);
-        jogo.s = p.s; jogo.d = p.d;
-      }
+      const p = jogo.est.progresso(c.pos.x, c.pos.z, jogo.dica);
+      jogo.s = p.s; jogo.d = p.d;
     }
     jogo.msFisica += (performance.now() - t0 - jogo.msFisica) * 0.05;
 
@@ -483,9 +596,8 @@ import { Giro } from './giro.js';
     orientar();
     imagem.rolagem = rolagemTela();
     imagem.desenhar(c, dt);
-    if (jogo.estado !== 'pausa' && jogo.estado !== 'menu') som.atualizar(c);
-    if (jogo.estado !== 'menu') atualizarHud(dt);
-    if (jogo.estado === 'menu') statusControle(dt);
+    if (jogo.estado !== 'pausa') som.atualizar(c);
+    atualizarHud(dt);
   }
   // ---------- tela travada em retrato ----------
   // Com a rotação da tela travada, o iPhone mostra a página em pé mesmo com o
@@ -538,6 +650,7 @@ import { Giro } from './giro.js';
     entrada.rotacao = rotacao;
     entrada.soltarToques();
     imagem?.redimensionar();
+    refazerMenu();
   }
 
   let statusT = 0;
@@ -545,6 +658,10 @@ import { Giro } from './giro.js';
     statusT += dt;
     if (statusT < 0.5) return;
     statusT = 0;
+    $('status-curto').textContent = entrada.controle ? 'Controle conectado.'
+      : !temToque ? 'Teclado ou controle Bluetooth.'
+        : aj.direcao !== 'giro' || emMoldura ? 'Toque: direita acelera, esquerda freia, arraste para esterçar.'
+          : 'Toque: direita acelera, esquerda freia, gire o celular para esterçar.';
     $('status-controle').textContent = entrada.controle
       ? `Controle: ${entrada.controle.replace(/\s*\(.*\)$/, '')}. Pronto para usar.`
       : (temToque ? (aj.direcao === 'giro'
@@ -626,7 +743,7 @@ import { Giro } from './giro.js';
   $('c-telemetria').addEventListener('click', () => baixarTelemetria($('c-aviso')));
   for (const b of document.querySelectorAll('[data-cambio]')) {
     b.addEventListener('click', () => {
-      aj.cambio = b.dataset.cambio; $('op-cambio').value = aj.cambio;
+      aj.cambio = b.dataset.cambio;
       aplicarAjustes(); salvar();
       if (jogo.carro && aj.cambio === 'manual' && jogo.carro.caixa.marcha < 0 && Math.abs(jogo.carro.velFrente) < 0.6) jogo.carro.engatar(1);
     });
@@ -635,18 +752,21 @@ import { Giro } from './giro.js';
   for (const b of document.querySelectorAll('[data-carro]')) {
     b.addEventListener('click', () => trocarCarro(b.dataset.carro));
   }
-  for (const b of document.querySelectorAll('[data-regiao]')) {
+  for (const b of document.querySelectorAll('[data-pista]')) {
     b.addEventListener('click', () => {
-      if (aj.regiao === b.dataset.regiao) return;
-      aj.regiao = b.dataset.regiao;
+      const p = b.dataset.pista;
+      if (p === pistaAtual()) return;
+      aj.regiao = p === 'misto' ? 'misto' : 'grecia';
+      if (p !== 'misto') aj.estrada = p === 'grecia' ? 'gerado' : p;
       aplicarAjustes(); pedirEstagio();
     });
   }
-  for (const b of document.querySelectorAll('[data-estrada]')) {
+  for (const b of document.querySelectorAll('[data-ir]')) {
     b.addEventListener('click', () => {
-      if (aj.estrada === b.dataset.estrada) return;
-      aj.estrada = b.dataset.estrada;
-      aplicarAjustes(); pedirEstagio();
+      const de = vista;
+      ir(b.dataset.ir);
+      // o foco segue a troca de vista: entra no painel novo e, na volta, no botão de onde saiu
+      (vista === 'inicio' ? document.querySelector(`#menu [data-ir="${de}"]`) : document.querySelector(`[data-painel="${vista}"] .voltar`))?.focus({ preventScroll: true });
     });
   }
   $('invertido').addEventListener('change', () => { aj.invertido = $('invertido').checked ? 1 : 0; aplicarAjustes(); pedirEstagio(); });
@@ -662,26 +782,38 @@ import { Giro } from './giro.js';
     try { await navigator.clipboard.writeText(ENDERECO); $('ajuda-copiar').textContent = 'Endereço copiado'; }
     catch { $('ajuda-copiar').textContent = 'Não deu para copiar: digite o endereço no Safari'; }
   });
-  addEventListener('resize', () => { larguraAntes = 0; orientar(); imagem?.redimensionar(); });
+  addEventListener('resize', () => { larguraAntes = 0; orientar(); imagem?.redimensionar(); refazerMenu(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
 
   // ---------- carro ----------
   const ler = async (p) => { const r = await fetch(p); if (!r.ok) throw new Error(`não achei ${p}`); return r.json(); };
   function mostrarCarro() {
-    $('sub-carro').textContent = `${(CARROS[aj.carro] || CARROS.impreza_s3).sub} · fase 1`;
+    const c = CARROS[aj.carro] || CARROS.impreza_s3;
+    $('nome-carro').textContent = c.nome;
+    $('sub-carro').textContent = c.sub;
+    $('motor-carro').textContent = c.motor;
+    $('numeros-carro').replaceChildren(...c.numeros.map(([valor, oque]) => {
+      const d = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
+      dt.textContent = oque; dd.textContent = valor; d.append(dt, dd);
+      return d;
+    }));
     for (const b of document.querySelectorAll('[data-carro]')) b.setAttribute('aria-checked', String(b.dataset.carro === aj.carro));
   }
   // troca no menu: dados, física e modelo do outro carro, que volta para a largada
-  let pedidoCarro = 0;
+  let pedidoCarro = 0, trocandoCarro = false;
   async function trocarCarro(id) {
     if (!CARROS[id] || !dados || (id === dados.idCarro && id === aj.carro)) return;
     const meu = ++pedidoCarro;
     aj.carro = id; salvar(); mostrarCarro();
-    $('largar').disabled = true; $('largar').textContent = 'Carregando o carro…';
+    preparando.carro = true; atualizarLargar();
+    trocandoCarro = true;                        // apaga as luzes da garagem para a troca
     try {
+      const apagar = espera(220);
       const arq = await carregarCarro(ler, `dados/carros/${id}`);
       const p = montarParametros(arq, dados.pneus, dados.superficies);
       const carro = new Carro(p);
+      if (meu !== pedidoCarro) return;
+      await Promise.all([apagar, imagem.baixarCarro(id)]);
       if (meu !== pedidoCarro) return;
       await imagem.montarCarro(carro, id);
       if (meu !== pedidoCarro) return;
@@ -695,7 +827,7 @@ import { Giro } from './giro.js';
       erro('Não consegui carregar o carro: ' + (e?.message || e));
       aj.carro = dados.idCarro; salvar(); mostrarCarro();
     }
-    if (meu === pedidoCarro) { $('largar').disabled = false; $('largar').textContent = 'Largar'; }
+    if (meu === pedidoCarro) { trocandoCarro = false; preparando.carro = false; atualizarLargar(); }
   }
 
   // ---------- início ----------
@@ -717,12 +849,17 @@ import { Giro } from './giro.js';
     params = montarParametros(dados.arq, dados.pneus, dados.superficies);
     entrada.volanteMax = params.relacaoVolante * params.direcaoMax;  // no batente: Impreza 6,5 x 37,4° = 243°, Audi 195°
     jogo.carro = new Carro(params);
-    await imagem.montarCarro(jogo.carro, dados.idCarro);
     mostrarCarro();
-    await montarEstagio();
+    aplicarAjustes();
+    await imagem.montarCarro(jogo.carro, dados.idCarro);
+    preparando.carro = false;
     jogo.estado = 'menu';
     mostrarTela('menu');
     requestAnimationFrame(quadro);
+    // as letras da parede e do mapa usam a fonte do jogo: refaz quando ela chega
+    document.fonts?.load('800 100px "Saira Condensed"', 'GRUPO').then(() => { imagem.garagem?.pintar(); refazerMenu(); }).catch(() => {});
+    await pintar();
+    await montarEstagio();
     // download da telemetria: pelo Claude, ou link comum fora dele
     if (window.claude?.use) {
       try { downloads = await window.claude.use('downloads'); } catch { downloads = null; }

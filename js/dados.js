@@ -1,8 +1,12 @@
 // Carrega os arquivos de dados do carro. `ler(caminho)` devolve o JSON já
 // interpretado (fetch no navegador, fs nos testes).
+// Os números são da ficha do carro de verdade (Ultimatecarpage), para o menu; o que o
+// jogo usa na física está em dados/carros.
 export const CARROS = {
-  impreza_s3: { nome: 'Subaru Impreza S3', sub: 'Subaru Impreza S3 Grupo A, 1993' },
-  audi_s1_e2: { nome: 'Audi Sport quattro S1 E2', sub: 'Audi Sport quattro S1 E2 Grupo B, 1985' },
+  impreza_s3: { nome: 'Subaru Impreza S3', sub: 'Grupo A, 1993', letreiro: 'GRUPO A',
+    motor: 'Boxer 2.0 turbo, 5 marchas, 4x4', numeros: [['329 cv', 'potência'], ['440 Nm', 'torque'], ['1.230 kg', 'peso']] },
+  audi_s1_e2: { nome: 'Audi Sport quattro S1 E2', sub: 'Grupo B, 1985', letreiro: 'GRUPO B',
+    motor: '5 cilindros 2.1 turbo, 6 marchas, 4x4', numeros: [['547 cv', 'potência'], ['590 Nm', 'torque'], ['1.090 kg', 'peso']] },
 };
 
 export async function carregarCarro(ler, pasta) {

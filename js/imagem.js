@@ -8,6 +8,7 @@ import { clamp, smoothstep } from './fisica/vetor.js';
 import { ruido2 } from './estagio.js';
 import { criarImpreza, criarReflexo } from './modelo.js';
 import { criarCabine } from './cabine.js';
+import { Garagem } from './garagem.js';
 import * as TX from './texturas.js';
 
 const HORIZONTE = 0xc9d8e6;
@@ -69,6 +70,8 @@ function planosCruzados(w, h, u0, u1, cone) {
 export class Imagem {
   constructor(canvas, qualidade = 1.5) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.qualidade = qualidade;
+    this.naGaragem = false; this.nitidezGaragem = 2;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, qualidade));
     this.renderer.setClearColor(HORIZONTE);
     this.scene = new THREE.Scene();
@@ -121,7 +124,15 @@ export class Imagem {
   }
 
   definirQualidade(q) {
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q));
+    this.qualidade = q;
+    this._nitidez();
+  }
+
+  // pontos por pixel: no estágio vale o ajuste de qualidade; na garagem, com um carro
+  // só e nada mais na tela, sobra folga para a imagem ficar nítida
+  _nitidez() {
+    const r = Math.min(window.devicePixelRatio || 1, this.naGaragem ? this.nitidezGaragem : this.qualidade);
+    if (this.renderer.getPixelRatio() !== r) this.renderer.setPixelRatio(r);
     this.redimensionar();
   }
 
@@ -263,7 +274,7 @@ export class Imagem {
   montarEstagio(est) {
     if (this.estagioGrupo) {
       this.scene.remove(this.estagioGrupo);
-      this.estagioGrupo.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      this.estagioGrupo.traverse((o) => { o.geometry?.dispose(); o.userData.textura?.dispose(); });
     }
     this.aplicarTema(est.tema);
     this.est = est;
@@ -908,6 +919,7 @@ export class Imagem {
       new THREE.MeshBasicMaterial({ map: tex }), new THREE.MeshBasicMaterial({ map: tex }),
       matP, matP, matP, matP,
     ]);
+    faixa.userData.textura = tex;
     faixa.position.set(0, 4.6, 0);
     g.add(faixa);
     g.position.set(p.x, p.y, p.z);
@@ -917,18 +929,28 @@ export class Imagem {
 
   // ---------- Carro ----------
   // idCarro: pasta do carro em dados/carros. O Audi (malha e cabine) só é baixado se escolhido.
+  // Cada carro é montado uma vez e guardado: na garagem dá para trocar à vontade sem encher
+  // a memória do celular.
   async montarCarro(carro, idCarro = 'impreza_s3') {
-    let m, cabine;
-    if (idCarro === 'audi_s1_e2') {
-      const [{ criarQuattro }, { criarCabineQuattro }] = await Promise.all([import('./modelo_quattro.js'), import('./cabine_quattro.js')]);
-      m = criarQuattro(carro.p, this.env);
-      cabine = criarCabineQuattro(carro.p);
-    } else {
-      m = criarImpreza(carro.p, this.env);
-      cabine = criarCabine(carro.p);
+    this._carros ||= new Map();
+    if (!this._carros.has(idCarro)) {
+      let m, cabine;
+      if (idCarro === 'audi_s1_e2') {
+        const [{ criarQuattro }, { criarCabineQuattro }] = await this.baixarCarro(idCarro);
+        m = criarQuattro(carro.p, this.env);
+        cabine = criarCabineQuattro(carro.p);
+      } else {
+        m = criarImpreza(carro.p, this.env);
+        cabine = criarCabine(carro.p);
+      }
+      this._carros.set(idCarro, { m, cabine });
     }
-    if (this.carroGrupo) this.scene.remove(this.carroGrupo);
+    const { m, cabine } = this._carros.get(idCarro);
+    if (this.naGaragem) { this.garagem.tirar(); this.naGaragem = false; }
+    this.carroGrupo?.removeFromParent();
     this.carroGrupo = m.grupo;
+    this.idCarro = idCarro;
+    this.paramsCarro = carro.p;
     this.rodasMesh = m.rodas;
     this.pecasFora = m.fora;
     this.casca = m.casca;
@@ -940,6 +962,44 @@ export class Imagem {
     this._prepararEspelhos(m);
     this._modoVisto = undefined;
     this.scene.add(m.grupo);
+  }
+
+  // Os arquivos do Audi (1 MB), que só vêm quando ele é escolhido ou a garagem é aberta
+  baixarCarro(idCarro) {
+    if (idCarro !== 'audi_s1_e2') return Promise.resolve([]);
+    this._arqQuattro ||= Promise.all([import('./modelo_quattro.js'), import('./cabine_quattro.js')])
+      .catch((e) => { this._arqQuattro = null; throw e; });
+    return this._arqQuattro;
+  }
+
+  // ---------- Garagem do menu ----------
+  // O mesmo carro do estágio, visto de fora e parado, noutra cena (garagem.js)
+  entrarGaragem(letreiro) {
+    this.garagem ||= new Garagem(this.renderer);
+    for (const p of this.pecasFora) p.visible = true;
+    this.interior.visible = this.casca.visible = true;
+    this._ligarEspelhos(false);
+    this._modoVisto = undefined;
+    this.luzFreio.emissiveIntensity = 0.12;
+    this.garagem.por(this.carroGrupo, this.rodasMesh, this.paramsCarro, letreiro);
+    this.naGaragem = true;
+    this._nitidez();
+  }
+
+  desenharGaragem(dt) {
+    if (!this.naGaragem) return;
+    this.garagem.desenhar(dt);
+    // celular que não acompanha (média acima de 40 ms por quadro): menos pontos por pixel
+    if (dt > 0 && dt < 0.25) this._dtGar = this._dtGar ? this._dtGar + (dt - this._dtGar) * 0.02 : 0.016;
+    if (this._dtGar > 0.040 && this.nitidezGaragem > 1) { this.nitidezGaragem -= 0.5; this._dtGar = 0; this._nitidez(); this.garagem.desenhar(0); }
+  }
+
+  sairGaragem() {
+    if (!this.naGaragem) return;
+    this.garagem.tirar();
+    this.naGaragem = false;
+    this.scene.add(this.carroGrupo);
+    this._nitidez();
   }
 
   // Sombra suave sob o carro, deitada no chão e um pouco deslocada pelo sol
@@ -1028,6 +1088,7 @@ export class Imagem {
 
   // ---------- Quadro ----------
   desenhar(carro, dt) {
+    this.sairGaragem();
     const g = this.carroGrupo;
     g.position.set(carro.pos.x, carro.pos.y, carro.pos.z);
     g.quaternion.set(carro.q.x, carro.q.y, carro.q.z, carro.q.w);

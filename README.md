@@ -33,7 +33,15 @@ do jogo.
    ••• ao lado do endereço, Compartilhar, Adicionar à Tela de Início (com "Abrir
    como App Web" ligado) e jogue pelo ícone Rali. No Android, iPad e computador,
    o botão Tela cheia do menu e da pausa já resolve.
-6. Câmbio: Manual ou Automático logo abaixo do Largar (e na pausa).
+6. Câmbio: Manual ou Automático em Ajustes (e na pausa).
+
+## Menu
+
+Na tela inicial o carro escolhido aparece em 3D numa garagem, com os botões à
+esquerda e o Largar à direita. **Garagem** troca de carro (arraste para girar) e
+mostra a ficha do carro de verdade; **Pistas** mostra o mapa, com o relevo real nas
+estradas da Grécia, e o perfil de altitude; **Ajustes** e **Comandos** têm o resto.
+A cena da garagem está em `js/garagem.js` e o mapa em `js/mapa.js`.
 
 ## Estágios
 
@@ -45,7 +53,7 @@ do jogo.
   - **Elatia–Zeli** (Ftiótida): 11,5 km pela estrada de terra Elatia–Zeli, de
     240 a 721 m.
   - **Invertido:** as duas no sentido contrário.
-  - **Gerado:** estágio grego gerado pelo número, só de terra, com grampos,
+  - **Serra sorteada:** estágio grego gerado pelo número, só de terra, com grampos,
     corte na rocha de um lado e barranco do outro.
 
 As duas estradas da Grécia são as estradas reais, ponto a ponto: o traçado vem
