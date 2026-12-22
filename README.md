@@ -94,6 +94,23 @@ Na primeira vez baixa as estradas da área (uns 4 MB) e os quadrados do relevo
 (30 a 40 MB cada) para `ferramentas/geo_dados/`. Uma estrada nova é uma entrada
 em `ESTAGIOS`, com os pontos por onde ela passa.
 
+## Luz da cabine
+
+A sombra dentro do carro não é calculada no celular. `ferramentas/assar_luz.mjs` monta o
+carro como o jogo monta, solta raios de cada vértice da cabine (céu nublado entrando pelas
+janelas, sombras e várias voltas de luz rebatida, com a cor de cada peça) e grava o
+resultado em `dados/luz/<carro>.bin`, um byte por canal e por vértice. O jogo só lê o
+arquivo e pinta os vértices. Onde a luz muda depressa a malha da cabine é partida mais
+fina, para a sombra ter onde cair.
+
+```
+node ferramentas/assar_luz.mjs impreza_s3
+node ferramentas/assar_luz.mjs audi_s1_e2
+```
+
+Precisa do playwright. Rode de novo sempre que a cabine de um carro mudar: se o número de
+vértices não bater com o arquivo, o jogo avisa no console e usa a luz simples de antes.
+
 ## Comandos no toque
 
 - **Acelerador:** dedo na metade direita da tela. Quanto mais alto o dedo, mais

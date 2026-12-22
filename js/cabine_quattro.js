@@ -40,7 +40,7 @@
 
 import * as THREE from 'three';
 import { MEDIDAS_QUATTRO as MD } from './malha_quattro.js';
-import { Montador, V, UM, rotulo, riscos, parafuso, grao, materialBrilho } from './cabine.js';
+import { Montador, gradeDaLuz, V, UM, rotulo, riscos, parafuso, grao, materialBrilho } from './cabine.js';
 
 const RAD = Math.PI / 180;
 const ZP = -0.28;                                   // eixo do piloto
@@ -561,14 +561,17 @@ function materialCetim() {
  * Monta a cabine do quattro. P: parâmetros do carro (lf, hcg, relacaoVolante).
  * Devolve o mesmo que criarCabine: { grupo, atualizar(carro, dt), olho, espelho, relacao, zerarTrip }.
  */
-export function criarCabineQuattro(P) {
+// luz: o que lerLuzAssada devolve para dados/luz/audi_s1_e2.bin (ou nada: luz da conta simples)
+export function criarCabineQuattro(P, luz = null) {
   const lf = P.lf, h = P.hcg;
+  gradeDaLuz(luz);
   const relacao = P.relacaoVolante || 6.5;
   const grupo = new THREE.Group();
   const M = new Montador(false, luzQuattro);        // feltro, tecido, borracha e plástico (foscos, com grão)
   const N = new Montador(false, luzQuattro);        // chapa pintada de branco (grão leve)
   const T = new Montador(true, luzQuattro);         // peças com textura
   const B = new Montador(false, luzQuattro);        // tinta e metal com brilho (gaiola, cromados)
+  B.fino = false;
   const atlas = atlasQuattro();
   const eZ = V(0, 0, 1), eY = V(0, 1, 0), eX = V(1, 0, 0);
   const base = (c, ex, ey) => new THREE.Matrix4().makeBasis(ex, ey, ex.clone().cross(ey)).setPosition(c);
@@ -955,9 +958,13 @@ export function criarCabineQuattro(P) {
   const matFosco = grao(new THREE.MeshBasicMaterial({ vertexColors: true }), 0.50);
   const matPintado = grao(new THREE.MeshBasicMaterial({ vertexColors: true }), 0.07);
   const matTex = new THREE.MeshBasicMaterial({ vertexColors: true, map: atlas });
-  grupo.add(new THREE.Mesh(M.geometria(lf, -h, 1.0), matFosco), new THREE.Mesh(N.geometria(lf, -h, 1.0), matPintado),
-    new THREE.Mesh(T.geometria(lf, -h, 1.0), matTex), new THREE.Mesh(B.geometria(lf, -h, 1.25), materialBrilho()),
-    new THREE.Mesh(gHalda.geometria(lf, -h, 1), new THREE.MeshBasicMaterial({ map: halda.textura })));
+  const malhas = { M: [M, 1.0, matFosco], N: [N, 1.0, matPintado], T: [T, 1.0, matTex], B: [B, 1.25, materialBrilho()] };
+  for (const [nome, [mont, exposicao, mat]] of Object.entries(malhas)) {
+    const malha = new THREE.Mesh(mont.geometria(lf, -h, exposicao, true, luz?.[nome]), mat);
+    malha.name = 'luz:' + nome;
+    grupo.add(malha);
+  }
+  grupo.add(new THREE.Mesh(gHalda.geometria(lf, -h, 1), new THREE.MeshBasicMaterial({ map: halda.textura })));
 
   // ---------- volante: aro grosso de couro, três raios chatos pretos, botão de buzina amarelo ----------
   // (o cubo fica 2,5 cm para dentro do plano do aro; o brilho acetinado não gira com o volante)

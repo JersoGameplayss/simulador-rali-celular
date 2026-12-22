@@ -2,15 +2,18 @@
 // volante à direita como nos carros da Prodrive. O que foi seguido:
 // - painel de fábrica do GC8 mantido (regra do Grupo A), com a capelinha dos
 //   instrumentos sobre o piloto e o console central;
-// - conta-giros Stack ST400 de 0 a 8.000 rpm com luz de troca, termômetro de
-//   água VDO e mostradores pequenos de óleo e turbo ao lado;
+// - painel forrado de flocado preto (não reflete no vidro) e toda a frente dele em
+//   fibra de carbono; conta-giros Stack grande de fundo preto, 0 a 8.000 rpm, com o
+//   mostrador do turbo à esquerda, botões e luzes-espia à direita e a régua de chaves
+//   (buzina, limpador, luzes) embaixo, como nas fotos do chassi de teste de 1993;
 // - painel de alumínio com interruptores de alavanca no console (bombas de
 //   combustível, ignição, partida, ventoinha, luzes);
-// - câmbio em H de alavanca alta e curso curto, freio de mão hidráulico
-//   vertical ao lado do volante;
+// - câmbio em H de alavanca alta com bola preta e coifa de borracha, freio de mão
+//   hidráulico de alavanca comprida cromada entre os bancos, extintor vermelho no
+//   assoalho do navegador;
 // - gaiola de tubos de 45 mm pintada na cor da carroceria, acompanhando as
 //   colunas e o teto, com barras nas portas;
-// - volante de três raios, prato fundo, aro de camurça e marca no alto;
+// - volante Momo de três raios pretos, prato fundo, aro de camurça e anel azul no cubo;
 // - computador de rali Coralba do navegador sobre o painel, com luz de mapa;
 // - retrovisor largo e faixa escura no alto do para-brisa.
 // - painel do navegador em fibra de carbono com o computador de rali e a inscrição
@@ -33,11 +36,11 @@ const CUBO = [-1.38, 0.775, 0.36];                  // centro do cubo do volante
 const COLUNA = 22 * Math.PI / 180;                 // inclinação da coluna sobre a horizontal
 const AVANCO = 0.10;                               // a cabine toda, para casar com os vidros da carroceria
 const PAINEL = { c: [-1.035, 0.930, 0.36], w: 0.36, h: 0.1125 };
-const TACO = { dz: 0, dy: 0, r: 0.0475 };          // conta-giros no centro do painel
-const TURBO = { dz: 0.095, dy: 0.0025, r: 0.026 };  // mostrador do turbo (à direita do conta-giros)
+const TACO = { dz: -0.0183, dy: 0, r: 0.0492 };     // conta-giros grande, um pouco à esquerda do centro
+const TURBO = { dz: -0.1125, dy: -0.0113, r: 0.0281 }; // mostrador do turbo (à esquerda do conta-giros)
 
 const COR = {
-  painel: 0x4c4b4a, painelTopo: 0x4c4b4a, capela: 0x403f3f, azul: 0x10268f, porta: 0x2a2c30,
+  painel: 0x1d1d1e, painelTopo: 0x1b1b1c, capela: 0x19191a, console: 0x141517, azul: 0x10268f, porta: 0x2a2c30,
   borracha: 0x0d0d0e, preto: 0x0a0a0b, aluminio: 0xa3a7ad, aco: 0x6b6f75, vermelho: 0xb5141c,
   amarelo: 0xe8b415, cinza: 0x3a3c40, camurca: 0x222123, raio: 0x1a1b1d,
 };
@@ -45,6 +48,10 @@ const COR = {
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const UM = new THREE.Vector3(1, 1, 1);
 const _c = new THREE.Color();
+export const LADO_LUZ = [0.07, 0.24, 0.14];   // maior aresta de um triângulo da cabine (m): onde há sombra fina, no resto e nos tubos
+let _grade = null;                      // onde a sombra é fina: { o, n, lado, bits }, vem com a luz assada
+export function gradeDaLuz(luz) { _grade = globalThis.__assarLuz?.grade ?? luz?.grade ?? null; }
+export const LUZ_MAX = 3;         // a luz assada vai de 0 a LUZ_MAX, guardada como raiz em um byte
 const ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // Luz que chega a um ponto da cabine com a normal dada: [difusa, brilho]
@@ -64,7 +71,7 @@ export function luzCabine(X, Y, Z, nx, ny, nz) {
 // Junta triângulos com normal, cor de base e (opcional) UV; a luz é assada no fim
 // (luz: função como luzCabine, que diz quanta luz chega a cada ponto da cabine)
 export class Montador {
-  constructor(comUV = false, luz = luzCabine) { this.p = []; this.n = []; this.c = []; this.l = []; this.uv = comUV ? [] : null; this.luz = luz; }
+  constructor(comUV = false, luz = luzCabine) { this.p = []; this.n = []; this.c = []; this.l = []; this.uv = comUV ? [] : null; this.luz = luz; this.fino = true; }
   vert(p, n, cor, uv = null, luz = -1) {
     this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z);
     _c.set(cor); this.c.push(_c.r, _c.g, _c.b); this.l.push(luz);
@@ -158,11 +165,81 @@ export class Montador {
     const vs = [[p(-1, -1), [u0, v0]], [p(1, -1), [u1, v0]], [p(1, 1), [u1, v1]], [p(-1, 1), [u0, v1]]];
     for (const k of [0, 1, 2, 0, 2, 3]) this.vert(vs[k][0], n, cor, vs[k][1], luz);
   }
-  // assa a luz e devolve a geometria (deslocada para o referencial do corpo)
-  geometria(dx, dy, exposicao = 1, assar = true) {
+  // Parte os triângulos grandes. A luz fica guardada nos vértices, e um painel liso de um
+  // metro só tem vértices nas pontas: sem isto a sombra de um tubo ou do painel não teria
+  // onde cair. Toda aresta maior que LADO_LUZ[1] é partida; nas células da grade onde a luz
+  // muda depressa (marcadas por quem calculou a luz) o limite desce para LADO_LUZ[0]. A
+  // decisão é por aresta, então dois vizinhos partem a aresta comum no mesmo ponto e não
+  // abre fresta.
+  _partir(dx, dy) {
+    if (this._partido) return;
+    this._partido = true;
+    const P = this.p, N = this.n, C = this.c, L = this.l, U = this.uv, G = _grade;
+    // tubos e peças de brilho (fino = false): só o limite do meio, sem olhar a grade
+    const fino2 = LADO_LUZ[0] ** 2, grosso2 = (this.fino ? LADO_LUZ[1] : LADO_LUZ[2]) ** 2;
+    const d2 = (a, b) => (a.p[0] - b.p[0]) ** 2 + (a.p[1] - b.p[1]) ** 2 + (a.p[2] - b.p[2]) ** 2;
+    const longa = (a, b) => {
+      const q = d2(a, b);
+      if (q > grosso2) return true;
+      if (q <= fino2 || !G || !this.fino) return false;
+      if (G === true) return true;
+      const i = Math.floor(((a.p[0] + b.p[0]) / 2 + dx - G.o[0]) / G.lado), j = Math.floor(((a.p[1] + b.p[1]) / 2 + dy - G.o[1]) / G.lado), k = Math.floor(((a.p[2] + b.p[2]) / 2 - G.o[2]) / G.lado);
+      if (i < 0 || j < 0 || k < 0 || i >= G.n[0] || j >= G.n[1] || k >= G.n[2]) return false;
+      const c = (i * G.n[1] + j) * G.n[2] + k;
+      return (G.bits[c >> 3] >> (c & 7) & 1) === 1;
+    };
+    const p = [], n = [], c = [], l = [], uv = U ? [] : null;
+    const ler = (i) => ({ p: [P[3 * i], P[3 * i + 1], P[3 * i + 2]], n: [N[3 * i], N[3 * i + 1], N[3 * i + 2]], c: [C[3 * i], C[3 * i + 1], C[3 * i + 2]], l: L[i], u: U ? [U[2 * i], U[2 * i + 1]] : null });
+    const por = (v) => { p.push(...v.p); n.push(...v.n); c.push(...v.c); l.push(v.l); if (uv) uv.push(...v.u); };
+    const meio = (a, b) => {
+      const nn = [a.n[0] + b.n[0], a.n[1] + b.n[1], a.n[2] + b.n[2]], t = Math.hypot(...nn) || 1;
+      return { p: [(a.p[0] + b.p[0]) / 2, (a.p[1] + b.p[1]) / 2, (a.p[2] + b.p[2]) / 2], n: [nn[0] / t, nn[1] / t, nn[2] / t],
+        c: [(a.c[0] + b.c[0]) / 2, (a.c[1] + b.c[1]) / 2, (a.c[2] + b.c[2]) / 2], l: a.l < 0 || b.l < 0 ? Math.min(a.l, b.l) : (a.l + b.l) / 2,
+        u: a.u ? [(a.u[0] + b.u[0]) / 2, (a.u[1] + b.u[1]) / 2] : null };
+    };
+    const pilha = [];
+    for (let t = 0; t < L.length; t += 3) {
+      pilha.push([ler(t), ler(t + 1), ler(t + 2)]);
+      while (pilha.length) {
+        const [a, b, d] = pilha.pop();
+        let ab = longa(a, b), bd = longa(b, d), da = longa(d, a), k = ab + bd + da;
+        // na beira de uma região fina, uma aresta que ficasse inteira faria os filhos se
+        // achatarem contra ela sem nunca acabar: se uma aresta é partida, as outras do mesmo
+        // triângulo seguem o limite fino (só deste lado; a luz ali muda devagar)
+        if (k === 1 || k === 2) {
+          ab ||= d2(a, b) > fino2; bd ||= d2(b, d) > fino2; da ||= d2(d, a) > fino2; k = ab + bd + da;
+        }
+        if (k === 0) { por(a); por(b); por(d); continue; }
+        const mab = ab && meio(a, b), mbd = bd && meio(b, d), mda = da && meio(d, a);
+        if (k === 3) pilha.push([a, mab, mda], [mab, b, mbd], [mda, mbd, d], [mab, mbd, mda]);
+        else if (k === 1) {
+          if (ab) pilha.push([a, mab, d], [mab, b, d]);
+          else if (bd) pilha.push([a, b, mbd], [a, mbd, d]);
+          else pilha.push([a, b, mda], [mda, b, d]);
+        } else if (!ab) pilha.push([a, b, mbd], [a, mbd, mda], [mda, mbd, d]);
+        else if (!bd) pilha.push([a, mab, mda], [mab, b, d], [mab, d, mda]);
+        else pilha.push([a, mab, d], [mab, mbd, d], [mab, b, mbd]);
+      }
+    }
+    this.p = p; this.n = n; this.c = c; this.l = l; this.uv = uv;
+  }
+  // Põe a luz nos vértices e devolve a geometria (deslocada para o referencial do corpo).
+  // Com "assada" (um byte por canal e por vértice, calculado por ferramentas/assar_luz.mjs)
+  // a luz é a que entra de verdade pelas janelas, com as sombras e a luz rebatida da cabine;
+  // sem ela, ou se a malha mudou desde o cálculo, vale a conta simples de this.luz.
+  geometria(dx, dy, exposicao = 1, assar = true, assada = null) {
+    if (assar) this._partir(dx, dy);
+    const nv = this.l.length;
+    if (assada && assada.length !== nv * 3) { console.warn(`luz assada de outra malha (${assada.length / 3} vértices, a malha tem ${nv})`); assada = null; }
     const cor = new Float32Array(this.c.length);
-    for (let i = 0; i < this.l.length; i++) {
+    for (let i = 0; i < nv; i++) {
       let L = assar ? this.l[i] : 1, br = 0;
+      if (assada) {
+        // o que tinha luz fixa bem clara (mostradores, visores) não escurece abaixo de um piso
+        const piso = L >= 0.9 ? 0.6 * L : 0;
+        for (let k = 0; k < 3; k++) { const e = assada[i * 3 + k] / 255; cor[i * 3 + k] = Math.min(1, this.c[i * 3 + k] * Math.max(piso, e * e * LUZ_MAX) * exposicao); }
+        continue;
+      }
       if (L < 0) [L, br] = this.luz(this.p[i * 3], this.p[i * 3 + 1], this.p[i * 3 + 2], this.n[i * 3], this.n[i * 3 + 1], this.n[i * 3 + 2]);
       for (let k = 0; k < 3; k++) cor[i * 3 + k] = Math.min(1, this.c[i * 3 + k] * L * exposicao + br);
     }
@@ -171,10 +248,23 @@ export class Montador {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(cor, 3));
     if (this.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    // para a ferramenta que calcula a luz: cor de base e quais vértices têm luz própria
+    if (globalThis.__assarLuz && assar) g.userData.luz = { base: Float32Array.from(this.c), fixa: Float32Array.from(this.l) };
     g.translate(dx, dy, 0);
     g.computeBoundingSphere();
     return g;
   }
+}
+
+// Lê dados/luz/<carro>.bin: 4 bytes com o tamanho do cabeçalho, o cabeçalho em JSON
+// ({ partes: { nome: [início, vértices] }, grade: { o, n, lado, bits: [início, bytes] } }) e
+// os bytes. Devolve { nome: Uint8Array, ..., grade }.
+export function lerLuzAssada(buf) {
+  const n = new DataView(buf).getUint32(0, true);
+  const cab = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+  const luz = { grade: { ...cab.grade, bits: new Uint8Array(buf, 4 + n + cab.grade.bits[0], cab.grade.bits[1]) } };
+  for (const [nome, [ini, nv]] of Object.entries(cab.partes)) luz[nome] = new Uint8Array(buf, 4 + n + ini, nv * 3);
+  return luz;
 }
 
 // ---------- texturas da cabine (desenhadas uma vez) ----------
@@ -183,6 +273,7 @@ const REG = {
   painel: [0, 0, 512, 160], interruptores: [512, 0, 256, 176], espelho: [768, 0, 256, 64], grade: [768, 64, 256, 64],
   faixa: [0, 176, 1024, 128], buzina: [0, 304, 128, 128], etiquetaE: [128, 304, 64, 64], gradeLateral: [192, 304, 96, 64],
   porta: [0, 512, 512, 316], pisante: [512, 512, 256, 160], carbono: [0, 840, 640, 150], medidores: [640, 840, 384, 128],
+  carbonoLiso: [288, 304, 256, 128], chaves: [544, 304, 384, 96], placaPorta: [512, 512, 81, 160],
 };
 const uvDe = ([x, y, w, h]) => [x / AW, 1 - (y + h) / AH, (x + w) / AW, 1 - y / AH];
 
@@ -191,28 +282,28 @@ export function rotulo(g, txt, x, y, tam, cor = '#fff', peso = 'bold', alinhar =
   g.textAlign = alinhar; g.textBaseline = 'middle'; g.fillText(txt, x, y);
 }
 
-// conta-giros Stack: fundo branco, 0 a 8 (x1000), faixa vermelha a partir de 7.000
+// conta-giros Stack de fundo preto e números brancos, 0 a 8 (x1000), vermelho a partir de 7.000
 function contaGiros(g, cx, cy, R) {
   const ang = (rpm) => (-225 + 270 * rpm / 8000) * Math.PI / 180;
-  g.fillStyle = '#050505'; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill();
+  g.fillStyle = '#030303'; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill();
   const aro = g.createLinearGradient(cx, cy - R, cx, cy + R);
-  aro.addColorStop(0, '#3a3b3e'); aro.addColorStop(0.5, '#111'); aro.addColorStop(1, '#2a2b2e');
-  g.strokeStyle = aro; g.lineWidth = 4; g.beginPath(); g.arc(cx, cy, R - 2, 0, 7); g.stroke();
+  aro.addColorStop(0, '#4a4b4e'); aro.addColorStop(0.5, '#141415'); aro.addColorStop(1, '#303134');
+  g.strokeStyle = aro; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy, R - 2.5, 0, 7); g.stroke();
   const fundo = g.createRadialGradient(cx, cy - R * 0.3, R * 0.1, cx, cy, R);
-  fundo.addColorStop(0, '#f6f4ee'); fundo.addColorStop(1, '#d9d6cc');
+  fundo.addColorStop(0, '#1b1b1d'); fundo.addColorStop(1, '#0a0a0b');
   g.fillStyle = fundo; g.beginPath(); g.arc(cx, cy, R - 6, 0, 7); g.fill();
-  g.strokeStyle = '#c8141c'; g.lineWidth = 7; g.beginPath(); g.arc(cx, cy, R - 12, ang(7000), ang(8000)); g.stroke();
-  g.strokeStyle = '#111';
+  g.strokeStyle = '#d4161e'; g.lineWidth = 6; g.beginPath(); g.arc(cx, cy, R - 11, ang(7000), ang(8000)); g.stroke();
+  g.strokeStyle = '#f2f2ee';
   for (let rpm = 0; rpm <= 8000; rpm += 250) {
     const a = ang(rpm), maior = rpm % 1000 === 0, medio = rpm % 500 === 0;
     const r0 = R - 7, r1 = r0 - (maior ? 11 : medio ? 7 : 4);
     g.lineWidth = maior ? 3 : medio ? 2 : 1;
     g.beginPath(); g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.stroke();
-    if (maior) rotulo(g, String(rpm / 1000), cx + Math.cos(a) * (R - 27), cy + Math.sin(a) * (R - 27), 17, rpm >= 7000 ? '#c8141c' : '#111');
+    if (maior) rotulo(g, String(rpm / 1000), cx + Math.cos(a) * (R - 28), cy + Math.sin(a) * (R - 28), 18, rpm >= 7000 ? '#ff3a30' : '#f2f2ee');
   }
-  rotulo(g, 'STACK', cx, cy - R * 0.36, 11, '#111', 'bold italic');
-  rotulo(g, 'RPM x 1000', cx, cy + R * 0.42, 8, '#333');
-  g.fillStyle = '#111'; g.beginPath(); g.arc(cx, cy, 6, 0, 7); g.fill();
+  rotulo(g, 'STACK', cx, cy - R * 0.36, 10, '#d8d8d4', 'bold italic');
+  rotulo(g, 'RPM x 1000', cx, cy + R * 0.42, 8, '#a8a8a4');
+  g.fillStyle = '#2a2a2c'; g.beginPath(); g.arc(cx, cy, 7, 0, 7); g.fill();
 }
 
 // mostrador VDO pequeno: fundo preto, 240 graus; ponteiro fixo opcional
@@ -282,15 +373,21 @@ function atlasCabine() {
     carbono(g, x, y, w, h, 4);
     const sombra = g.createLinearGradient(0, y, 0, y + h);
     sombra.addColorStop(0, 'rgba(0,0,0,0.65)'); sombra.addColorStop(0.35, 'rgba(0,0,0,0.15)'); sombra.addColorStop(1, 'rgba(0,0,0,0)');
-    contaGiros(g, x + 256, y + 80, 67);
-    mostrador(g, x + 121, y + 84, 36, 40, 120, 20, '°C ÁGUA', 86, 110);
-    mostrador(g, x + 43, y + 84, 36, 0, 10, 2, 'ÓLEO bar', 4.6);
-    mostrador(g, x + 391, y + 84, 36, -1, 2, 1, 'TURBO bar', null, 1.6);
-    mostrador(g, x + 469, y + 84, 36, 50, 150, 25, '°C ÓLEO', 96, 130);
-    // luzes-espia apagadas
-    [['#5a1010', 160], ['#5a3a08', 176], ['#0d4012', 336], ['#5a1010', 352]].forEach(([c, xx]) => {
-      g.fillStyle = c; g.beginPath(); g.arc(x + xx, y + 148, 4, 0, 7); g.fill();
+    contaGiros(g, x + 230, y + 80, 70);
+    mostrador(g, x + 96, y + 96, 40, -1, 2, 1, 'TURBO bar', null, 1.6);
+    // à direita: dois botões, três luzes-espia e as chaves de baixo, com etiqueta gravada
+    const botao = (cx, cy, r, cor) => {
+      g.fillStyle = '#050505'; g.beginPath(); g.arc(cx, cy, r + 3, 0, 7); g.fill();
+      const gr = g.createRadialGradient(cx - r * 0.3, cy - r * 0.3, 1, cx, cy, r); gr.addColorStop(0, '#f0f0f0'); gr.addColorStop(0.3, cor); gr.addColorStop(1, '#060606');
+      g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
+    };
+    botao(x + 352, y + 44, 7, '#8d9096'); botao(x + 392, y + 44, 7, '#8d9096'); botao(x + 470, y + 50, 9, '#b01018');
+    rotulo(g, 'RESET', x + 352, y + 26, 7.5, '#d8d8d4'); rotulo(g, 'MODE', x + 392, y + 26, 7.5, '#d8d8d4'); rotulo(g, 'IGN', x + 470, y + 30, 7.5, '#d8d8d4');
+    [['#5a1010', 340, 'OIL'], ['#5a3a08', 372, 'ALT'], ['#0d4012', 404, 'BEAM'], ['#5a1010', 436, 'H2O']].forEach(([c, xx, t]) => {
+      g.fillStyle = '#060606'; g.beginPath(); g.arc(x + xx, y + 92, 6.5, 0, 7); g.fill();
+      g.fillStyle = c; g.beginPath(); g.arc(x + xx, y + 92, 4.5, 0, 7); g.fill(); rotulo(g, t, x + xx, y + 107, 6.5, '#b8b8b4');
     });
+    g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(x + 320, y + 122, 172, 26); rotulo(g, 'SUBARU TECNICA INTERNATIONAL', x + 406, y + 135, 7.5, '#c9a81a');
     g.fillStyle = sombra; g.fillRect(x, y, w, h);
   }
   // painel de interruptores de alumínio (256 x 176 = 0,24 x 0,165 m)
@@ -308,7 +405,7 @@ function atlasCabine() {
       g.fillStyle = '#111'; g.fillRect(cx - 21, cy - 31, 42, 13);
       rotulo(g, nome, cx, cy - 24.5, 8.5, '#f2f2f2');
       g.fillStyle = '#3d3f43'; g.beginPath(); g.arc(cx, cy, 8, 0, 7); g.fill();
-      g.fillStyle = '#7d8085'; g.beginPath(); g.arc(cx, cy, 5, 0, 7); g.fill();
+      g.fillStyle = li ? ['#2a55d8', '#2a55d8', '#d8b020', '#c8201c', '#2a55d8'][k] : '#7d8085'; g.beginPath(); g.arc(cx, cy, 5, 0, 7); g.fill();
       g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.ellipse(cx + 2, cy + 9, 4, 7, 0, 0, 7); g.fill();
     }));
     const botao = (cx, cy, cor, txt) => {
@@ -342,6 +439,25 @@ function atlasCabine() {
     for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) {
       g.fillStyle = '#c9c6bd'; g.fillRect(x + 236 + i * 25, y + 60 + j * 23, 20, 17); rotulo(g, String((j * 4 + i + 1) % 10), x + 246 + i * 25, y + 69 + j * 23, 10, '#222');
     }
+  }
+  // carbono sem nada (forra a frente do painel) e a régua de chaves embaixo dos instrumentos
+  {
+    const [x, y, w, h] = REG.carbonoLiso;
+    carbono(g, x, y, w, h, 5);
+    g.strokeStyle = 'rgba(0,0,0,0.8)'; g.lineWidth = 3; g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+    for (const [px, py] of [[9, 9], [w - 9, 9], [9, h - 9], [w - 9, h - 9]]) parafuso(g, x + px, y + py, 2.4);
+  }
+  {
+    const [x, y, w, h] = REG.chaves;
+    carbono(g, x, y, w, h, 5);
+    g.strokeStyle = 'rgba(0,0,0,0.8)'; g.lineWidth = 3; g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+    ['HORN', 'W/WASH', 'WIPER', 'LIGHTS', 'SPOTS', 'FOG'].forEach((nome, k) => {
+      const cx = x + 40 + k * 61, cy = y + 56;
+      rotulo(g, nome, cx, cy - 28, 9.5, '#e8e8e4');
+      g.fillStyle = '#050505'; g.beginPath(); g.arc(cx, cy, 11, 0, 7); g.fill();
+      g.fillStyle = k === 0 ? '#b9bdc3' : '#6f7277'; g.beginPath(); g.arc(cx, cy, k === 0 ? 9 : 6, 0, 7); g.fill();
+      g.fillStyle = 'rgba(0,0,0,0.4)'; g.beginPath(); g.ellipse(cx + 2, cy + 12, 5, 8, 0, 0, 7); g.fill();
+    });
   }
   // três mostradores do console
   {
@@ -408,8 +524,11 @@ function atlasCabine() {
     const gr = g.createRadialGradient(cx - 14, cy - 18, 4, cx, cy, 60);
     gr.addColorStop(0, '#3a3b3f'); gr.addColorStop(1, '#0c0c0d');
     g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, 62, 0, 7); g.fill();
-    g.strokeStyle = '#8d9096'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, 50, 0, 7); g.stroke();
-    g.fillStyle = '#8d9096';
+    // anel de alumínio anodizado azul em volta do cubo, como no Momo dos carros da Prodrive
+    g.strokeStyle = '#2346c8'; g.lineWidth = 15; g.beginPath(); g.arc(cx, cy, 40, 0, 7); g.stroke();
+    g.strokeStyle = 'rgba(160,190,255,0.55)'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, 46, 3.6, 5.6); g.stroke();
+    g.fillStyle = '#050506'; g.beginPath(); g.arc(cx, cy, 30, 0, 7); g.fill();
+    g.fillStyle = '#c9ccd0';
     for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; g.beginPath(); g.arc(cx + Math.cos(a) * 56, cy + Math.sin(a) * 56, 2.5, 0, 7); g.fill(); }
   }
   // adesivo do extintor
@@ -506,13 +625,16 @@ export function materialBrilho() {
  * Monta a cabine. P: parâmetros do carro (lf, hcg, relacaoVolante).
  * Devolve { grupo, atualizar(carro, dt), olho } — olho no referencial do corpo.
  */
-export function criarCabine(P) {
+// luz: o que lerLuzAssada devolve para dados/luz/impreza_s3.bin (ou nada: luz da conta simples)
+export function criarCabine(P, luz = null) {
   const lf = P.lf + AVANCO, h = P.hcg;
+  gradeDaLuz(luz);
   const relacao = P.relacaoVolante || 6.5;
   const grupo = new THREE.Group();
   const M = new Montador();
   const T = new Montador(true);
   const B = new Montador();          // tinta e metal com brilho (gaiola, alavancas)
+  B.fino = false;
   const atlas = atlasCabine();
 
   // ---------- painel do GC8 ----------
@@ -566,14 +688,14 @@ export function criarCabine(P) {
   // console central (saídas de ar em cima, interruptores no meio)
   const perfilConsole = [[-1.20, 0.47], [-0.95, 0.47], [-0.85, 0.80], [-0.95, 0.915], [-1.05, 0.915], [-1.085, 0.903], [-1.108, 0.882],
     [-1.118, 0.80], [-1.138, 0.66], [-1.17, 0.55], [-1.20, 0.50]];
-  M.extrudar(perfilConsole, -0.145, 0.145, COR.painel);
+  M.extrudar(perfilConsole, -0.145, 0.145, COR.console);
   // túnel até o banco de trás, pintado
   M.extrudar([[-2.05, 0.22], [-1.15, 0.22], [-1.15, 0.47], [-1.30, 0.485], [-2.05, 0.485]], -0.125, 0.125, COR.azul);
 
   // capelinha dos instrumentos: arco puxado de X -0,88 até a aba em -1,105
   {
-    const sec = [[0.150, 0.870], [0.152, 0.955], [0.158, 0.985], [0.172, 1.005], [0.200, 1.020], [0.250, 1.029], [0.36, 1.033],
-      [0.470, 1.029], [0.520, 1.020], [0.548, 1.005], [0.562, 0.985], [0.568, 0.955], [0.570, 0.870]];
+    const sec = [[0.150, 0.870], [0.154, 0.942], [0.166, 0.975], [0.190, 0.999], [0.225, 1.016], [0.270, 1.027], [0.315, 1.033], [0.36, 1.035],
+      [0.405, 1.033], [0.450, 1.027], [0.495, 1.016], [0.530, 0.999], [0.554, 0.975], [0.566, 0.942], [0.570, 0.870]];
     const nrm = sec.map((p, i) => {
       const a = sec[Math.max(0, i - 1)], b = sec[Math.min(sec.length - 1, i + 1)];
       let nz = b[1] - a[1], ny = -(b[0] - a[0]);
@@ -612,10 +734,9 @@ export function criarCabine(P) {
   // aros em volta dos mostradores: preto no conta-giros Stack, cromados nos VDO
   {
     const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), vPainel);
-    for (const [dz, dy, r, cor] of [[0, 0, 0.0478, 0x1c1d20], [-0.0949, -0.0028, 0.0262, 0xc3c7cc], [-0.1498, -0.0028, 0.0262, 0xc3c7cc],
-      [0.0949, -0.0028, 0.0262, 0xc3c7cc], [0.1498, -0.0028, 0.0262, 0xc3c7cc]]) {
+    for (const [dz, dy, r, cor] of [[TACO.dz, TACO.dy, TACO.r + 0.0006, 0x1c1d20], [TURBO.dz, TURBO.dy, TURBO.r + 0.0004, 0x26272a]]) {
       const c = cPainel.clone().addScaledVector(dirZ, dz).addScaledVector(cimaPainel, dy).addScaledVector(vPainel, 0.0025);
-      B.geo(new THREE.TorusGeometry(r, dz === 0 ? 0.0034 : 0.0024, 6, dz === 0 ? 40 : 28), new THREE.Matrix4().compose(c, q, UM), cor);
+      B.geo(new THREE.TorusGeometry(r, dz === TACO.dz ? 0.0034 : 0.0024, 6, dz === TACO.dz ? 40 : 28), new THREE.Matrix4().compose(c, q, UM), cor);
     }
   }
   // interruptores no console, um pouco à frente da face
@@ -645,6 +766,27 @@ export function criarCabine(P) {
     M.caixa(0.010, 0.068, 0.098, new THREE.Matrix4().makeTranslation(-1.090, 0.865, z), 0x2a2a2b, 0.004);
     T.placa(V(-1.0965, 0.865, z), dirZ, cimaVent, 0.085, 0.056, uvDe(REG.gradeLateral), 0.55);
   }
+  // frente do painel forrada de carbono, como nos carros de 1993: a ponta do lado da porta do
+  // piloto (em volta da saída de ar) e a régua de chaves embaixo dos instrumentos
+  {
+    const cima = V(0.06, 0.998, 0).normalize(), fr = V(-0.998, 0.06, 0);
+    T.placa(V(-1.0935, 0.800, 0.672), dirZ, cima, 0.178, 0.205, uvDe(REG.carbonoLiso), 0.6);
+    T.placa(V(-1.0935, 0.800, -0.705), dirZ, cima, 0.11, 0.205, uvDe(REG.carbonoLiso), 0.6);
+    T.placa(V(-1.094, 0.795, 0.36), dirZ, cima, 0.40, 0.100, uvDe(REG.chaves), 0.6);
+    for (let k = 0; k < 6; k++) {
+      const base = V(-1.094, 0.795 - 0.008, 0.36 - 0.20 + (40 + k * 61) / 384 * 0.40).addScaledVector(fr, 0.002);
+      if (k === 0) { B.barra(base.toArray(), base.clone().addScaledVector(fr, 0.007).toArray(), 0.0085, 0xb9bdc3, 12); continue; }
+      B.barra(base.toArray(), base.clone().addScaledVector(fr, 0.004).toArray(), 0.0046, 0x8d9198, 6);
+      B.barra(base.toArray(), base.clone().addScaledVector(fr, 0.017).addScaledVector(cima, k % 2 ? 0.007 : -0.007).toArray(), 0.0019, 0xd4d7dc, 6, 0.0027);
+    }
+  }
+  // extintor vermelho no assoalho do navegador, com cinta e bico
+  B.barra([-1.20, 0.292, -0.56], [-1.20, 0.292, -0.24], 0.058, 0xa80f16, 16);
+  B.geo(new THREE.SphereGeometry(0.058, 14, 8), new THREE.Matrix4().makeTranslation(-1.20, 0.292, -0.24), 0xa80f16);
+  M.barra([-1.20, 0.292, -0.24], [-1.20, 0.292, -0.175], 0.018, 0x101011, 8);
+  for (const z of [-0.47, -0.33]) B.barra([-1.20, 0.292, z - 0.008], [-1.20, 0.292, z + 0.008], 0.0605, 0x9a9da2, 16);
+  // chapa de alumínio furado ao pé da coluna, do lado da porta do piloto
+  T.placa(V(-0.93, 0.50, 0.752), V(-1, 0, 0), V(-0.26, 0.966, 0), 0.105, 0.21, uvDe(REG.placaPorta), 0.55);
   // puxador do extintor e adesivo
   M.caixa(0.03, 0.012, 0.05, new THREE.Matrix4().makeTranslation(-1.185, 0.585, 0.085), COR.vermelho, 0.003);
   M.barra([-1.17, 0.585, 0.085], [-1.15, 0.585, 0.085], 0.004, COR.vermelho, 6);
@@ -665,13 +807,17 @@ export function criarCabine(P) {
   M.barra([-1.075, 1.026, 0.36], cLuz.toArray(), 0.015, COR.preto, 10);
 
   // ---------- câmbio e freio de mão ----------
-  for (let k = 0; k < 5; k++) M.barra([-1.28, 0.482 + k * 0.014, 0.012], [-1.28, 0.496 + k * 0.014, 0.012], 0.066 - k * 0.010, 0x77736c, 16, 0.056 - k * 0.010);   // coifa sanfonada
-  B.barra([-1.28, 0.54, 0.012], [-1.335, 0.85, 0.026], 0.0075, 0x8e9298, 6);           // haste
-  B.geo(new THREE.SphereGeometry(0.021, 12, 8).scale(1, 1.2, 1), new THREE.Matrix4().makeTranslation(-1.338, 0.866, 0.027), 0x6d7177);
-  M.caixa(0.10, 0.03, 0.05, new THREE.Matrix4().makeTranslation(-1.56, 0.50, 0.10), COR.aco, 0.006);     // base do freio de mão
-  B.barra([-1.60, 0.52, 0.10], [-1.50, 0.52, 0.10], 0.016, 0xb89a4a, 10);             // cilindro hidráulico
-  B.barra([-1.56, 0.50, 0.10], [-1.468, 0.86, 0.142], 0.0105, 0x1a1b1d, 8);           // alavanca
-  M.barra([-1.472, 0.845, 0.140], [-1.452, 0.95, 0.150], 0.0165, 0x101011, 10);       // empunhadura
+  // alavanca alta de haste preta e bola preta, coifa de borracha sanfonada
+  for (let k = 0; k < 5; k++) M.barra([-1.28, 0.482 + k * 0.014, 0.012], [-1.28, 0.496 + k * 0.014, 0.012], 0.066 - k * 0.010, 0x1d1d1e, 16, 0.056 - k * 0.010);
+  B.barra([-1.28, 0.54, 0.012], [-1.335, 0.85, 0.026], 0.0080, 0x1c1d20, 8);
+  B.barra([-1.330, 0.822, 0.0248], [-1.334, 0.846, 0.0258], 0.011, 0x9a9da2, 8);              // porca sob a bola
+  B.geo(new THREE.SphereGeometry(0.026, 14, 10), new THREE.Matrix4().makeTranslation(-1.338, 0.868, 0.027), 0x0d0d0e);
+  // freio de mão: alavanca comprida cromada, deitada entre os bancos, com cilindro hidráulico
+  M.caixa(0.10, 0.03, 0.05, new THREE.Matrix4().makeTranslation(-1.62, 0.50, 0.105), COR.aco, 0.006);
+  B.barra([-1.70, 0.525, 0.105], [-1.60, 0.525, 0.105], 0.016, 0xb89a4a, 10);
+  B.barra([-1.62, 0.515, 0.105], [-1.40, 0.585, 0.098], 0.0095, 0xc9ccd0, 10);
+  M.barra([-1.41, 0.582, 0.0985], [-1.31, 0.614, 0.095], 0.0150, 0x0e0e0f, 10);
+  B.geo(new THREE.SphereGeometry(0.0150, 10, 6), new THREE.Matrix4().makeTranslation(-1.31, 0.614, 0.095), 0x0e0e0f);
 
   const gBanco = geometriaPronta(PARTES.banco);
   // ---------- assoalho, parede corta-fogo, portas, colunas, teto ----------
@@ -695,6 +841,11 @@ export function criarCabine(P) {
       [-1.06, 1.165, s * 0.612], [-1.23, 1.275, s * 0.560], [-1.34, 1.298, s * 0.538], [-1.62, 1.312, s * 0.530], [-1.98, 1.304, s * 0.520]], 0.0195, COR.azul, 52, 12);
     B.barra([-0.80, 0.80, s * 0.700], [-1.97, 0.42, s * 0.69], 0.0195, COR.azul, 12);
     B.barra([-0.80, 0.44, s * 0.700], [-1.97, 0.80, s * 0.69], 0.0195, COR.azul, 12);
+    // chapa de reforço com dois furos de cada lado no cruzamento do X
+    for (const [dx, dy] of [[-0.085, 0.006], [0.085, 0.006]]) {
+      B.caixa(0.19, 0.105, 0.004, new THREE.Matrix4().makeTranslation(-1.385 + dx * 1.15, 0.62, s * 0.6945), COR.azul, 0.001);
+      for (const fx of [-0.03, 0.03]) M.barra([-1.385 + dx * 1.15 + fx, 0.62, s * 0.6945 - s * 0.0030], [-1.385 + dx * 1.15 + fx, 0.62, s * 0.6945 - s * 0.0032], 0.019, 0x04060c, 14);
+    }
     B.barra([-1.98, 0.23, s * 0.69], [-1.98, 0.92, s * 0.67], 0.0195, COR.azul, 12);
     B.barra([-1.98, 0.92, s * 0.67], [-1.98, 1.304, s * 0.520], 0.0195, COR.azul, 12);
     B.geo(new THREE.SphereGeometry(0.0195, 12, 8), new THREE.Matrix4().makeTranslation(-1.98, 1.304, s * 0.520), COR.azul);
@@ -777,21 +928,17 @@ export function criarCabine(P) {
   const matTex = new THREE.MeshBasicMaterial({ vertexColors: true, map: atlas });
   const matBrilho = materialBrilho();
   const exposicao = 1.0;
-  const corpo = new THREE.Mesh(M.geometria(lf, -h, exposicao), matCabine);
-  const placas = new THREE.Mesh(T.geometria(lf, -h, exposicao), matTex);
+  const corpo = new THREE.Mesh(M.geometria(lf, -h, exposicao, true, luz?.M), matCabine);
+  const placas = new THREE.Mesh(T.geometria(lf, -h, exposicao, true, luz?.T), matTex);
   const telaCor = new THREE.Mesh(gCor.geometria(lf, -h, 1), matCoralba);
-  const brilho = new THREE.Mesh(B.geometria(lf, -h, 1.25), matBrilho);
+  const brilho = new THREE.Mesh(B.geometria(lf, -h, 1.25, true, luz?.B), matBrilho);
+  corpo.name = 'luz:M'; placas.name = 'luz:T'; brilho.name = 'luz:B';
   grupo.add(corpo, placas, brilho, telaCor);
 
   // ---------- volante (gira com a direção, luz da cena) ----------
   const W = new Montador();
   const Rv = 0.175, prato = 0.065;
   W.geo(new THREE.TorusGeometry(Rv, 0.0162, 12, 64), new THREE.Matrix4().makeTranslation(0, 0, prato), COR.camurca, 1);
-  {
-    const marca = new THREE.TorusGeometry(Rv, 0.0172, 8, 4, 0.16);
-    marca.rotateZ(Math.PI / 2 - 0.08);
-    W.geo(marca, new THREE.Matrix4().makeTranslation(0, 0, prato), COR.amarelo, 1);
-  }
   // empunhaduras mais grossas e costura do aro
   for (const a0 of [0.25, Math.PI - 0.95]) W.geo(new THREE.TorusGeometry(Rv, 0.0182, 10, 16, 0.7).rotateZ(a0), new THREE.Matrix4().makeTranslation(0, 0, prato), COR.camurca, 1);
   for (let k = 0; k < 72; k++) {

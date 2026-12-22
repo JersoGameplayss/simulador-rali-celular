@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { clamp, smoothstep } from './fisica/vetor.js';
 import { ruido2 } from './estagio.js';
 import { criarImpreza, criarReflexo } from './modelo.js';
-import { criarCabine } from './cabine.js';
+import { criarCabine, lerLuzAssada } from './cabine.js';
 import { Garagem } from './garagem.js';
 import * as TX from './texturas.js';
 
@@ -80,6 +80,18 @@ function planosCruzados(w, h, u0, u1, cone) {
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return geo;
+}
+
+// Luz da cabine calculada de antemão (ferramentas/assar_luz.mjs). Se o arquivo faltar, a
+// cabine usa a conta simples de luz e o jogo segue.
+const _luz = new Map();
+function baixarLuz(idCarro) {
+  if (globalThis.__assarLuz) return Promise.resolve(null);
+  if (!_luz.has(idCarro)) {
+    _luz.set(idCarro, fetch(`dados/luz/${idCarro}.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => b && lerLuzAssada(b))
+      .catch(() => null));
+  }
+  return _luz.get(idCarro);
 }
 
 export class Imagem {
@@ -1114,12 +1126,13 @@ export class Imagem {
     if (!this._carros.has(idCarro)) {
       let m, cabine;
       if (idCarro === 'audi_s1_e2') {
-        const [{ criarQuattro }, { criarCabineQuattro }] = await this.baixarCarro(idCarro);
+        const [[{ criarQuattro }, { criarCabineQuattro }], luz] = await Promise.all([this.baixarCarro(idCarro), baixarLuz(idCarro)]);
         m = criarQuattro(carro.p, this.env);
-        cabine = criarCabineQuattro(carro.p);
+        cabine = criarCabineQuattro(carro.p, luz);
       } else {
+        const luz = await baixarLuz(idCarro);
         m = criarImpreza(carro.p, this.env);
-        cabine = criarCabine(carro.p);
+        cabine = criarCabine(carro.p, luz);
       }
       this._carros.set(idCarro, { m, cabine });
     }
