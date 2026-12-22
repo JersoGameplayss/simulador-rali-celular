@@ -49,7 +49,7 @@ const COR = {
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const UM = new THREE.Vector3(1, 1, 1);
 const _c = new THREE.Color();
-export const LADO_LUZ = [0.07, 0.24, 0.14];   // maior aresta de um triângulo da cabine (m): onde há sombra fina, no resto e nos tubos
+export const LADO_LUZ = [0.08, 0.26, 0.20];   // maior aresta de um triângulo da cabine (m): onde há sombra fina, no resto e nos tubos
 let _grade = null;                      // onde a sombra é fina: { o, n, lado, bits }, vem com a luz assada
 export function gradeDaLuz(luz) { _grade = globalThis.__assarLuz?.grade ?? luz?.grade ?? null; }
 export const LUZ_MAX = 3;         // a luz assada vai de 0 a LUZ_MAX, guardada como raiz em um byte
@@ -253,6 +253,7 @@ export class Montador {
     if (globalThis.__assarLuz && assar) g.userData.luz = { base: Float32Array.from(this.c), fixa: Float32Array.from(this.l) };
     g.translate(dx, dy, 0);
     g.computeBoundingSphere();
+    this.p = this.n = this.c = this.l = this.uv = null;      // a cabine guarda este objeto vivo: solta as listas
     return g;
   }
 }

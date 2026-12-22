@@ -104,6 +104,7 @@ export class Imagem {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(HORIZONTE, 80, 430);
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 520);
+    this.camera.layers.enable(1);
     this.hemi = new THREE.HemisphereLight(0xdfe8f2, 0x4a4030, 1.25);
     this.scene.add(this.hemi);
     const sol = new THREE.DirectionalLight(0xfff2dd, 1.6);
@@ -942,6 +943,9 @@ export class Imagem {
       itens.forEach((it, k) => por(m, it, k));
       m.computeBoundingSphere();
       m.userData.alcance = alcance;
+      // o miúdo (capim, samambaia, pedrinhas, sombras de pé) fica na camada 1: a câmera do
+      // jogo vê, a dos retrovisores não, e cada espelho custa bem menos
+      if (alcance <= 350) m.layers.set(1);
       m.renderOrder = ordem;
       malhas.push(m);
     }
@@ -1047,6 +1051,7 @@ export class Imagem {
         geo.computeBoundingSphere();
         const m = new THREE.Mesh(geo, this.mat.terreno);
         m.name = 'relevo';
+        m.layers.set(1);            // morros de longe: fora dos retrovisores (é a malha mais pesada)
         malhas.push(m);
       }
     }
@@ -1134,6 +1139,8 @@ export class Imagem {
         m = criarImpreza(carro.p, this.env);
         cabine = criarCabine(carro.p, luz);
       }
+      // painel, assoalho e forros não aparecem no retrovisor de dentro: só a gaiola e o que brilha
+      cabine.grupo.traverse((o) => { if (o.isMesh && /^luz:[MNT]$/.test(o.name)) o.layers.set(1); });
       this._carros.set(idCarro, { m, cabine });
     }
     const { m, cabine } = this._carros.get(idCarro);
@@ -1369,7 +1376,7 @@ export class Imagem {
         return r;
       };
       this._rtEsp = [rt(320, 70), rt(176, 104)];
-      this._camEsp = new THREE.PerspectiveCamera(10, 1, 0.03, 320);
+      this._camEsp = new THREE.PerspectiveCamera(10, 1, 0.03, 220);
       this._qEsp = new THREE.Quaternion();
       this._vEsp = new THREE.Vector3();
     }
@@ -1389,11 +1396,11 @@ export class Imagem {
   _desenharEspelho(carro, dt) {
     const lista = this._espelhos;
     if (!lista || !lista.length) return;
-    if (dt > 0 && dt < 0.25) this._dtEsp = this._dtEsp ? this._dtEsp + (dt - this._dtEsp) * 0.03 : dt;
-    const passo = this._dtEsp > 0.024 ? 4 : this._dtEsp > 0.018 ? 3 : 2;
-    this._quadroEsp = (this._quadroEsp + 1) % (passo * lista.length);
-    const i = this._quadroEsp % passo;
-    if (i >= lista.length) return;
+    // um espelho por quadro, sempre: o custo de cada quadro fica igual. (Antes o intervalo
+    // mudava com a taxa de quadros e, perto do limite, alternava quadros pesados e leves:
+    // era uma travadinha constante.)
+    this._quadroEsp = (this._quadroEsp + 1) % lista.length;
+    const i = this._quadroEsp;
     const e = lista[i], cam = this._camEsp;
     const q = this._qEsp.set(carro.q.x, carro.q.y, carro.q.z, carro.q.w);
     cam.position.copy(e.pos).applyQuaternion(q).add(carro.pos);

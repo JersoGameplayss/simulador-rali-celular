@@ -242,6 +242,7 @@ export class Garagem {
     cena.add(this.piso);
 
     this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 60);
+    this.camera.layers.enable(1);            // a camada do interior do carro (ver Imagem.montarCarro)
     this.camReflexo = new THREE.PerspectiveCamera(FOV, 1, 0.5, 60);
     this.rtReflexo = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
     this.rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: 4 });
