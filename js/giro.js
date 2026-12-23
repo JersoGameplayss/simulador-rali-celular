@@ -1,6 +1,8 @@
 // Volante pelo giro do celular. O ângulo vem da direção da gravidade no plano
 // da tela (acelerômetro com gravidade), então girar o aparelho como um volante
 // muda o ângulo 1 para 1, em qualquer posição em que ele esteja sendo segurado.
+// Nos giros rápidos (um pêndulo escandinavo) quem manda é o giroscópio, porque a
+// mão acelera o aparelho e tira a gravidade medida do lugar.
 // O ângulo é contínuo (passa de 180°), porque o volante do Impreza vai até 195°
 // para cada lado.
 //
@@ -20,6 +22,12 @@ export class Giro {
     this.nivel = null;                // ângulo com a imagem nivelada reta (null: pela gravidade)
     this.ligado = false;              // permissão pedida e ouvindo
     this._ang = 0; this._ok = false; this._t = 0; this._ultimo = -1e9;
+    // Giroscópio: nos giros rápidos a mão acelera o aparelho e a gravidade medida sai do
+    // lugar; a velocidade de giro não sofre com isso. O eixo e o sinal mudam de sistema
+    // para sistema, então são achados comparando com a própria gravidade (ver _giroscopio).
+    this.anguloG = 0;                 // ângulo só pela gravidade (contínuo)
+    this.eixo = -1; this.ganho = 0;   // componente da velocidade de giro que é o volante, e o sinal
+    this._sxx = [0, 0, 0]; this._sxy = [0, 0, 0]; this._syy = 0;
     let guardado = 0;
     try { guardado = Number(localStorage.getItem(CHAVE)) || 0; } catch { guardado = 0; }
     this.sinal = guardado === 1 || guardado === -1 ? guardado : (ehIOS ? -1 : 1);
@@ -60,15 +68,60 @@ export class Giro {
       g.x += (gx - g.x) * k; g.y += (gy - g.y) * k; g.z += (gz - g.z) * k;
     }
     const ang = Math.atan2(g.x, g.y);
-    if (!this._ok) { this.angulo = ang; this.zero = ang; this._ok = true; } else {
+    if (!this._ok) { this.angulo = this.anguloG = ang; this.zero = ang; this._ok = true; } else {
       let d = ang - this._ang;
       d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
       // com o aparelho quase deitado o ângulo fica instável: ignora saltos
-      if (Math.hypot(g.x, g.y) > 3) this.angulo += d;
+      const firme = Math.hypot(g.x, g.y) > 3;
+      if (firme) this.anguloG += d;
+      // mão parada: o que o sensor mede é só a gravidade (9,8 m/s²)
+      const calmo = firme && Math.abs(Math.hypot(a.x, a.y, a.z || 0) - 9.81) < 1.2;
+      this._giroscopio(e.rotationRate, firme ? d : 0, dt, calmo);
     }
     this._ang = ang;
     this._ultimo = performance.now();
     this._conferirSinal();
+  }
+
+  // Junta o giroscópio com a gravidade. O ângulo anda pela velocidade de giro (sem atraso e
+  // sem sofrer com a aceleração da mão) e é puxado devagar para o da gravidade, que não
+  // deriva. Qual das três componentes é o giro em torno da tela, e com que sinal, sai da
+  // comparação com a variação do ângulo da gravidade, feita só com a mão calma (medida perto
+  // de 9,8 m/s²): só entra depois de bater bem com ela, e sai se deixar de bater. Sem
+  // giroscópio, fica só a gravidade, como antes.
+  _giroscopio(rr, d, dt, calmo) {
+    const v = rr ? [rr.alpha, rr.beta, rr.gamma] : null;
+    if (!v || v.some((x) => typeof x !== 'number' || !Number.isFinite(x))) {
+      this.eixo = -1; this.angulo = this.anguloG; return;
+    }
+    // a comparação só conta com a mão calma: num giro brusco a gravidade medida não presta
+    const K = Math.PI / 180 * dt, esq = calmo ? Math.exp(-dt / 12) : 1, pd = calmo ? d : 0;
+    this._syy = this._syy * esq + pd * pd;
+    let melhor = -1, forca = 0;
+    for (let i = 0; i < 3; i++) {
+      const x = calmo ? v[i] * K : 0;
+      this._sxx[i] = this._sxx[i] * esq + x * x;
+      this._sxy[i] = this._sxy[i] * esq + x * pd;
+      const c = this._sxx[i] > 0.004 && this._syy > 0.004 ? this._sxy[i] / Math.sqrt(this._sxx[i] * this._syy) : 0;
+      if (Math.abs(c) > Math.abs(forca)) { forca = c; melhor = i; }
+    }
+    if (this.eixo < 0) {
+      // entra: bate bem com a gravidade e na mesma escala (graus por segundo)
+      const incl = melhor >= 0 ? Math.abs(this._sxy[melhor]) / this._sxx[melhor] : 0;
+      if (Math.abs(forca) > 0.8 && incl > 0.6 && incl < 1.6) { this.eixo = melhor; this.ganho = Math.sign(forca); }
+    } else {
+      const i = this.eixo;
+      const c = this._sxx[i] > 0.004 && this._syy > 0.004 ? this._sxy[i] / Math.sqrt(this._sxx[i] * this._syy) : this.ganho;
+      if (c * this.ganho < 0.3) this.eixo = -1;
+    }
+    if (this.eixo < 0) {
+      // sem giroscópio confiável: volta para a gravidade sem dar tranco
+      this.angulo += d;
+      this.angulo += (this.anguloG - this.angulo) * Math.min(1, dt / 0.15);
+      return;
+    }
+    this.angulo += this.ganho * v[this.eixo] * K;
+    if (calmo) this.angulo += (this.anguloG - this.angulo) * (1 - Math.exp(-dt / 0.7));
   }
 
   // Tela deitada e sem trava: o sistema diz para que lado o aparelho girou.
@@ -84,7 +137,7 @@ export class Giro {
       this.sinal = -this.sinal;
       this.g.x = -this.g.x; this.g.y = -this.g.y; this.g.z = -this.g.z;
       this._ang = Math.atan2(this.g.x, this.g.y);
-      this.angulo += Math.PI; this.zero += Math.PI;
+      this.angulo += Math.PI; this.anguloG += Math.PI; this.zero += Math.PI;
       if (this.nivel !== null) this.nivel += Math.PI;
       try { localStorage.setItem(CHAVE, String(this.sinal)); } catch { /* sem armazenamento */ }
     }

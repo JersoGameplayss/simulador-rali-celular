@@ -1,12 +1,16 @@
 {
   "provisorio": true,
+  "nota": "Sem gravação do ACR para este carro. É a suspensão do Impreza S3 medida no ACR (perna McPherson, que o S1 E2 também usa nos dois eixos, curso, centro de rolagem e anti-agachamento), com molas, batentes e amortecedores na proporção da massa suspensa de cada canto (0.76 da do Impreza): mesma frequência e mesmo amortecimento relativo. Sem barra, como o acerto de terra medido",
   "tipo": "McPherson",
-  "curso_m": 0.21,
-  "razao_alavanca": 0.95,
-  "mola_n_m": 30000,
-  "batente_inicio_antes_do_fim_m": 0.03,
-  "batente_rigidez_n_m2": 25000000,
-  "amortecedor": { "compressao_lenta": 2100, "compressao_rapida": 950, "retorno_lento": 4100, "retorno_rapido": 2300, "joelho_m_s": 0.10 },
-  "barra_n_m": 9000,
-  "centro_rolagem_m": 0.12
+  "curso_m": 0.234,
+  "perna": { "curso_pendurada_m": 0.033, "roda_por_amortecedor": 1.2302, "roda_por_amortecedor_por_m": -1.4114 },
+  "mola_n_m": 22370,
+  "batente_inicio_antes_do_fim_m": 0.032,
+  "batente_rigidez_n_m2": 34200000,
+  "amortecedor": { "compressao_lenta": 1490, "compressao_rapida": 1535, "retorno_lento": 2320, "retorno_rapido": 2380, "joelho_m_s": 0.14 },
+  "barra_n_m": 0,
+  "centro_rolagem_m": 0.2,
+  "centro_rolagem_por_curso": -2.96,
+  "anti_longitudinal": 0.215,
+  "anti_longitudinal_por_m": -1.365
 }
