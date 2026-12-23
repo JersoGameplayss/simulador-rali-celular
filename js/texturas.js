@@ -1055,3 +1055,229 @@ export function texturasGales() {
     tora: texTora(),
   };
 }
+
+// ---------- Nova Zelândia: pasto verde, mata nativa e barro ----------
+// Árvore de folha larga: copa cheia e irregular, em bolos de folhas, quase até o chão.
+function folhosa(ctx, x0, w, h, r, cor, aberta = 0) {
+  const cx = x0 + w / 2;
+  tronco(ctx, cx, h, h * 0.4, w * 0.035, w * 0.015, '#4d4238');
+  const bolos = [];
+  for (let k = 0; k < 9; k++) {
+    const y = h * (0.84 - aberta * 0.3 - k * 0.012 - r() * 0.5), lado = k % 2 ? 1 : -1;
+    const alc = w * (0.06 + r() * 0.2);
+    ctx.strokeStyle = '#463b32'; ctx.lineWidth = 2 + r() * 2;
+    ctx.beginPath(); ctx.moveTo(cx, y + h * 0.1); ctx.quadraticCurveTo(cx + lado * alc * 0.5, y + h * 0.04, cx + lado * alc, y); ctx.stroke();
+  }
+  // de baixo (atrás, escuro) para cima (na frente, claro)
+  const N = 34;
+  for (let k = 0; k < N; k++) {
+    const t = k / (N - 1), y = h * (0.9 - aberta * 0.3) - (h * (0.8 - aberta * 0.3)) * t;
+    const perfil = Math.pow(Math.sin(Math.PI * (0.12 + 0.8 * t)), 0.7);
+    bolos.push([cx + (r() - 0.5) * w * 0.68 * perfil, y + (r() - 0.5) * h * 0.05, w * (0.09 + r() * 0.07), h * (0.035 + r() * 0.028)]);
+  }
+  bolos.sort((a, b) => b[1] - a[1]);
+  for (const [bx, by, rx, ry] of bolos) {
+    const tom = 0.85 + r() * 0.3;
+    for (let q = 0; q < 230; q++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r()) * (0.9 + r() * 0.2);
+      const px = bx + Math.cos(a) * rx * d, py = by + Math.sin(a) * ry * d;
+      const luz = tom * (0.98 - 0.42 * ((py - by) / ry) - 0.2 * ((px - bx) / rx)) * (0.72 + 0.5 * r());
+      ctx.fillStyle = corRGBA(cor[0] * luz, cor[1] * luz, cor[2] * luz, 0.96);
+      ctx.beginPath(); ctx.ellipse(px, py, 1.4 + r() * 2, 0.9 + r() * 1.3, r() * 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+// Feto arbóreo (ponga): tronco fino e escuro, saia de folhas secas e uma coroa de
+// frondes compridas que se arqueiam para fora.
+function fetoArboreo(ctx, x0, w, h, r) {
+  const cx = x0 + w / 2, topo = h * 0.36;
+  tronco(ctx, cx, h, topo, w * 0.03, w * 0.022, '#33291f');
+  ctx.strokeStyle = 'rgba(86,70,52,0.7)'; ctx.lineWidth = 1.2;
+  for (let k = 0; k < 90; k++) { const y = topo + (h - topo) * r(), x = cx + (r() - 0.5) * w * 0.055; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (r() - 0.5) * 4, y + 7); ctx.stroke(); }
+  const fronde = (ang0, comp, C, cai) => {
+    let px = cx, py = topo + 3, ang = ang0;
+    const lado = Math.cos(ang0) < 0 ? -1 : 1, N = 26;
+    for (let j = 1; j <= N; j++) {
+      const t = j / N;
+      ang += lado * cai / N * (0.5 + t * 1.3);
+      const nx = px + Math.cos(ang) * comp / N, ny = py + Math.sin(ang) * comp / N;
+      ctx.strokeStyle = corRGBA(C[0] * 0.55, C[1] * 0.55, C[2] * 0.5); ctx.lineWidth = 2 - 1.4 * t;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(nx, ny); ctx.stroke();
+      const l = w * 0.085 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.88)), 0.7);
+      for (const s of [-1, 1]) for (const q of [0, 0.5]) {
+        const luz = (0.62 + 0.5 * r()) * (Math.sin(ang + s * 1.2) < 0 ? 1.15 : 0.8) * (0.8 + 0.3 * t);
+        ctx.strokeStyle = corRGBA(C[0] * luz, C[1] * luz, C[2] * luz, 0.97); ctx.lineWidth = 2.1;
+        const a = ang + s * (1.15 + r() * 0.15), bx = px + (nx - px) * q, by = py + (ny - py) * q;
+        ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(a) * l, by + Math.sin(a) * l + l * 0.18); ctx.stroke();
+      }
+      px = nx; py = ny;
+    }
+  };
+  for (let k = 0; k < 7; k++) fronde(Math.PI * (r() < 0.5 ? 0.02 + r() * 0.12 : 0.86 + r() * 0.12), w * (0.26 + r() * 0.1), [118, 92, 58], 1.1);
+  for (let k = 0; k < 17; k++) fronde(-Math.PI * (0.04 + 0.92 * ((k * 7) % 17) / 16), w * (0.46 + r() * 0.1), [72, 108, 42], 1.35);
+}
+
+// Moita de folhas em espada (harakeke): ocupa o quarto de baixo da coluna
+function espadas(ctx, x0, w, h, r) {
+  for (let k = 0; k < 120; k++) {
+    const bx = x0 + w * (0.5 + (r() - 0.5) * 0.3), a = -Math.PI / 2 + (r() - 0.5) * 1.9, comp = h * (0.13 + r() * 0.11);
+    const ex = bx + Math.cos(a) * comp * 0.8, ey = h + Math.sin(a) * comp, cx = bx + Math.cos(a) * comp * 0.25, cy = h + Math.sin(a) * comp * 0.75;
+    const v = 0.6 + r() * 0.55, seca = r() < 0.1, C = seca ? [150, 128, 78] : [78, 100, 52], l = 2 + r() * 2;
+    ctx.fillStyle = corRGBA(C[0] * v, C[1] * v, C[2] * v);
+    ctx.beginPath(); ctx.moveTo(bx - l, h); ctx.quadraticCurveTo(cx - l, cy, ex, ey); ctx.quadraticCurveTo(cx + l, cy, bx + l, h); ctx.closePath(); ctx.fill();
+  }
+}
+
+function atlas(w, h, desenhos) {
+  const [c, ctx] = tela(w * desenhos.length, h);
+  ctx.clearRect(0, 0, w * desenhos.length, h);
+  desenhos.forEach((f, k) => f(ctx, w * k, w, h));
+  const t = textura(c, false);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+// Atlas: 0 e 1 folhosas nativas, 2 feto arbóreo, 3 pinheiro plantado, 4 moita de espadas
+export function texturasZelandia() {
+  return {
+    grama: texGrama(512, { semente: 811, fundo: [98, 116, 58], secar: [34, 14, 6], terra: [112, 104, 66],
+      folhas: [[0.5, [64, 98, 34], [30, 40, 18], 0.7], [0.88, [112, 142, 58], [36, 28, 20], 0.6], [1, [164, 156, 96], [30, 24, 16], 0.45]] }),
+    terra: texTerra(512, { semente: 821, fundo: [146, 122, 86], pedras: 18,
+      cores: [[168, 152, 124], [128, 106, 76], [186, 172, 146], [150, 122, 84]] }),
+    cascalho: texCascalho(512, { semente: 823, fundo: [164, 153, 132], pedras: [3, 5.4, 9], quantas: [0.9, 0.72, 0.36],
+      cores: [[178, 172, 160], [150, 146, 138], [128, 124, 118], [166, 156, 138], [190, 184, 172], [142, 134, 120], [204, 198, 186], [156, 142, 118]] }),
+    arvores: atlas(256, 512, [
+      (c, x, w, h) => folhosa(c, x, w, h, rngDe(827), [62, 88, 40]),
+      (c, x, w, h) => folhosa(c, x, w, h, rngDe(829), [78, 98, 50], 0.35),
+      (c, x, w, h) => fetoArboreo(c, x, w, h, rngDe(839)),
+      (c, x, w, h) => abeto(c, x, w, h, rngDe(853), false, [54, 78, 40]),
+      (c, x, w, h) => espadas(c, x, w, h, rngDe(857)),
+    ]),
+    capim: texCapim(256, 128, { semente: 859, seca: 0.32, secaBase: [150, 138, 80], secaPonta: [206, 192, 128], verde: [76, 106, 40], verdePonta: [140, 162, 74] }),
+    rocha: texRocha(256, { semente: 863, base: 122, liquen: 0.7, veio: 0.6 }),
+  };
+}
+
+// ---------- Montanhas Rochosas (Pikes Peak): granito rosado, abetos e tundra ----------
+// Atlas: 0 e 1 abeto-de-engelmann, 2 pinheiro, 3 abeto jovem, 4 arbusto baixo
+export function texturasPikes() {
+  return {
+    grama: texGrama(512, { semente: 907, fundo: [132, 124, 78], secar: [34, 20, 10], terra: [160, 132, 108],
+      folhas: [[0.45, [104, 108, 60], [34, 30, 18], 0.65], [0.8, [156, 142, 90], [36, 28, 22], 0.6], [1, [190, 172, 118], [26, 22, 18], 0.5]] }),
+    terra: texTerra(512, { semente: 911, fundo: [172, 138, 114], pedras: 8,
+      cores: [[204, 172, 150], [166, 132, 110], [188, 160, 142], [146, 122, 108]] }),
+    cascalho: texCascalho(512, { semente: 919, fundo: [176, 146, 120], pedras: [3, 5, 8], quantas: [0.95, 0.7, 0.3],
+      cores: [[200, 170, 146], [180, 148, 122], [160, 136, 116], [210, 186, 164], [172, 140, 114], [150, 130, 116], [220, 200, 182], [186, 152, 124]] }),
+    arvores: atlas(256, 512, [
+      (c, x, w, h) => abeto(c, x, w, h, rngDe(929), false, [44, 68, 48]),
+      (c, x, w, h) => abeto(c, x, w, h, rngDe(937), false, [54, 76, 56]),
+      (c, x, w, h) => pinheiro(c, x, w, h, rngDe(941)),
+      (c, x, w, h) => abeto(c, x, w, h, rngDe(947), true, [60, 86, 64]),
+      (c, x, w, h) => arbusto(c, x, w, h, rngDe(953)),
+    ]),
+    capim: texCapim(256, 128, { semente: 967, seca: 0.7, secaBase: [148, 126, 78], secaPonta: [212, 190, 134], verde: [92, 100, 54], verdePonta: [146, 146, 86] }),
+    rocha: texRocha(256, { semente: 971, base: 158, liquen: 0.35, veio: 0.5 }),
+  };
+}
+
+// ---------- beira da pista ----------
+// Casas: esquerda parede de tábuas com janelas e porta, direita telhado de chapa. Claras,
+// porque a cor de cada casa entra pelos vértices.
+export function texCasa(tam = 256) {
+  const [c, ctx] = tela(tam * 2, tam);
+  const r = rngDe(1009);
+  ctx.fillStyle = '#eeeae2'; ctx.fillRect(0, 0, tam, tam);
+  for (let y = 0; y < tam; y += 9) {
+    ctx.fillStyle = `rgba(60,56,50,${0.16 + r() * 0.1})`; ctx.fillRect(0, y, tam, 1.5);
+    ctx.fillStyle = `rgba(90,80,66,${r() * 0.07})`; ctx.fillRect(0, y + 1.5, tam, 7.5);
+  }
+  const g = ctx.createLinearGradient(0, tam * 0.7, 0, tam);
+  g.addColorStop(0, 'rgba(70,60,46,0)'); g.addColorStop(1, 'rgba(70,60,46,0.4)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, tam, tam);
+  const vao = (x, y, w, h, porta) => {
+    ctx.fillStyle = 'rgba(40,36,32,0.35)'; ctx.fillRect(x - 5, y - 4, w + 11, h + (porta ? 4 : 12));
+    ctx.fillStyle = '#f8f6f0'; ctx.fillRect(x - 5, y - 6, w + 10, h + (porta ? 6 : 11));
+    if (porta) { ctx.fillStyle = '#5b4a3c'; ctx.fillRect(x, y, w, h); ctx.fillStyle = '#453729'; ctx.fillRect(x + 5, y + 8, w - 10, h * 0.36); ctx.fillRect(x + 5, y + h * 0.52, w - 10, h * 0.36); return; }
+    const v = ctx.createLinearGradient(x, y, x + w * 0.4, y + h);
+    v.addColorStop(0, '#6d7f8c'); v.addColorStop(0.5, '#34414b'); v.addColorStop(1, '#222a31');
+    ctx.fillStyle = v; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#efece4'; ctx.fillRect(x + w / 2 - 1.5, y, 3, h); ctx.fillRect(x, y + h * 0.45, w, 2.5);
+  };
+  vao(26, 78, 50, 74); vao(112, 78, 36, 178, true); vao(182, 78, 50, 74);
+  // telhado: chapas onduladas com manchas de tempo
+  for (let x = 0; x < tam; x += 8) {
+    const v = 214 + r() * 14;
+    ctx.fillStyle = `rgb(${v},${v},${v})`; ctx.fillRect(tam + x, 0, 5, tam);
+    ctx.fillStyle = `rgb(${v - 52},${v - 52},${v - 50})`; ctx.fillRect(tam + x + 5, 0, 3, tam);
+  }
+  for (let k = 0; k < 60; k++) { ctx.fillStyle = `rgba(110,78,54,${0.03 + r() * 0.08})`; ctx.fillRect(tam + r() * tam, r() * tam, 4 + r() * 14, 20 + r() * 80); }
+  for (const y of [85, 170]) { ctx.fillStyle = 'rgba(40,40,40,0.35)'; ctx.fillRect(tam, y, tam, 2); }
+  const t = textura(c, false);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+// Oito pessoas de pé, de frente, com roupa de frio e boné ou gorro (uma coluna para cada)
+export const PESSOAS = 8;
+export function texPublico(w = 64, h = 160) {
+  const [c, ctx] = tela(w * PESSOAS, h);
+  ctx.clearRect(0, 0, w * PESSOAS, h);
+  const r = rngDe(1013);
+  const roupas = ['#8f2f2b', '#2d4a73', '#3e5a3c', '#c9a13a', '#3a3d42', '#b9bcc0', '#a5562c', '#546a80'];
+  const pernas = ['#2b3442', '#3a3a3c', '#4d4436', '#27303c', '#5b5347', '#2f3338', '#343c4c', '#403a34'];
+  const peles = ['#d9a986', '#c68f6a', '#e0b797', '#8d5f43', '#d3a27e', '#b98260', '#e2bb9d', '#a06f50'];
+  for (let k = 0; k < PESSOAS; k++) {
+    const cx = w * (k + 0.5), lado = k % 2 ? 1 : -1, ombro = 14 + r() * 3, quadril = 9.5 + r() * 2;
+    // pernas e botas
+    for (const s of [-1, 1]) {
+      const g = ctx.createLinearGradient(cx - 10, 0, cx + 12, 0);
+      g.addColorStop(0, pernas[k]); g.addColorStop(1, '#15181c');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(cx + s * 1, 88); ctx.lineTo(cx + s * quadril, 88); ctx.lineTo(cx + s * (8.5 + r() * 2), 152); ctx.lineTo(cx + s * 3, 152); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#1b1713'; ctx.beginPath(); ctx.ellipse(cx + s * 6.5, 154.5, 5.5, 4.5, 0, 0, 7); ctx.fill();
+    }
+    // braços: soltos, no bolso ou segurando o celular
+    const pose = k % 3;
+    ctx.strokeStyle = roupas[k]; ctx.lineWidth = 7.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const s of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(cx + s * (ombro - 2), 46);
+      if (pose === 0) { ctx.lineTo(cx + s * (ombro + 2.5), 68); ctx.lineTo(cx + s * (ombro + 0.5), 88); }
+      else if (pose === 1) { ctx.lineTo(cx + s * (ombro + 4), 66); ctx.lineTo(cx + s * (quadril - 1), 82); }
+      else { ctx.lineTo(cx + s * (ombro + 3), 60); ctx.lineTo(cx + s * 4, 47); }
+      ctx.stroke();
+    }
+    // casaco
+    const g = ctx.createLinearGradient(cx - ombro, 34, cx + ombro, 96);
+    g.addColorStop(0, roupas[k]); g.addColorStop(0.55, roupas[k]); g.addColorStop(1, '#181818');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(cx - 5, 35); ctx.quadraticCurveTo(cx - ombro, 37, cx - ombro, 48); ctx.lineTo(cx - quadril - 1.5, 94);
+    ctx.lineTo(cx + quadril + 1.5, 94); ctx.lineTo(cx + ombro, 48); ctx.quadraticCurveTo(cx + ombro, 37, cx + 5, 35); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(cx, 38); ctx.lineTo(cx, 93); ctx.stroke();
+    for (let q = 0; q < 6; q++) { ctx.strokeStyle = 'rgba(0,0,0,0.14)'; const y = 50 + r() * 40; ctx.beginPath(); ctx.moveTo(cx - ombro + 4, y); ctx.lineTo(cx - 3 + r() * 10, y + 4); ctx.stroke(); }
+    if (pose === 1) { ctx.fillStyle = peles[k]; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(cx + s * quadril, 82, 2.6, 3, 0, 0, 7); ctx.fill(); } }
+    // cabeça
+    ctx.fillStyle = peles[k]; ctx.fillRect(cx - 3.2, 27, 6.4, 10);
+    const f = ctx.createLinearGradient(cx - 7, 0, cx + 8, 0); f.addColorStop(0, peles[k]); f.addColorStop(1, '#6b4632');
+    ctx.fillStyle = f; ctx.beginPath(); ctx.ellipse(cx, 21, 7, 9, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = k % 4 === 1 ? '#2d2219' : roupas[(k + 3) % 8];
+    ctx.beginPath(); ctx.ellipse(cx, 17, 7.8, 8, 0, Math.PI, 0); ctx.fill();
+    if (k % 4 === 0) { ctx.beginPath(); ctx.ellipse(cx + lado * 5, 17, 7, 2, 0, 0, 7); ctx.fill(); }
+    if (pose === 2) { ctx.fillStyle = '#111'; ctx.fillRect(cx - 5, 38, 10, 7); ctx.fillStyle = peles[k]; ctx.beginPath(); ctx.ellipse(cx - 5, 44, 3, 3, 0, 0, 7); ctx.ellipse(cx + 5, 44, 3, 3, 0, 0, 7); ctx.fill(); }
+  }
+  const t = textura(c, false);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+// Placa de curva: divisas pretas no amarelo, gastas de poeira (a ponta aponta para a direita)
+export function texDivisa(tam = 128) {
+  const [c, ctx] = tela(tam, tam);
+  const r = rngDe(1019);
+  ctx.fillStyle = '#e3b21c'; ctx.fillRect(0, 0, tam, tam);
+  ctx.fillStyle = '#17181a';
+  const a = tam * 0.3, b = tam * 0.27, m = tam * 0.09;
+  ctx.beginPath(); ctx.moveTo(a, m); ctx.lineTo(a + b, m); ctx.lineTo(a + b + tam * 0.24, tam / 2); ctx.lineTo(a + b, tam - m); ctx.lineTo(a, tam - m); ctx.lineTo(a + tam * 0.24, tam / 2); ctx.closePath(); ctx.fill();
+  for (let k = 0; k < 500; k++) { ctx.fillStyle = `rgba(150,130,100,${r() * 0.16})`; ctx.fillRect(r() * tam, tam * (1 - r() * r()), 1 + r() * 3, 1 + r() * 2); }
+  return textura(c, false);
+}

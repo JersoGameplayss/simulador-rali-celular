@@ -18,7 +18,7 @@ function imagemRelevo(est) {
   for (const v of dm) { if (v < lo) lo = v; if (v > hi) hi = v; }
   const H = (i, j) => dm[limitar(j, 0, nz - 1) * nx + limitar(i, 0, nx - 1)] / 10;
   // Gales é verde até o alto; na Grécia a serra seca vai para o ocre
-  const faixas = est.tema === 'gales' ? [[34, 54, 46], [54, 78, 54], [86, 102, 66], [126, 128, 92]] : [[30, 50, 46], [62, 72, 54], [104, 96, 70], [150, 134, 104]];
+  const faixas = est.visual === 'pikes' ? [[36, 58, 50], [70, 82, 62], [122, 108, 82], [172, 156, 138]] : est.tema === 'gales' || est.visual === 'zelandia' ? [[34, 54, 46], [54, 78, 54], [86, 102, 66], [126, 128, 92]] : [[30, 50, 46], [62, 72, 54], [104, 96, 70], [150, 134, 104]];
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const h = H(i, j), k = (j * nx + i) * 4;
     let c;

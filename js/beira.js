@@ -1,0 +1,293 @@
+// O que fica na beira das estradas de verdade: as casas do mapa (Overture), cercas de
+// fazenda, placas de divisa por fora das curvas fechadas e o público atrás da fita. Só
+// enfeite: nada disso entra na física. Tudo instanciado ou juntado numa malha por região.
+import * as THREE from 'three';
+import * as TX from './texturas.js';
+import { ruido2 } from './estagio.js';
+
+const ALC = { casa: 1800, cerca: 260, publico: 260, placa: 420 };
+
+function sorteio(semente) {
+  let s = (Math.abs(Math.floor(semente)) % 2147483646) + 1;
+  return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+}
+
+// Curvas que merecem placa e público: trechos seguidos para o mesmo lado, com raio menor que
+// 45 m e virando mais de 45 graus. s0 e s1: começo e fim; meio: onde fecha mais; giro em rad.
+export function curvasFechadas(est) {
+  const lista = [];
+  for (let i = Math.floor(est.inicio) + 40; i < est.fim - 40; i++) {
+    const sinal = Math.sign(est.kap[i]);
+    if (Math.abs(est.kap[i]) < 1 / 45) continue;
+    let j = i, giro = 0, meio = i;
+    while (j < est.fim - 40 && est.kap[j] * sinal > 1 / 60) {
+      giro += Math.abs(est.kap[j]);
+      if (Math.abs(est.kap[j]) > Math.abs(est.kap[meio])) meio = j;
+      j++;
+    }
+    if (giro > 0.8) lista.push({ s0: i, s1: j, meio, giro, lado: sinal });
+    i = j;
+  }
+  return lista;
+}
+
+// Altura do chão em (x, z): a malha detalhada perto da estrada, a grade do relevo longe dela
+function chao(est, x, z, dica) {
+  const L = est._localizar(x, z, dica), d = L.d, i = L.i;
+  if (Math.abs(d) < Math.min(120, est.folgaLado(i, Math.sign(d) || 1))) return est.alturaSD(i, L.u, d, false);
+  const R = est.relevo, fx = (x - R.x0) / R.passo, fz = (z - R.z0) / R.passo, a = Math.floor(fx), b = Math.floor(fz);
+  if (a < 0 || b < 0 || a >= R.nx - 1 || b >= R.nz - 1) return null;
+  const u = fx - a, v = fz - b, k = b * R.nx + a, h = (q) => R.dm[q] / 10;
+  return (h(k) * (1 - u) + h(k + 1) * u) * (1 - v) + (h(k + R.nx) * (1 - u) + h(k + R.nx + 1) * u) * v;
+}
+
+// Junta caixas e planos com cor por vértice (e textura, se tiver)
+class Malha {
+  constructor() { this.pos = []; this.nor = []; this.cor = []; this.uv = []; }
+  quad(a, b, c, d, cor, uv = [0, 0, 1, 1]) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    const l = Math.hypot(...n) || 1; n = n.map((q) => q / l);
+    const U = [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]], P = [a, b, c, d];
+    for (const k of [0, 1, 2, 0, 2, 3]) { this.pos.push(...P[k]); this.nor.push(...n); this.cor.push(...cor); this.uv.push(...U[k]); }
+  }
+  caixa(x0, x1, y0, y1, z0, z1, cor) {
+    const p = (x, y, z) => [x, y, z];
+    this.quad(p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1), cor);
+    this.quad(p(x1, y0, z0), p(x0, y0, z0), p(x0, y1, z0), p(x1, y1, z0), cor);
+    this.quad(p(x1, y0, z1), p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1), cor);
+    this.quad(p(x0, y0, z0), p(x0, y0, z1), p(x0, y1, z1), p(x0, y1, z0), cor);
+    this.quad(p(x0, y1, z1), p(x1, y1, z1), p(x1, y1, z0), p(x0, y1, z0), cor);
+  }
+  geo() {
+    const g = new THREE.BufferGeometry();
+    for (const [n, a, t] of [['position', this.pos, 3], ['normal', this.nor, 3], ['color', this.cor, 3], ['uv', this.uv, 2]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, t));
+    return g;
+  }
+}
+
+// Cores de parede e telhado de cada lugar (multiplicam a textura clara)
+const CASAS = {
+  zelandia: { par: [[0.95, 0.94, 0.9], [0.82, 0.84, 0.8], [0.62, 0.68, 0.6], [0.8, 0.72, 0.6]], tel: [[0.42, 0.2, 0.17], [0.28, 0.36, 0.3], [0.5, 0.52, 0.53], [0.3, 0.32, 0.35]] },
+  finlandia: { par: [[0.56, 0.2, 0.15], [0.6, 0.24, 0.17], [0.86, 0.76, 0.5], [0.92, 0.91, 0.87]], tel: [[0.3, 0.3, 0.31], [0.42, 0.22, 0.17], [0.24, 0.25, 0.26]] },
+  gales: { par: [[0.9, 0.89, 0.85], [0.5, 0.49, 0.47], [0.62, 0.6, 0.56]], tel: [[0.3, 0.32, 0.36], [0.26, 0.28, 0.31]] },
+  grecia: { par: [[0.98, 0.96, 0.91], [0.95, 0.88, 0.74], [0.8, 0.74, 0.64]], tel: [[0.72, 0.4, 0.26], [0.66, 0.36, 0.25], [0.76, 0.46, 0.32]] },
+  pikes: { par: [[0.56, 0.42, 0.3], [0.64, 0.55, 0.44]], tel: [[0.32, 0.36, 0.33], [0.4, 0.3, 0.25]] },
+};
+
+function casas(est, visual, mat) {
+  const C = CASAS[visual] || CASAS.grecia, r = sorteio(est.semente % 4500 + 77), dica = { i: 0 };
+  const regioes = new Map();
+  for (const [x, z, rumo, comp, larg, alt] of est.casas) {
+    dica.i = 0;
+    const L = est._localizar(x, z, dica);
+    if (Math.abs(L.d) < est.larg[L.i] / 2 + larg / 2 + 1.5) { r(); continue; }
+    const c = Math.cos(rumo), s = Math.sin(rumo);
+    const P = (a, h, b) => [x + a * c - b * s, h, z + a * s + b * c];
+    let lo = Infinity, hi = -Infinity;
+    for (const [a, b] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const p = P(a * comp / 2, 0, b * larg / 2), y = chao(est, p[0], p[2], { i: dica.i });
+      if (y === null) continue;
+      lo = Math.min(lo, y); hi = Math.max(hi, y);
+    }
+    if (!(lo < Infinity) || hi - lo > 6) { r(); continue; }
+    const galpao = comp * larg > 220, casinha = comp * larg < 30;
+    const h = Math.max(casinha ? 2.2 : 2.7, alt ? alt * 0.7 : galpao ? 4.2 : casinha ? 2.3 : 2.9);
+    const yb = hi - Math.min(1, (hi - lo) * 0.4), yt = yb + h;                 // meio encaixada na ladeira
+    const empena = Math.min(larg * 0.24, galpao ? 2.2 : 3), a = comp / 2, b = larg / 2, bb = 0.35;
+    const cp = C.par[Math.floor(r() * C.par.length)], ct = C.tel[Math.floor(r() * C.tel.length)], base = [0.46, 0.44, 0.41];
+    const k = Math.floor(x / 800) * 65536 + Math.floor(z / 800);
+    if (!regioes.has(k)) regioes.set(k, new Malha());
+    const M = regioes.get(k);
+    // paredes: a textura se repete a cada ~7 m; galpão e casinha usam só a faixa de tábuas
+    const parede = (p0, p1, q0, q1) => {
+      const comprim = Math.hypot(p1 - p0, q1 - q0), n = galpao || casinha ? 1 : Math.max(1, Math.round(comprim / 7));
+      for (let j = 0; j < n; j++) {
+        const f = (t) => [p0 + (p1 - p0) * t, q0 + (q1 - q0) * t], [u0, v0] = f(j / n), [u1, v1] = f((j + 1) / n);
+        // porta só no primeiro pano; nos outros, metade da textura espelhada (janela)
+        const uv = galpao || casinha ? [0.004, 0.05, 0.04, 0.95] : j === 0 ? [0.002, 0, 0.498, 1] : [0.002, 0, 0.2, 1];
+        M.quad(P(u0, yb, v0), P(u1, yb, v1), P(u1, yt, v1), P(u0, yt, v0), cp, uv);
+        if (lo - 0.5 < yb) M.quad(P(u0, lo - 0.5, v0), P(u1, lo - 0.5, v1), P(u1, yb, v1), P(u0, yb, v0), base, [0.004, 0.75, 0.04, 0.95]);
+      }
+    };
+    parede(-a, a, b, b); parede(a, -a, -b, -b); parede(a, a, b, -b); parede(-a, -a, -b, b);
+    for (const sx of [1, -1]) M.quad(P(sx * a, yt, sx * b), P(sx * a, yt, -sx * b), P(sx * a, yt + empena, 0), P(sx * a, yt + empena, 0), cp, [0.004, 0.75, 0.04, 0.95]);
+    const cai = empena * bb / b, reps = 1;
+    for (const sz of [1, -1]) {
+      M.quad(P(-sz * (a + bb), yt - cai, sz * (b + bb)), P(sz * (a + bb), yt - cai, sz * (b + bb)), P(sz * (a + bb), yt + empena, 0), P(-sz * (a + bb), yt + empena, 0), ct, [0.502, 0, 0.998, reps]);
+      // beiral visto por baixo
+      M.quad(P(sz * (a + bb), yt - cai - 0.05, sz * (b + bb)), P(-sz * (a + bb), yt - cai - 0.05, sz * (b + bb)), P(-sz * (a + bb), yt + empena - 0.05, 0), P(sz * (a + bb), yt + empena - 0.05, 0), [0.3, 0.28, 0.26], [0.004, 0.75, 0.04, 0.95]);
+    }
+    if (!galpao && !casinha && visual !== 'zelandia') {                         // chaminé
+      const M2 = new Malha(), q = a * 0.45;
+      M2.caixa(q - 0.35, q + 0.35, yt + empena * 0.4, yt + empena + 0.8, -0.6, 0.1, [0.5, 0.4, 0.35]);
+      for (let j = 0; j < M2.pos.length; j += 3) {
+        M.pos.push(...P(M2.pos[j], M2.pos[j + 1], M2.pos[j + 2]));
+        const [nx, ny, nz] = M2.nor.slice(j, j + 3); M.nor.push(nx * c - nz * s, ny, nx * s + nz * c);
+      }
+      M.cor.push(...M2.cor); for (let j = 0; j < M2.uv.length; j += 2) M.uv.push(0.02, 0.6);
+    }
+  }
+  return [...regioes.values()].map((M) => {
+    const g = M.geo(); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat);
+    m.userData.alcance = ALC.casa;
+    return m;
+  });
+}
+
+// Cada pano vai de um ponto ao outro no chão: x ao longo do pano, y para cima (o pano
+// acompanha a ladeira inclinado, com os mourões em pé)
+const _m = new THREE.Matrix4();
+function pano(m, [x0, y0, z0, x1, y1, z1], k) {
+  const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1;
+  _m.set(dx, 0, -dz / l, x0, y1 - y0, 1, 0, y0, dz, 0, dx / l, z0, 0, 0, 0, 1);
+  m.setMatrixAt(k, _m);
+}
+
+function geoCerca() {
+  const M = new Malha(), mad = [0.5, 0.45, 0.38], topo = [0.62, 0.57, 0.5], fio = [0.42, 0.43, 0.44];
+  M.caixa(-0.016, 0.016, -0.35, 1.12, -0.06, 0.06, mad);
+  M.caixa(0.49, 0.504, 0.05, 1.05, -0.02, 0.02, topo);
+  for (const y of [0.22, 0.42, 0.62, 0.84, 1.04]) {
+    M.quad([0, y, 0.062], [1, y, 0.062], [1, y + 0.014, 0.062], [0, y + 0.014, 0.062], fio);
+    M.quad([1, y, 0.06], [0, y, 0.06], [0, y + 0.014, 0.06], [1, y + 0.014, 0.06], fio);
+  }
+  return M.geo();
+}
+
+function geoFita() {
+  const M = new Malha(), N = 10;
+  M.caixa(-0.008, 0.008, -0.3, 1.1, -0.015, 0.015, [0.75, 0.72, 0.66]);
+  for (let j = 0; j < N; j++) {
+    const c = j % 2 ? [0.92, 0.92, 0.9] : [0.78, 0.1, 0.09], y = (t) => 0.98 - 0.32 * t * (1 - t);   // barriga da fita
+    const a = j / N, b = (j + 1) / N;
+    M.quad([a, y(a) - 0.075, 0], [b, y(b) - 0.075, 0], [b, y(b), 0], [a, y(a), 0], c);
+    M.quad([b, y(b) - 0.075, -0.004], [a, y(a) - 0.075, -0.004], [a, y(a), -0.004], [b, y(b), -0.004], c);
+  }
+  return M.geo();
+}
+
+function geoPlaca() {
+  const M = new Malha();
+  M.caixa(-0.36, -0.3, -0.4, 0.62, -0.03, 0.03, [0.55, 0.55, 0.55]);
+  M.caixa(0.3, 0.36, -0.4, 0.62, -0.03, 0.03, [0.55, 0.55, 0.55]);
+  for (let j = 0; j < M.uv.length; j += 2) { M.uv[j] = 0.02; M.uv[j + 1] = 0.98; }
+  M.quad([-0.42, 0.55, 0.045], [0.42, 0.55, 0.045], [0.42, 1.39, 0.045], [-0.42, 1.39, 0.045], [1, 1, 1]);
+  M.quad([0.42, 0.55, 0.035], [-0.42, 0.55, 0.035], [-0.42, 1.39, 0.035], [0.42, 1.39, 0.035], [0.5, 0.5, 0.5], [0.02, 0.98, 0.03, 0.99]);
+  return M.geo();
+}
+
+/** Malhas da beira de uma estrada de verdade. `im`: a Imagem (instâncias em pedaços). */
+export function montarBeira(im, est, visual) {
+  const T = (im.texBeira ||= { casa: TX.texCasa(), publico: TX.texPublico(), divisa: TX.texDivisa() });
+  const M = (im.matBeira ||= {
+    casa: new THREE.MeshLambertMaterial({ map: T.casa, vertexColors: true }),
+    liso: new THREE.MeshLambertMaterial({ vertexColors: true }),
+    placa: new THREE.MeshLambertMaterial({ map: T.divisa, vertexColors: true }),
+    publico: new THREE.MeshLambertMaterial({ map: T.publico, alphaTest: 0.5, side: THREE.DoubleSide }),
+  });
+  const malhas = casas(est, visual, M.casa);
+  const r = sorteio(est.semente * 17 + 3);
+  const ponto = (s, d) => {
+    const y = im._alturaEm(est, s, d);
+    if (y === null) return null;
+    const p = est.pontoCentral(s, d);
+    return [p.x, y, p.z];
+  };
+  const curvas = curvasFechadas(est);
+
+  // placas de divisa por fora da curva, viradas para quem chega
+  const placas = [];
+  for (const c of curvas) {
+    if (c.giro < 1.1) continue;
+    const fora = -c.lado, n = c.giro > 1.9 ? 4 : 3, passo = Math.min(9, (c.s1 - c.s0) / n);
+    for (let j = 0; j < n; j++) {
+      const s = c.meio + (j - (n - 1) / 2) * passo, i = Math.floor(s), d = est.larg[i] / 2 + est.acost[i] + 0.9;
+      if (d > est.folgaLado(i, fora) - 0.8) continue;
+      const p = ponto(s, fora * d);
+      if (!p || est.pertoDeOutroTrecho(p[0], p[2], i, d, 1)) continue;
+      const q = est.pontoCentral(s - 14, 0);
+      placas.push([...p, Math.atan2(q.x - p[0], q.z - p[2]), c.lado]);
+    }
+  }
+  const o = new THREE.Object3D();
+  if (placas.length) malhas.push(...['1', '-1'].flatMap((l) => {
+    const lista = placas.filter((p) => p[4] === +l);
+    if (!lista.length) return [];
+    const g = geoPlaca();
+    if (+l < 0) { const uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, 1 - uv.getX(k)); }
+    return im._instancias(g, M.placa, lista, ALC.placa, (m, [x, y, z, giro], k) => {
+      o.position.set(x, y, z); o.rotation.set(0, giro, 0); o.scale.setScalar(1); o.updateMatrix(); m.setMatrixAt(k, o.matrix);
+    });
+  }));
+
+  // público: atrás da fita, no lado mais alto da curva; grupos também na largada e na chegada
+  const gente = [], fitas = [], ocupado = [];
+  const grupo = (s0, lado, n) => {
+    const i0 = Math.floor(s0);
+    const { enc, W } = est.taludeLado(i0, lado);
+    const d0 = est.larg[i0] / 2 + est.acost[i0] + (enc > 0 ? Math.min(W, 6) : 0) + 4.5;
+    const comp = 6 + n * 0.9;
+    if (est.folgaLado(i0, lado) < d0 + 5) return false;
+    const P = [];
+    for (let s = s0 - comp / 2; s <= s0 + comp / 2 + 0.1; s += 3) {
+      const p = ponto(s, lado * d0);
+      if (!p || est.pertoDeOutroTrecho(p[0], p[2], i0, d0, 3)) return false;
+      P.push(p);
+    }
+    for (let k = 1; k < P.length; k++) if (Math.abs(P[k][1] - P[k - 1][1]) > 1.2) return false;   // ladeira demais
+    for (let k = 1; k < P.length; k++) fitas.push([...P[k - 1], ...P[k]]);
+    for (let k = 0; k < n; k++) {
+      const s = s0 + (r() - 0.5) * (comp - 1.5), fundo = 0.6 + r() * r() * 3.2, p = ponto(s, lado * (d0 + fundo));
+      if (!p) continue;
+      const q = est.pontoCentral(s - 5 + r() * 6, 0);
+      gente.push([p[0], p[1], p[2], Math.atan2(q.x - p[0], q.z - p[2]), 1.62 + r() * 0.24, Math.floor(r() * TX.PESSOAS)]);
+    }
+    ocupado.push([s0 - comp / 2 - 4, s0 + comp / 2 + 4, lado]);
+    return true;
+  };
+  grupo(est.inicio + 16, 1, 9); grupo(est.inicio + 20, -1, 7);
+  grupo(est.fim - 14, 1, 8); grupo(est.fim - 18, -1, 9);
+  let ultimo = est.inicio;
+  for (const c of [...curvas].sort((a, b) => a.s0 - b.s0)) {
+    if (c.s0 - ultimo < (c.giro > 1.9 ? 260 : 600)) continue;
+    const alto = (l) => ponto(c.meio, l * (est.larg[c.meio] / 2 + 8))?.[1] ?? -1e9;
+    const lados = alto(1) > alto(-1) ? [1, -1] : [-1, 1];
+    for (const l of lados) if (alto(l) > est.py[c.meio] - 1.5 && grupo(c.meio + (r() - 0.5) * 8, l, 4 + Math.floor(r() * 9))) { ultimo = c.s1; break; }
+  }
+  if (fitas.length) malhas.push(...im._instancias(geoFita(), M.liso, fitas, ALC.publico, pano));
+  for (let q = 0; q < TX.PESSOAS; q++) {
+    const lista = gente.filter((g) => g[5] === q);
+    if (!lista.length) continue;
+    const g = new THREE.PlaneGeometry(0.72, 1); g.translate(0, 0.5, 0);
+    const uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, (q + uv.getX(k)) / TX.PESSOAS);
+    const nr = g.attributes.normal; for (let k = 0; k < nr.count; k++) nr.setXYZ(k, 0, 0.75, 0.66);   // luz do chão, sem um lado preto
+    malhas.push(...im._instancias(g, M.publico, lista, ALC.publico, (m, [x, y, z, giro, alt], k) => {
+      o.position.set(x, y - 0.05, z); o.rotation.set(0, giro, 0); o.scale.setScalar(alt); o.updateMatrix(); m.setMatrixAt(k, o.matrix);
+    }));
+  }
+
+  // cerca de fazenda onde não é mata: segue a estrada, com um pano a cada 4 m
+  const fc = est.vegetacao.cercas ?? 0, panos = [];
+  if (fc > 0) for (const lado of [1, -1]) {
+    let ant = null;
+    for (let s = Math.max(6, est.inicio - 60); s < est.n - 6; s += 4) {
+      const i = Math.floor(s), { enc, W } = est.taludeLado(i, lado);
+      const d = est.larg[i] / 2 + est.acost[i] + 2.6 + (enc > 0 ? Math.min(W, 5) : Math.min(W, 1.5));
+      let p = null;
+      const tem = ruido2(s / 420, lado * 7, 61) < fc * 1.3 - 0.75;
+      if (tem && d < est.folgaLado(i, lado) - 1 && !ocupado.some(([a, b, l]) => l === lado && s > a && s < b)) {
+        p = ponto(s, lado * d);
+        if (p) {
+          const lx = p[0] - est.tz[i] * lado * 14, lz = p[2] + est.tx[i] * lado * 14;
+          if ((est.relevo.mata && est.naMata(lx, lz)) || est.pertoDeOutroTrecho(p[0], p[2], i, d, 2) || im._pertoDeCasa(est, p[0], p[2], 1)) p = null;
+        }
+      }
+      if (p && ant && Math.abs(p[1] - ant[1]) < 3 && Math.hypot(p[0] - ant[0], p[2] - ant[2]) < 9) panos.push([...ant, ...p]);
+      ant = p;
+    }
+  }
+  if (panos.length) malhas.push(...im._instancias(geoCerca(), M.liso, panos, ALC.cerca, pano));
+  return malhas;
+}

@@ -51,6 +51,11 @@ A cena da garagem está em `js/garagem.js` e o mapa em `js/mapa.js`.
   - **Só curvas 3:** raio de 39 a 50 m.
   - **Só curvas 4:** raio de 61 a 78 m.
   - **Alternando 3 e 4:** uma de cada; na metade repete uma, para a 3 passar para o outro lado.
+- **Nova Zelândia (cascalho), com relevo a laser de 1 m:**
+  - **Whaanga Coast**, 17,4 km pela Whaanga Road e vizinhas, ao sul de Raglan, de 9 a 240 m.
+  - **Motu**, 14,8 km da Motu Road (a estrada inteira tem 48 km), de 362 a 641 m.
+- **Estados Unidos: Pikes Peak 1987**, 19,6 km, de 2859 a 4289 m, com relevo a laser de 1 m.
+  Hoje a estrada é de asfalto; aqui ela é de cascalho, como em 1987 (o asfalto veio entre 2002 e 2011).
 - **Finlândia (cascalho): Ouninpohja**, 12,9 km. Os 13 km do lado leste da estrada
   Ouninpohjantie (a estrada inteira tem 17,4 km), de 120 a 182 m.
 - **Argentina (cascalho): El Cóndor–Copina**, 16,0 km pela estrada velha das Altas Cumbres
@@ -80,7 +85,15 @@ lista pública dá as coordenadas: o caminho foi achado no mapa, seguindo só es
 florestal entre os lugares do nome. No trecho maior o comprimento e a altitude máxima
 (514 m) batem com os divulgados; no menor é a melhor combinação, sem confirmação.
 
-As seis estradas são as estradas reais, ponto a ponto: o traçado vem
+Nas três estradas com laser, a altura e a inclinação da pista, as valetas e os barrancos são os
+medidos, sem árvores. O traçado do mapa foi encaixado no leito da estrada que o laser mostra. A
+largada e a chegada foram escolhidas aqui: as do rali, em Whaanga e Motu, não estão no mapa.
+
+Na beira das estradas de verdade ficam as casas do mapa (posição e tamanho reais, desenho
+genérico), cercas onde não é mata, placas nas curvas fechadas e público atrás da fita. As cercas,
+as placas e o público são inventados e nada disso entra na física (`js/beira.js`).
+
+As estradas são as estradas reais, ponto a ponto: o traçado vem
 do OpenStreetMap e a altitude do relevo Copernicus (30 m). As curvas e o perfil
 foram só suavizados (o mapa é uma linha de pontos e o relevo tem um ponto a cada
 30 m, e em Gales inclui a copa das árvores). O terreno dos dois lados e os morros e o mar ao redor vêm do mesmo relevo.
@@ -98,13 +111,17 @@ Fontes e licenças:
   Space GmbH 2014-2018, fornecido pelo programa COPERNICUS da União Europeia e
   da ESA.
 - Lombadas de Ouninpohja: ArcticDEM v4.1, Polar Geospatial Center, CC BY 4.0.
-- Mata em volta de Ouninpohja: ESA WorldCover, via Overture Maps, CC BY 4.0.
+- Relevo a laser de Whaanga e Motu: LINZ (Toitū Te Whenua) e os conselhos regionais da Nova
+  Zelândia, CC BY 4.0. De Pikes Peak: USGS 3DEP, domínio público.
+- Mata em volta de Ouninpohja, Whaanga, Motu e Pikes Peak: ESA WorldCover, via Overture Maps, CC BY 4.0.
+- Construções: Overture Maps (tema buildings), ODbL 1.0.
 
 Para montar de novo ou acrescentar outra estrada (Python com requests, numpy,
 scipy, pyarrow, shapely, tifffile, imagecodecs e pyproj):
 
 ```
-python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja condor
+python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja condor whaanga motu pikes
+python ferramentas/estagio_real.py --casas loutraki      # só refaz as construções
 ```
 
 Na primeira vez baixa as estradas da área (uns 4 MB) e os quadrados do relevo

@@ -7,9 +7,11 @@ Dados abertos para ferramentas/estagio_real.py: baixa e lê as estradas e o rele
 - Relevo: Copernicus DEM GLO-30 (quadrados de 1° em GeoTIFF), © DLR e.V. 2010-2014 e
   © Airbus Defence and Space GmbH 2014-2018, programa COPERNICUS (UE e ESA).
 
+- Relevo a laser de 1 m (chão nu, sem árvores): Nova Zelândia, LINZ e conselhos regionais,
+  CC BY 4.0; Estados Unidos, USGS 3DEP, domínio público.
 - Perfil da pista na Finlândia: ArcticDEM v4.1 (2 m), Polar Geospatial Center, CC BY 4.0.
 
-Precisa de: requests, numpy, pyarrow, shapely, tifffile, imagecodecs (e pyproj, para o ArcticDEM).
+Precisa de: requests, numpy, pyarrow, shapely, tifffile, imagecodecs (e pyproj, para o ArcticDEM e o laser).
 """
 import io, os, re, math, json, concurrent.futures as cf
 import numpy as np
@@ -17,6 +19,8 @@ import numpy as np
 OVERTURE = 'https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/'
 COPERNICUS = 'https://copernicus-dem-30m.s3.amazonaws.com/'
 ARCTICDEM = 'https://pgc-opendata-dems.s3.us-west-2.amazonaws.com/arcticdem/mosaics/v4.1/2m/'
+LINZ = 'https://nz-elevation.s3.ap-southeast-2.amazonaws.com/'
+USGS = 'https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/'
 R_TERRA = 6371008.8
 
 
@@ -230,6 +234,84 @@ def arctic_dem(quadrado, lat, lon):
     return out
 
 
+class Laser:
+    """Relevo a laser de 1 m, lendo pela rede só os blocos de 512 x 512 que os pontos pedem e
+    guardando-os em <pasta>/laser. Os levantamentos valem na ordem dada: o seguinte tapa os
+    buracos do anterior. pais 'nz' (quadrados do LINZ 1:10 000) ou 'us' (USGS, fuso UTM dado)."""
+    def __init__(self, pais, levantamentos, pasta, fuso=None):
+        from pyproj import Transformer
+        self.pais, self.lev, self.fuso = pais, levantamentos, fuso
+        self.T = Transformer.from_crs(4326, 2193 if pais == 'nz' else 26900 + fuso, always_xy=True)
+        self.pasta = os.path.join(pasta, 'laser'); os.makedirs(self.pasta, exist_ok=True)
+        self.paginas, self.blocos = {}, {}
+
+    def _quadrado(self, x, y):
+        if self.pais == 'nz':
+            # folhas de 24 x 36 km (BD32...), cada uma em 5 x 5 quadrados de 4,8 x 7,2 km
+            cx, cy = np.floor((x - 988000) / 4800).astype(int), np.floor((6342000 - y) / 7200).astype(int)
+        else:
+            cx, cy = np.floor(x / 10000).astype(int), np.ceil(y / 10000).astype(int)
+        return cx, cy
+
+    def _url(self, lev, cx, cy):
+        if self.pais == 'us':
+            return f'{USGS}{lev}/TIFF/USGS_1M_{self.fuso}_x{cx}y{cy}_{lev}.tif'
+        # letra dupla da linha de folhas (sem I nem O); AZ começa em y = 5982000
+        L = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; f = L.index('Z') + cy // 5 - 10
+        linha = L[f // 24] + L[f % 24]
+        return f'{LINZ}{lev}/dem_1m/2193/{linha}{cx // 5:02d}_10000_{cy % 5 + 1:02d}{cx % 5 + 1:02d}.tiff'
+
+    def _pagina(self, url):
+        import requests, tifffile
+        if url not in self.paginas:
+            s = requests.Session(); r = s.head(url, timeout=60)
+            self.paginas[url] = None if r.status_code in (403, 404) else \
+                tifffile.TiffFile(HttpFile(url, s, int(r.headers['Content-Length']), bloco=1 << 17)).pages[0]
+        return self.paginas[url]
+
+    def _bloco(self, url, k):
+        import requests
+        if (url, k) not in self.blocos:
+            arq = os.path.join(self.pasta, f"{url.split('/')[-1]}_{'_'.join(url.split('/')[-6:-1])}_{k}.npy")
+            if os.path.exists(arq): a = np.load(arq)
+            else:
+                pg = self._pagina(url); o, n = pg.dataoffsets[k], pg.databytecounts[k]
+                if n == 0: a = np.full((pg.tilelength, pg.tilewidth), np.nan, np.float32)
+                else:
+                    q = requests.get(url, headers={'Range': f'bytes={o}-{o + n - 1}'}, timeout=120); q.raise_for_status()
+                    a = np.squeeze(pg.decode(q.content, k)[0]).astype(np.float32); a[a < -500] = np.nan
+                np.save(arq, a)
+            self.blocos[(url, k)] = a
+        return self.blocos[(url, k)]
+
+    def _perto(self, x, y):
+        """Valor do ponto da grade mais próximo."""
+        out = np.full(x.shape, np.nan)
+        for lev in self.lev:
+            falta = np.isnan(out)
+            if not falta.any(): break
+            cx, cy = self._quadrado(x, y)
+            for qx, qy in {(a, b) for a, b in zip(cx[falta], cy[falta])}:
+                url = self._url(lev, int(qx), int(qy)); pg = self._pagina(url)
+                if pg is None: continue
+                x0, y0 = pg.tags[33922].value[3:5]; m = falta & (cx == qx) & (cy == qy)
+                c = np.floor(x[m] - x0).astype(int); r = np.floor(y0 - y[m]).astype(int)
+                B = pg.tilewidth; bl = (r // B) * -(-pg.shape[1] // B) + c // B; v = np.empty(len(c))
+                ks = np.unique(bl)
+                with cf.ThreadPoolExecutor(8) as ex: list(ex.map(lambda k: self._bloco(url, int(k)), ks))
+                for k in ks: q = bl == k; v[q] = self._bloco(url, int(k))[r[q] % B, c[q] % B]
+                out[m] = v
+        return out
+
+    def alt(self, lat, lon):
+        lat = np.asarray(lat, float); x, y = self.T.transform(np.asarray(lon, float), lat)
+        x, y = np.ravel(x) - 0.5, np.ravel(y) - 0.5
+        x0, y0 = np.floor(x), np.floor(y); fx, fy = x - x0, y - y0
+        h = [self._perto(x0 + a + 0.5, y0 + b + 0.5) for b in (0, 1) for a in (0, 1)]
+        z = (h[0] * (1 - fx) + h[1] * fx) * (1 - fy) + (h[2] * (1 - fx) + h[3] * fx) * fy
+        return z.reshape(lat.shape)
+
+
 class Proj:
     """Projeção equirretangular local (metros) em volta de um ponto. x leste, y norte."""
     def __init__(self, lat0, lon0):
@@ -241,6 +323,26 @@ class Proj:
 
     def ll(self, x, y):
         return self.lat0 + np.asarray(y) / self.ky, self.lon0 + np.asarray(x) / self.kx
+
+
+def baixar_casas(area, caixa, pasta, versao=None):
+    """Grava <pasta>/casas_<area>.json: [lon, lat, rumo (graus, do leste para o norte), comprimento,
+    largura, altura ou 0] de cada construção do OpenStreetMap e das outras fontes do Overture."""
+    from shapely import wkb
+    from shapely.affinity import scale
+    tb, versao = _ler_caixa('theme=buildings/type=building', ['geometry', 'height', 'bbox'], caixa, versao)
+    casas = []
+    for r in tb.to_pylist():
+        g = wkb.loads(r['geometry']); c = g.centroid; k = math.cos(math.radians(c.y))
+        ret = scale(g, k * 111195, 111195, origin=(c.x, c.y)).minimum_rotated_rectangle
+        if ret.geom_type != 'Polygon': continue
+        p = np.array(ret.exterior.coords); a, b = p[1] - p[0], p[2] - p[1]
+        la, lb = np.hypot(*a), np.hypot(*b)
+        if la < lb: a, la, lb = b, lb, la
+        if lb < 2.5: continue
+        casas.append([c.x, c.y, math.degrees(math.atan2(a[1], a[0])), la, lb, r['height'] or 0])
+    with open(os.path.join(pasta, f'casas_{area}.json'), 'w') as f: json.dump(casas, f)
+    print(f'{area}: {len(casas)} construções (Overture {versao})')
 
 
 def superficie(linha, frac=0.5):

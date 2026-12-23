@@ -398,6 +398,12 @@ export class Estagio {
     this.local = D.local; this.fonte = D.fonte;
     this.descricao = inv && D.descricao_invertida ? D.descricao_invertida : D.descricao;
     this.vegetacao = D.vegetacao || {};
+    // relevo medido a laser (1 m): o barranco, a valeta e a inclinação da pista já vêm nas
+    // seções, então quase nada precisa ser inventado
+    this.laser = !!D.laser;
+    if (this.laser) this.fatorIrreg = 1;
+    this.casas = D.casas || [];                         // [x, z, rumo, comprimento, largura, altura]
+    this.linhaArvores = D.linha_arvores ?? Infinity;    // altura (sobre a largada) onde a mata acaba
     this.nivelMar = D.nivel_mar; this.altitudeLargada = D.altitude_largada;
     const n = D.px.length;
     const ordem = (a) => (inv ? Array.from(a).reverse() : Array.from(a));
@@ -425,8 +431,8 @@ export class Estagio {
       for (let j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) { soma += k0[j]; c++; }
       kap[i] = soma / c;
     }
-    const banco = new Float64Array(n);
-    for (let i = 0; i < n; i++) {
+    const banco = D.banco ? Float64Array.from(ordem(D.banco), (b) => (inv ? -b : b)) : new Float64Array(n);
+    if (!D.banco) for (let i = 0; i < n; i++) {
       let soma = 0, c = 0;
       for (let j = Math.max(0, i - 10); j <= Math.min(n - 1, i + 10); j++) { soma += clamp(kap[j] * 5, -0.07, 0.07); c++; }
       banco[i] = soma / c;
@@ -456,7 +462,7 @@ export class Estagio {
     this.relevo = { x0: R.x0, z0: R.z0, passo: R.passo, nx: R.nx, nz: R.nz, dm };
     if (R.mata) this.relevo.mata = Uint8Array.from(atob(R.mata), (c) => c.charCodeAt(0));   // um bit por ponto da grade
     const acost = new Float64Array(n);
-    for (let i = 0; i < n; i++) acost[i] = (T.vala ? 0.3 : 0.4) + (T.vala ? 0.4 : 0.8) * (0.5 + 0.5 * ruido1(i / 60, 10));
+    for (let i = 0; i < n; i++) acost[i] = (T.vala ? 0.3 : this.laser ? 0.2 : 0.4) + (T.vala || this.laser ? 0.4 : 0.8) * (0.5 + 0.5 * ruido1(i / 60, 10));
     const zeros = () => new Float64Array(n);
     const segX = new Float64Array(n), segZ = new Float64Array(n), segInvL2 = new Float64Array(n), segInvL = new Float64Array(n);
     for (let i = 0; i < n - 1; i++) {
@@ -477,7 +483,8 @@ export class Estagio {
     this.inicio = inv ? n - 1 - D.chegada : D.largada;
     this.fim = inv ? n - 1 - D.largada : D.chegada;
     // valeta de drenagem (0 a 1): some onde o terreno já cai para longe da pista
-    this.corte = T.corte ?? 1.35;
+    this.corte = this.laser ? 2.2 : T.corte ?? 1.35;
+    this.aterro = this.laser ? 1.5 : 0.8;
     if (T.vala) {
       this.vala = T.vala;
       const bruta = (lado) => Float32Array.from({ length: n }, (_, i) => smoothstep(-0.32, -0.12, this._secao(i, lado, 8) / 8));
@@ -491,8 +498,9 @@ export class Estagio {
         let w = 0, tipo = 0;
         for (let ee = 0.25; ee < 30; ee += 0.5) {
           const t = this._tipoFora(i, lado * (larg[i] / 2 + acost[i] + ee));
-          if (t === 0) break;
-          if (t === 4) continue;
+          if (t === 0 && !(this.laser && tipo === 0 && ee < 2)) break;   // no laser, antes do barranco vem a valeta
+          if (t === 4 || t === 0) continue;
+          if (tipo && t !== tipo) break;
           tipo = t; w = ee;
         }
         (lado > 0 ? taludeD : taludeE)[i] = tipo === 1 ? w : -w;
@@ -517,7 +525,7 @@ export class Estagio {
 
   // Fora da pista numa estrada de verdade: acostamento de pedra solta (e a valeta, onde
   // tem) e depois o terreno do relevo, mas com o corte no morro (até ~53° na rocha da
-  // Grécia, ~44° no barro de Gales) onde ele sobe e o aterro (~39°) onde ele cai, como a
+  // Grécia, ~44° no barro de Gales, ~65° onde o relevo é a laser) onde ele sobe e o aterro (~39°) onde ele cai, como a
   // estrada aberta na encosta.
   _foraReal(i, u, s, d, lado, e, yEdge, comRuido) {
     const j = Math.min(i + 1, this.n - 1);
@@ -527,13 +535,13 @@ export class Estagio {
     const ee = e - ac;
     const yc = this.py[i] + (this.py[j] - this.py[i]) * u;
     const nat = yc + this._secao(s, lado, Math.abs(d));
-    let y = Math.min(yS + this.corte * ee, Math.max(yS - 0.8 * ee, nat));
+    let y = Math.min(yS + this.corte * ee, Math.max(yS - this.aterro * ee, nat));
     if (this.vala) {
       const V = lado > 0 ? this.valaD : this.valaE, f = V[i] + (V[j] - V[i]) * u, L = this.vala.largura, e2 = ee - L;
-      if (f > 0) y += f * ((e2 < 0 ? yS - this.vala.fundo * Math.sin(Math.PI * ee / L) : Math.min(yS + this.corte * e2, Math.max(yS - 0.8 * e2, nat))) - y);
+      if (f > 0) y += f * ((e2 < 0 ? yS - this.vala.fundo * Math.sin(Math.PI * ee / L) : Math.min(yS + this.corte * e2, Math.max(yS - this.aterro * e2, nat))) - y);
     }
     if (comRuido) y += 0.06 * ruido2(s / 1.5, d / 1.5, 13) * Math.min(1, ee);
-    y += 0.5 * ruido2(s / 25, d / 25, 17) * Math.min(1, ee / 8) * (1 - smoothstep(30, 90, ee));
+    if (!this.laser) y += 0.5 * ruido2(s / 25, d / 25, 17) * Math.min(1, ee / 8) * (1 - smoothstep(30, 90, ee));
     return y;
   }
 
@@ -543,6 +551,10 @@ export class Estagio {
     if (e <= ac) return 3;
     const lado = Math.sign(d);
     let ee = e - ac;
+    if (this.laser) {   // o barranco está no próprio relevo: vale a inclinação medida
+      const q = this._secao(i, lado, ad + 0.6) - this._secao(i, lado, ad - 0.6);
+      return q > 0.66 ? 1 : q < -0.66 ? 2 : 0;
+    }
     if (this.vala && (lado > 0 ? this.valaD : this.valaE)[i] > 0.5) {
       if (ee < this.vala.largura) return 4;
       ee -= this.vala.largura;
@@ -550,7 +562,7 @@ export class Estagio {
     const yS = this.py[i] - this.banco[i] * lado * hw - 0.04 * ac;
     const nat = this.py[i] + this._secao(i, lado, ad);
     if (nat > yS + this.corte * ee) return 1;
-    if (nat < yS - 0.8 * ee) return 2;
+    if (nat < yS - this.aterro * ee) return 2;
     return 0;
   }
 

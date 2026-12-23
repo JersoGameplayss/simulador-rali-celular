@@ -1,4 +1,4 @@
-// Estágios da Grécia, do País de Gales, da Finlândia e da Argentina. Os das estradas de verdade (dados/estagios/*.json) carregam rápido, têm o
+// Estágios da Grécia, do País de Gales, da Finlândia, da Argentina, da Nova Zelândia e do Colorado. Os das estradas de verdade (dados/estagios/*.json) carregam rápido, têm o
 // comprimento e a altitude da estrada real, terreno contínuo, e o piloto automático
 // completa os dois sentidos; os gerados são só de terra. Rode com `node --test testes/*.test.js`
 import test from 'node:test';
@@ -16,6 +16,10 @@ const ESPERADO = {
   bidno: { km: 4.36, min: 325, max: 450, tema: 'gales' },
   ouninpohja: { km: 12.94, min: 120, max: 183, tema: 'gales' },
   condor: { km: 15.97, min: 1442, max: 2151 },
+  // relevo a laser: os barrancos medidos são mais em pé que os inventados
+  whaanga: { km: 17.36, min: 9, max: 240, degrau: 1.4 },
+  motu: { km: 14.81, min: 362, max: 641, degrau: 1.6 },
+  pikes: { km: 19.62, min: 2859, max: 4289, degrau: 1.4 },
 };
 
 for (const [id, esp] of Object.entries(ESPERADO)) {
@@ -50,7 +54,7 @@ for (const [id, esp] of Object.entries(ESPERADO)) {
           }
         }
       }
-      assert.ok(salto < 0.9, `degrau de ${salto} m em 0,5 m`);
+      assert.ok(salto < (esp.degrau || 0.9), `degrau de ${salto} m em 0,5 m`);
       // pista: cascalho no meio, altura igual à da linha central
       const p = est.pontoCentral(est.inicio + 300, 0), out = {};
       est.consulta(p.x, p.z, { i: est.inicio + 300 }, out);
@@ -70,7 +74,7 @@ for (const [id, invertido] of Object.keys(ESPERADO).flatMap((id) => [[id, false]
     // (freia reto e não corrige a traseira) para frear a 140 km/h em curva de terra
     const piloto = criarPiloto(est, { vMax: 33, ...ESPERADO[id].piloto });
     let fora = 0, terminou = false, k = 0;
-    for (; k < 1200000; k++) {
+    for (; k < 1500000; k++) {
       const p = piloto(carro);
       carro.passo(0.001, est);
       if (Math.abs(p.d) > est.larg[Math.floor(p.s)] / 2) fora++;
@@ -82,6 +86,21 @@ for (const [id, invertido] of Object.keys(ESPERADO).flatMap((id) => [[id, false]
     assert.ok(media > 40, `média ${media} km/h`);
   });
 }
+
+test('relevo a laser: a inclinação medida da pista é a mesma nos dois sentidos, e as curvas são inclinadas para dentro', async () => {
+  const sup = await ler('dados/superficies.json');
+  for (const id of ['whaanga', 'motu', 'pikes']) {
+    const D = await ler(`dados/estagios/${id}.json`);
+    const ida = new Estagio(0, sup, { real: D }), volta = new Estagio(0, sup, { real: D, invertido: true });
+    assert.ok(ida.laser && ida.casas.length > 0);
+    let dentro = 0, curvas = 0;
+    for (let i = ida.inicio; i < ida.fim; i += 7) {
+      for (const d of [-2, 2]) assert.ok(Math.abs(ida.alturaSD(i, 0, d, false) - volta.alturaSD(volta.n - 1 - i, 0, -d, false)) < 1e-6);
+      if (Math.abs(ida.kap[i]) > 1 / 60) { curvas++; if (ida.banco[i] * ida.kap[i] > 0) dentro++; }
+    }
+    assert.ok(dentro / curvas > 0.6, `${id}: ${dentro} de ${curvas} pontos de curva inclinados para dentro`);
+  }
+});
 
 test('Gales: valeta dos dois lados onde o terreno não cai, e a mata do mapa em volta da estrada', async () => {
   const sup = await ler('dados/superficies.json');

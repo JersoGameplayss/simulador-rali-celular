@@ -10,6 +10,7 @@ import { criarImpreza, criarReflexo } from './modelo.js';
 import { criarCabine, lerLuzAssada } from './cabine.js';
 import { Garagem } from './garagem.js';
 import * as TX from './texturas.js';
+import { montarBeira } from './beira.js';
 
 const HORIZONTE = 0xc9d8e6;
 const DIR_SOL = new THREE.Vector3(0.4, 1, 0.3);
@@ -28,10 +29,21 @@ const VISUAL = {
   finlandia: { horizonte: 0xcfdde8, zenite: 0x4f8ccf, neblina: [90, 450], real: [250, 6000], ceu: 0xe4edf5, chao: 0x55543c, hemi: 1.35, sol: 0xfff0d4,
     solI: 1.75, longe: 0x48603a, poeira: 0xc4b79c, poeiraOp: 0.45, montanhas: [[150, 168, 184], [108, 130, 134], [70, 94, 76]], seco: [0.98, 1.04, 0.8],
     cascalho: [1.3, 1.22, 1.1] },
+  // Nova Zelândia: fim de verão no litoral, pasto verde, ar limpo e úmido
+  zelandia: { horizonte: 0xcddbe4, zenite: 0x4a87c6, neblina: [90, 450], real: [300, 7000], ceu: 0xe6eef4, chao: 0x5a5a3e, hemi: 1.35, sol: 0xfff3dc,
+    solI: 1.7, longe: 0x64783f, poeira: 0xc9bda2, poeiraOp: 0.42, montanhas: [[150, 170, 182], [112, 136, 130], [84, 108, 72]], seco: [1.2, 1.06, 0.82],
+    longeTinta: [0.44, 0.54, 0.44] },
+  // Pikes Peak: ar fino da montanha, céu fundo, sol duro
+  pikes: { horizonte: 0xc7d9ea, zenite: 0x2a66b4, neblina: [95, 470], real: [500, 9000], ceu: 0xdfe9f6, chao: 0x6e5a4a, hemi: 1.1, sol: 0xfff4e2,
+    solI: 2.1, longe: 0x7a7258, poeira: 0xd2b498, poeiraOp: 0.6, montanhas: [[156, 176, 200], [122, 136, 146], [92, 98, 84]], seco: [1.08, 0.98, 0.86],
+    longeTinta: [0.4, 0.52, 0.52] },
 };
+const TEXTURAS = { gales: 'texturasGales', finlandia: 'texturasGales', zelandia: 'texturasZelandia', pikes: 'texturasPikes' };
 const PASSO = 2;          // metros entre seções da malha da estrada
 const OFS_GRECIA = [0, 0.5, 1.0, 1.6, 2.3, 3.1, 4.1, 5.4, 7, 9.5, 13, 19, 28, 42];
 const OFS_REAL = [...OFS_GRECIA, 62, 90, 125];
+// com o relevo a laser, mais pontos onde ficam a valeta e o barranco medidos
+const OFS_LASER = [0, 0.35, 0.8, 1.4, 2.1, 3, 4, 5.3, 7, 9.5, 13, 18, 25, 36, 52, 75, 100, 125];
 const COR_MAR = 0x4f7fa6;
 // Mancha de pinhal no relevo ao redor das estradas de verdade (0 a 1): de longe o morro
 // coberto de pinheiro é verde-escuro, não capim. 'p' é o peso dos pinheiros do estágio.
@@ -48,6 +60,7 @@ function idadeTalhao(x, z) {
 const TINTA_ABETO = [0.34, 0.5, 0.6];
 // Quanto (0 a 1) o chão visto de longe tem cor de copa de árvore, e a cor
 function copaDeLonge(est, x, z) {
+  if (est.laser) return est.naMata(x, z) ? 0.8 + 0.15 * ruido2(x / 90, z / 90, 43) : 0.06;
   if (est.tema !== 'gales') return 0.8 * floresta(x, z, est.vegetacao.pinheiros ?? 0.3);
   return est.naMata(x, z) ? 0.12 + 0.83 * smoothstep(0.26, 0.42, idadeTalhao(x, z)) : 0;
 }
@@ -276,7 +289,7 @@ export class Imagem {
     this.temaAtual = tema;
     const V = VISUAL[tema];
     if (!this.texTema[tema]) {
-      const G = tema === 'gales' || tema === 'finlandia' ? TX.texturasGales() : TX.texturasGrecia();
+      const G = TX[TEXTURAS[tema] || 'texturasGrecia']();
       const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
       for (const t of [G.grama, G.terra, G.cascalho, G.cascalho.normal]) t.anisotropy = aniso;
       this.texTema[tema] = { ...this.tex, ...G };
@@ -357,14 +370,14 @@ export class Imagem {
     // pedaço de pista ou de terreno: de longe, nas estradas de verdade, fica só o relevo
     const pedaco = (geo, mat) => {
       const m = new THREE.Mesh(geo, mat);
-      if (est.real) { geo.computeBoundingSphere(); m.userData.alcance = ALCANCE.faixa; }
+      if (est.real) { geo.computeBoundingSphere(); m.userData.alcance = est.laser ? 1700 : ALCANCE.faixa; }
       g.add(m);
     };
     const perto = [];  // vértices do terreno detalhado e da pista: o relevo fica abaixo deles
     for (let c = 0; c < estacoes.length - 1; c += POR_PEDACO) {
       const lista = estacoes.slice(c, Math.min(estacoes.length, c + POR_PEDACO + 1));
       const ter = this._terreno(est, lista);
-      perto.push(ter.attributes.position.array);
+      perto.push(ter.attributes.position.array.subarray(0, ter.userData.faixa));
       pedaco(ter, this.mat.terreno);
       const asf = lista.filter((s) => s <= est.sT + PASSO - 1);
       const cas = lista.filter((s) => s >= est.sT - PASSO + 1);
@@ -379,6 +392,7 @@ export class Imagem {
     g.add(this._faixaCentral(est));
     g.add(this._marcos(est));
     for (const m of this._vegetacao(est)) g.add(m);
+    if (est.real) for (const m of montarBeira(this, est, this.temaAtual)) g.add(m);
     this._comAlcance = [];
     g.traverse((o) => { if (o.userData.alcance) this._comAlcance.push(o); });
     g.add(this._portico(est, est.inicio, 0x1d4ed8, 'LARGADA'));
@@ -396,7 +410,7 @@ export class Imagem {
       // pontos mais juntos perto da pista, onde ficam o corte na rocha e a borda do barranco;
       // na estrada de verdade vai até 125 m, onde encontra o relevo ao redor, sem passar
       // da metade do caminho até outro trecho da estrada (grampos, zigue-zagues)
-      let OFS = est.real ? OFS_REAL : OFS_GRECIA;
+      let OFS = est.laser ? OFS_LASER : est.real ? OFS_REAL : OFS_GRECIA;
       if (est.vala) {   // os pontos seguem o acostamento e o desenho da valeta
         const a = est.acost[i], L = est.vala.largura;
         OFS = [0, a, a + 0.25 * L, a + 0.5 * L, a + 0.75 * L, a + L, a + L + 0.8, a + L + 1.8, a + L + 3.2, ...OFS_REAL.slice(9)];
@@ -480,6 +494,24 @@ export class Imagem {
           cor.push(v * c[0], v * (1 + 0.03 * n1) * c[1], v * 0.97 * c[2]);
           continue;
         }
+        if (est.laser && tipo === 'encosta') {
+          const { enc, W } = est.taludeLado(i, Math.sign(d)), ee = e - est.acost[i], mata = est.naMata(x, z), pikes = this.temaAtual === 'pikes';
+          let c = [1, 1, 1];
+          t = 1;
+          if (ee <= 0.05) m = 0.95;                                                              // beira: cascalho solto
+          else if (enc > 0.25 && ee < W + 0.4) { m = pikes ? 0.95 : 0.68 + 0.5 * n1 + 0.2 * n2; t = pikes ? 0.95 : 0.98; }   // barranco: granito, ou barro com capim
+          else if (enc < -0.25 && ee < W && pikes) m = 0.8 + 0.2 * n1;                            // aterro: pedra solta
+          else if (pikes) m = (y > est.linhaArvores ? 0.34 : 0.42) + 0.4 * n1 + 0.15 * n2;
+          else m = 0.03 + 0.12 * n1 + 0.3 * Math.max(0, 1 - ee / 1.5);
+          if (mata && ee > 1.5) {                                                                // chão de mata, na sombra
+            const f = smoothstep(1.5, 5, ee) * (1 - smoothstep(35, 90, e));
+            m += 0.35 * f; c = pikes ? [1 - 0.28 * f, 1 - 0.32 * f, 1 - 0.34 * f] : [1 - 0.45 * f, 1 - 0.42 * f, 1 - 0.46 * f];
+          }
+          mis.push(clamp(m + 0.1 * n2, 0, 1));
+          const v = t * (0.94 + 0.09 * n2);
+          cor.push(v * c[0], v * (1 + 0.03 * n1) * c[1], v * 0.98 * c[2]);
+          continue;
+        }
         if (grecia && tipo === 'encosta') {
           const { enc, W } = est.taludeLado(i, Math.sign(d)), ac = est.acost[i], ee = e - ac;
           if (ee <= 0.05) { m = 1; t = 0.98; }                                                   // acostamento de pedra solta
@@ -505,7 +537,7 @@ export class Imagem {
     }
     if (est.real) {
       // longe da pista a cor vai para a do relevo ao redor (pinhal), para não ter emenda
-      const TINTA = est.tema === 'gales' ? TINTA_ABETO : TINTA_FLORESTA;
+      const TINTA = VISUAL[this.temaAtual].longeTinta || (est.tema === 'gales' ? TINTA_ABETO : TINTA_FLORESTA);
       for (let q = 0; q < fora.length; q++) {
         const f = fora[q] > 35 ? copaDeLonge(est, pos[3 * q], pos[3 * q + 2]) * smoothstep(35, 110, fora[q]) : 0;
         for (let c = 0; c < 3; c++) cor[3 * q + c] *= 1 + (TINTA[c] - 1) * f;
@@ -526,7 +558,35 @@ export class Imagem {
     geo.setAttribute('mistura', new THREE.Float32BufferAttribute(mis, 1));
     geo.setIndex(idx);
     geo.computeVertexNormals();
+    geo.userData.faixa = pos.length;
+    if (est.real) this._saia(geo, fora, nPorLinha, lista.length);
     return geo;
+  }
+
+  // Entre dois trechos vizinhos (grampos, zigue-zagues) as duas faixas de terreno nem sempre
+  // se encontram, e pela fresta aparecia o céu por baixo do morro. Onde a faixa acaba antes
+  // do relevo, uma saia de 14 m desce da beira dela, com a cor e a luz da própria beira.
+  _saia(geo, fora, por, linhas) {
+    const A = geo.attributes, idx = Array.from(geo.index.array), novos = [], topo = A.position.count;
+    for (const [ponta, sinal] of [[0, 1], [por - 1, -1]]) {
+      const base = topo + novos.length;
+      for (let a = 0; a < linhas; a++) novos.push(a * por + ponta);
+      for (let a = 0; a < linhas - 1; a++) {
+        const p = a * por + ponta, q = p + por;
+        if (fora[p] > 118 && fora[q] > 118) continue;
+        const u = base + a, v = u + 1;
+        if (sinal > 0) idx.push(p, q, u, q, v, u); else idx.push(p, u, q, q, u, v);
+      }
+    }
+    for (const nome of Object.keys(A)) {
+      const v = A[nome], t = v.itemSize, arr = new Float32Array((topo + novos.length) * t);
+      arr.set(v.array);
+      novos.forEach((o, k) => { for (let c = 0; c < t; c++) arr[(topo + k) * t + c] = v.array[o * t + c] - (nome === 'position' && c === 1 ? 14 : nome === 'uv' ? 2.2 : 0); });
+      // na beira os pontos podem estar um sobre o outro, sem normal: vale a do chão plano
+      if (nome === 'normal') for (let k = 0; k < topo + novos.length; k++) if (k >= topo || !(arr[3 * k + 1] > 0.01)) arr.set([0, 1, 0], k * 3);
+      geo.setAttribute(nome, new THREE.BufferAttribute(arr, t));
+    }
+    geo.setIndex(idx);
   }
 
   // Faixa de rolamento: u atravessa a pista (0 a 1), v segue a estrada (uma repetição a cada 7 m)
@@ -614,6 +674,7 @@ export class Imagem {
 
   // Pinheiros (dois desenhos), capim na beira e pedras, tudo instanciado: 4 chamadas de desenho
   _vegetacao(est) {
+    if (est.laser) return this._vegetacaoMapa(est);
     if (est.tema === 'grecia') return this._vegetacaoGrecia(est);
     if (est.tema === 'gales') return this._vegetacaoGales(est);
     const r = sorteio(est.semente * 31 + 7);
@@ -753,7 +814,7 @@ export class Imagem {
           const y = hVis(ss, lado * d);
           if (y === null) return;
           const p = est.pontoCentral(ss, lado * d);
-          if (est.pertoDeOutroTrecho(p.x, p.z, i, d, margem)) return;
+          if (est.pertoDeOutroTrecho(p.x, p.z, i, d, margem) || this._pertoDeCasa(est, p.x, p.z, margem)) return;
           lista.push([p.x, y, p.z, ...resto]);
         };
         const nA = r() < 0.75 * Math.min(1, fArb) ? (r() < 0.4 * fArb ? 2 : 1) : 0;
@@ -833,7 +894,7 @@ export class Imagem {
           const y = hVis(ss, lado * d);
           if (y === null) return false;
           const p = est.pontoCentral(ss, lado * d);
-          if (est.pertoDeOutroTrecho(p.x, p.z, i, d, margem)) return false;
+          if (est.pertoDeOutroTrecho(p.x, p.z, i, d, margem) || this._pertoDeCasa(est, p.x, p.z, margem)) return false;
           lista.push([p.x, y, p.z, ...resto]);
           return true;
         };
@@ -917,6 +978,121 @@ export class Imagem {
       }));
     }
     malhas.push(...this._pedras(pedras, true, (q) => cor.setRGB(0.86 + q * 0.24, 0.88 + q * 0.24, 0.9 + q * 0.24)));
+    return malhas;
+  }
+
+  // Altura do chão desenhado no ponto (s, d), entre duas estações da malha
+  _alturaEm(est, s, d) {
+    const i0 = Math.floor(s / PASSO) * PASSO, i1 = Math.min(i0 + PASSO, est.n - 2);
+    const h0 = this._alturaVisual(est, i0, d), h1 = this._alturaVisual(est, i1, d);
+    if (h0 === null || h1 === null) return null;
+    const t = (s - i0) / PASSO;
+    return h0 * (1 - t) + h1 * t;
+  }
+
+  // Verdadeiro se (x, z) cai dentro (ou a menos de 'margem' m) de uma casa do mapa
+  _pertoDeCasa(est, x, z, margem) {
+    if (!est.casas?.length) return false;
+    if (!est._casas) {
+      est._casas = new Map();
+      for (const c of est.casas) {
+        const k = Math.floor(c[0] / 60) * 65536 + Math.floor(c[1] / 60);
+        if (!est._casas.has(k)) est._casas.set(k, []);
+        est._casas.get(k).push(c);
+      }
+    }
+    const cx = Math.floor(x / 60), cz = Math.floor(z / 60);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      for (const [hx, hz, rumo, comp, larg] of est._casas.get((cx + a) * 65536 + cz + b) || []) {
+        const dx = x - hx, dz = z - hz, c = Math.cos(rumo), s = Math.sin(rumo);
+        if (Math.abs(dx * c + dz * s) < comp / 2 + margem && Math.abs(dz * c - dx * s) < larg / 2 + margem) return true;
+      }
+    }
+    return false;
+  }
+
+  // Estradas com relevo a laser: a mata fica onde o mapa diz que é mata. Nova Zelândia:
+  // mata nativa fechada com fetos arbóreos na beira, moitas e pasto fora dela. Pikes Peak:
+  // abetos até a linha das árvores (cada vez menores) e daí para cima só capim e granito.
+  _vegetacaoMapa(est) {
+    const r = sorteio(est.semente * 31 + 17), pikes = this.temaAtual === 'pikes', VG = est.vegetacao;
+    const esp = [[], [], [], [], []], capim = [], pedras = [];
+    const fMa = VG.mata ?? 1, fFe = VG.fetos ?? 0, fCa = VG.capim ?? 1, fPe = VG.pedras ?? 0.6;
+    for (let s = 2; s < est.n - 4; s += 2) {
+      const i = Math.floor(s), hw = est.larg[i] / 2, k = est.kap[i], ac = est.acost[i];
+      for (const lado of [-1, 1]) {
+        const dentro = (lado > 0 && k > 0) || (lado < 0 && k < 0);
+        const limite = Math.min(dentro ? this.raioMin[i] * 0.8 : 1e9, est.folgaLado(i, lado) - 2);
+        const { enc, W } = est.taludeLado(i, lado), corte = enc > 0 ? W : 0;
+        const b = hw + ac + 0.8 + Math.min(corte, 3);
+        const add = (lista, d, margem, ...resto) => {
+          const ss = s + r() * 2;
+          if (d > limite) return;
+          const y = this._alturaEm(est, ss, lado * d);
+          if (y === null) return;
+          const p = est.pontoCentral(ss, lado * d);
+          if (est.pertoDeOutroTrecho(p.x, p.z, i, d, margem) || this._pertoDeCasa(est, p.x, p.z, margem)) return;
+          lista.push([p.x, y, p.z, ...resto]);
+        };
+        const mataEm = (d) => est.naMata(est.px[i] - est.tz[i] * lado * d, est.pz[i] + est.tx[i] * lado * d);
+        const planta = (e, d, margem, h, raio) => add(esp[e], d, margem, h, r() * Math.PI, r(), raio);
+        if (r() < 0.8 * fCa) add(capim, hw + 0.1 + r() * (ac + 1.6), 0.6, 0.35 + r() * 0.5, r() * Math.PI);
+        if (r() < 0.6 * fCa) add(capim, b + r() * 8, 0.6, 0.45 + r() * 0.6, r() * Math.PI);
+        if (pikes) {
+          const falta = est.linhaArvores - est.py[i];          // m até a linha das árvores
+          const vigor = smoothstep(0, 220, falta), tam = 0.35 + 0.65 * smoothstep(0, 380, falta);
+          for (const [d, q] of [[b + 1.8 + r() * 4, 0.42], [b + 6 + r() * 12, 0.62], [b + 18 + r() * 22, 0.55], [b + 40 + r() * 75, 0.6]]) {
+            const mata = mataEm(d);
+            if (falta > 0 && r() < q * fMa * vigor * (mata ? 1 : 0.13)) {
+              const e = r() < 0.4 ? 0 : r() < 0.7 ? 1 : r() < 0.7 ? 3 : 2, h = tam * ([13, 11, 10, 4.5][e] + r() * [8, 7, 6, 4][e]);
+              planta(e, d, 3, h, h * 0.2);
+            }
+          }
+          if (falta > -120 && r() < 0.3) { const h = 0.4 + r() * 0.7; planta(4, b + r() * 14, 1, h * 4, h * 0.7); }
+          if (r() < 0.3) add(pedras, hw + 0.1 + r() * ac, 0.2, 0.04 + r() * r() * 0.14, r());
+          if (r() < 0.22 * fPe) add(pedras, b + r() * 9, 0.6, 0.12 + r() * r() * 0.8, r());
+          if (falta < 60 && r() < 0.16 * fPe) add(pedras, b + 1 + r() * r() * 45, 1, 0.35 + r() * r() * 1.3, r());
+        } else {
+          if (mataEm(b + 6)) {
+            if (r() < 0.62 * fMa) { const h = 5 + r() * 6; planta(r() < 0.55 ? 0 : 1, b + 2 + r() * 3.5, 3, h, h * 0.25); }
+            if (r() < 0.8 * fMa) { const h = 8 + r() * 8; planta(r() < 0.6 ? 0 : 1, b + 5 + r() * 10, 4, h, h * 0.25); }
+            if (r() < 0.28 * fFe) { const h = 3 + r() * 3.6; planta(2, b + 1.8 + r() * 6, 2, h * 1.25, h * 0.3); }
+            if (r() < 0.3 * fFe) { const h = 0.8 + r() * 0.8; planta(4, b + r() * 3, 1, h * 4, h * 0.6); }
+          } else {
+            if (r() < 0.035) { const h = 5 + r() * 7; planta(r() < 0.5 ? 1 : 3, b + 4 + r() * 12, 4, h, h * 0.25); }
+            if (r() < 0.05 * fFe) { const h = 0.8 + r() * 0.9; planta(4, b + r() * 6, 1, h * 4, h * 0.6); }
+            if (r() < 0.5 * fCa) add(capim, b + 3 + r() * 20, 0.6, 0.4 + r() * 0.5, r() * Math.PI);
+          }
+          for (const [d, q, e] of [[b + 15 + r() * 22, 0.6, 9], [b + 38 + r() * 75, 0.62, 10]]) {
+            if (r() < q * fMa * (mataEm(d) ? 1 : 0.03)) { const h = e + r() * 7; planta(r() < 0.55 ? 0 : 1, d, 4, h, h * 0.25); }
+          }
+          if (r() < 0.25) add(pedras, hw + 0.1 + r() * ac, 0.2, 0.04 + r() * r() * 0.12, r());
+        }
+        if (r() < 0.1) add(pedras, hw - 0.15 - r() * 0.7, -0.3, 0.03 + r() * 0.04, r());
+      }
+    }
+    const malhas = [], o = new THREE.Object3D(), cor = new THREE.Color(), pes = [];
+    const poe = (afunda) => (m, [x, y, z, e, giro, q], k) => {
+      o.position.set(x, y - afunda, z); o.rotation.set(0, giro, 0); o.scale.set(e, e, e); o.updateMatrix();
+      m.setMatrixAt(k, o.matrix);
+      const v = 0.8 + q * 0.34;
+      m.setColorAt(k, cor.setRGB(v * (0.93 + q * 0.12), v, v * (1.05 - q * 0.14)));
+    };
+    esp.forEach((lista, e) => {
+      if (!lista.length) return;
+      const larg = pikes ? (e === 4 ? 0.5 : 0.42) : [0.62, 0.56, 0.62, 0.46, 0.5][e];
+      malhas.push(...this._instancias(planosCruzados(larg, 1, e / 5 + 0.001, (e + 1) / 5 - 0.001, true), this.mat.arvore, lista,
+        e === 4 ? ALCANCE.samambaia : ALCANCE.arvoreGales, poe(e === 4 ? 0.05 : 0.25)));
+      for (const [x, y, z, , , q, raio] of lista) if (e !== 4 || q < 0.3) pes.push([x, y, z, raio]);
+    });
+    const g = new THREE.PlaneGeometry(2, 2); g.rotateX(-Math.PI / 2);
+    malhas.push(...this._instancias(g, this.mat.sombraPe, pes, ALCANCE.sombra, (m, [x, y, z, raio], k) => {
+      o.position.set(x, y + 0.06, z); o.rotation.set(0, 0, 0); o.scale.set(raio, 1, raio); o.updateMatrix();
+      m.setMatrixAt(k, o.matrix);
+    }, 1));
+    malhas.push(...this._instancias(planosCruzados(1.4, 0.5 * 1.3, 0, 1, false), this.mat.capim, capim.map((c) => [...c, 0.5]), ALCANCE.capim, poe(0.05)));
+    const T = pikes ? [1.22, 1.06, 0.95] : [0.98, 1, 0.95];
+    malhas.push(...this._pedras(pedras, !pikes, (q) => cor.setRGB((0.86 + q * 0.26) * T[0], (0.86 + q * 0.26) * T[1], (0.86 + q * 0.26) * T[2])));
     return malhas;
   }
 
@@ -1017,7 +1193,7 @@ export class Imagem {
     }
     const pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2);
     const cor = new Float32Array(nx * nz * 3), mis = new Float32Array(nx * nz);
-    const TINTA = est.tema === 'gales' ? TINTA_ABETO : TINTA_FLORESTA;
+    const TINTA = VISUAL[this.temaAtual].longeTinta || (est.tema === 'gales' ? TINTA_ABETO : TINTA_FLORESTA);
     for (let gz = 0; gz < nz; gz++) {
       for (let gx = 0; gx < nx; gx++) {
         const k = gz * nx + gx, x = x0 + gx * passo, z = z0 + gz * passo, y = Y[k];
@@ -1025,6 +1201,13 @@ export class Imagem {
         uv[2 * k] = x / 4.5; uv[2 * k + 1] = z / 4.5;
         const n1 = ruido2(x / 700, z / 700, 21), n2 = ruido2(x / 180, z / 180, 22);
         mis[k] = clamp(0.25 + 0.3 * n1 + 0.15 * n2, 0, 1);
+        if (est.laser) {
+          // pasto e tundra lisos, pedra ou barro à vista onde o morro é íngreme
+          const a = Math.max(0, gx - 1), b = Math.min(nx - 1, gx + 1), c = Math.max(0, gz - 1), d = Math.min(nz - 1, gz + 1);
+          const incl = Math.hypot((dm[gz * nx + b] - dm[gz * nx + a]) / (b - a), (dm[d * nx + gx] - dm[c * nx + gx]) / (d - c)) / 10 / passo;
+          const pikes = this.temaAtual === 'pikes';
+          mis[k] = clamp((pikes ? 0.4 : 0.06) + 0.25 * n1 + 0.12 * n2 + (pikes ? 0.7 : 0.5) * smoothstep(pikes ? 0.45 : 0.7, pikes ? 0.8 : 1.2, incl), 0, 1);
+        }
         const v = 0.9 + 0.08 * n2;
         const f = copaDeLonge(est, x, z);
         cor[3 * k] = v * (1 + (TINTA[0] - 1) * f);
