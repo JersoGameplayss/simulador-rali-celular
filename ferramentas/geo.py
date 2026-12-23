@@ -7,13 +7,16 @@ Dados abertos para ferramentas/estagio_real.py: baixa e lê as estradas e o rele
 - Relevo: Copernicus DEM GLO-30 (quadrados de 1° em GeoTIFF), © DLR e.V. 2010-2014 e
   © Airbus Defence and Space GmbH 2014-2018, programa COPERNICUS (UE e ESA).
 
-Precisa de: requests, numpy, pyarrow, shapely, tifffile, imagecodecs.
+- Perfil da pista na Finlândia: ArcticDEM v4.1 (2 m), Polar Geospatial Center, CC BY 4.0.
+
+Precisa de: requests, numpy, pyarrow, shapely, tifffile, imagecodecs (e pyproj, para o ArcticDEM).
 """
 import io, os, re, math, json, concurrent.futures as cf
 import numpy as np
 
 OVERTURE = 'https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/'
 COPERNICUS = 'https://copernicus-dem-30m.s3.amazonaws.com/'
+ARCTICDEM = 'https://pgc-opendata-dems.s3.us-west-2.amazonaws.com/arcticdem/mosaics/v4.1/2m/'
 R_TERRA = 6371008.8
 
 
@@ -139,11 +142,13 @@ def baixar_vias(area, caixa, pasta, versao=None):
     print(f'{area}: {tb.num_rows} segmentos (Overture {versao})')
 
 
-def baixar_mata(area, caixa, pasta, versao=None):
-    """Grava <pasta>/mata_<area>.json com os contornos de mata do OpenStreetMap (WKB em hexadecimal)."""
+def baixar_mata(area, caixa, pasta, versao=None, satelite=False):
+    """Grava <pasta>/mata_<area>.json com os contornos de mata (WKB em hexadecimal): os do
+    OpenStreetMap ou, onde ninguém desenhou a mata no mapa, os do ESA WorldCover (satélite)."""
     from shapely import wkb
-    tb, versao = _ler_caixa('theme=base/type=land', ['subtype', 'geometry', 'bbox'], caixa, versao)
-    geos = [r['geometry'] for r in tb.to_pylist() if r['subtype'] == 'forest']
+    tb, versao = _ler_caixa('theme=base/type=land_cover' if satelite else 'theme=base/type=land', ['subtype', 'geometry', 'bbox'] + (['cartography'] if satelite else []), caixa, versao)
+    # o do satélite vem também numa versão grosseira, para mapa afastado
+    geos = [r['geometry'] for r in tb.to_pylist() if r['subtype'] == 'forest' and not (satelite and r['cartography']['max_zoom'] < 10)]
     geos = [g.hex() for g in geos if wkb.loads(g).geom_type in ('Polygon', 'MultiPolygon')]
     os.makedirs(pasta, exist_ok=True)
     with open(os.path.join(pasta, f'mata_{area}.json'), 'w') as f: json.dump(geos, f)
@@ -196,6 +201,33 @@ class DEM:
             out[m] = (a[r0, c0] * (1 - fr) * (1 - fc) + a[r0, c0 + 1] * (1 - fr) * fc +
                       a[r0 + 1, c0] * fr * (1 - fc) + a[r0 + 1, c0 + 1] * fr * fc)
         return out
+
+
+def arctic_dem(quadrado, lat, lon):
+    """Altitude (m, elipsoidal) do ArcticDEM de 2 m, ponto mais próximo, lendo só os blocos do
+    arquivo que cobrem os pontos (cada quadrado tem mais de 1 GB)."""
+    import requests, tifffile
+    from pyproj import Transformer
+    url = f"{ARCTICDEM}{quadrado[:5]}/{quadrado}_2m_v4.1_dem.tif"
+    pg = tifffile.TiffFile(HttpFile(url, requests.Session(), bloco=1 << 18)).pages[0]
+    x0, y0 = pg.tags[33922].value[3:5]; passo = pg.tags[33550].value[0]
+    gx, gy = Transformer.from_crs(4326, 3413, always_xy=True).transform(np.asarray(lon), np.asarray(lat))
+    c = np.floor((gx - x0) / passo).astype(int); r = np.floor((y0 - gy) / passo).astype(int)
+    if c.min() < 0 or r.min() < 0 or c.max() >= pg.shape[1] or r.max() >= pg.shape[0]:
+        raise ValueError(f'pontos fora do quadrado {quadrado} do ArcticDEM')
+    B = pg.tilewidth; bloco = (r // B) * -(-pg.shape[1] // B) + c // B
+
+    def ler(k):
+        a, n = pg.dataoffsets[k], pg.databytecounts[k]
+        q = requests.get(url, headers={'Range': f'bytes={a}-{a + n - 1}'}, timeout=120); q.raise_for_status()
+        return k, np.squeeze(pg.decode(q.content, k)[0])
+
+    out = np.full(c.shape, np.nan)
+    with cf.ThreadPoolExecutor(6) as ex:
+        for k, a in ex.map(ler, np.unique(bloco)):
+            m = bloco == k; out[m] = a[r[m] % B, c[m] % B]
+    out[out < -1000] = np.nan
+    return out
 
 
 class Proj:

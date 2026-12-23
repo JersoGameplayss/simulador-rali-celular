@@ -1,4 +1,4 @@
-// Estágios da Grécia e do País de Gales. Os das estradas de verdade (dados/estagios/*.json) carregam rápido, têm o
+// Estágios da Grécia, do País de Gales, da Finlândia e da Argentina. Os das estradas de verdade (dados/estagios/*.json) carregam rápido, têm o
 // comprimento e a altitude da estrada real, terreno contínuo, e o piloto automático
 // completa os dois sentidos; os gerados são só de terra. Rode com `node --test testes/*.test.js`
 import test from 'node:test';
@@ -14,6 +14,8 @@ const ESPERADO = {
   // aos 8,2 km a descida forte de pedra solta logo depois do alto pede entrar mais devagar que a conta do piloto
   cwmbiga: { km: 10.89, min: 313, max: 514, tema: 'gales', piloto: { muTerra: 0.39 } },
   bidno: { km: 4.36, min: 325, max: 450, tema: 'gales' },
+  ouninpohja: { km: 12.94, min: 120, max: 183, tema: 'gales' },
+  condor: { km: 15.97, min: 1442, max: 2151 },
 };
 
 for (const [id, esp] of Object.entries(ESPERADO)) {

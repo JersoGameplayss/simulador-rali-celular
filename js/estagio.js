@@ -6,6 +6,8 @@
 // rocha de um lado e barranco do outro) e "gales" (estrada florestal de cascalho com
 // valeta dos dois lados; só em estágios de verdade). Os estágios de verdade vêm do
 // OpenStreetMap; os sorteados são originais. Nenhum copia traçado de jogo.
+// As pistas de treino usam o visual da Grécia num terreno quase plano e só têm curvas de
+// raio escolhido, emendadas uma na outra sem reta no meio.
 
 import { clamp, smoothstep } from './fisica/vetor.js';
 
@@ -53,6 +55,18 @@ export const TEMAS = {
   gales: { irregularidade: 1, detritos: 0.2, vala: { largura: 1.7, fundo: 0.38 }, corte: 0.95 },
 };
 
+// Pistas de treino: que curvas têm, na escala do copiloto (3 = raio de 35 a 55 m, 4 = 55 a
+// 85 m), na ordem em que se repetem. Rumo: quanto a estrada vira para cada lado, em graus.
+export const TREINOS = {
+  treino3: { nome: 'Treino: curvas 3', curvas: [3] },
+  treino4: { nome: 'Treino: curvas 4', curvas: [4] },
+  treino34: { nome: 'Treino: 3 e 4', curvas: [3, 4] },
+};
+const CURVA_TREINO = {
+  3: { raio: [39, 50], rumo: [38, 66] },
+  4: { raio: [61, 78], rumo: [30, 50] },
+};
+
 // Nomes dos estágios da Grécia (palavras gregas comuns: olival, morro de pedra,
 // moinho, pinhal...), um por número de estágio
 const NOMES_GRECIA = ['Elaiónas', 'Petrólofos', 'Anemómylos', 'Kalamiá', 'Pefkiás', 'Lithári', 'Vrachiá', 'Skoniá',
@@ -68,19 +82,22 @@ export class Estagio {
   /**
    * @param semente    número inteiro; a mesma semente gera o mesmo estágio
    * @param superficies dados de superficies.json
-   * @param opcoes     { comprimento (m), parteAsfalto (0..1) }
+   * @param opcoes     { comprimento (m), parteAsfalto (0..1), tema, treino (chave de TREINOS) }
    */
   constructor(semente, superficies, opcoes = {}) {
     this.superficies = superficies;
     if (opcoes.real) { this._carregarReal(opcoes.real, !!opcoes.invertido); return; }
     this.real = false;
-    this.tema = opcoes.tema === 'grecia' ? 'grecia' : 'misto';
+    this.treino = TREINOS[opcoes.treino] ? opcoes.treino : null;
+    this.tema = opcoes.tema === 'grecia' || this.treino ? 'grecia' : 'misto';
     const T = TEMAS[this.tema];
-    this.comprimentoAlvo = opcoes.comprimento ?? T.comprimento;
+    this.comprimentoAlvo = opcoes.comprimento ?? (this.treino ? 3300 : T.comprimento);
     this.parteAsfalto = opcoes.parteAsfalto ?? T.parteAsfalto;
-    this.fatorIrreg = T.irregularidade ?? 1;
+    this.fatorIrreg = this.treino ? 1 : T.irregularidade ?? 1;
     this.detritos = T.detritos ?? null;
-    this.nome = nomeEstagio(this.tema, semente);
+    this.nome = this.treino ? TREINOS[this.treino].nome : nomeEstagio(this.tema, semente);
+    // no treino, só mato baixo: dá para ver a curva inteira e a que vem depois
+    if (this.treino) this.vegetacao = { pinheiros: 0.12, oliveiras: 0.12, arbustos: 0.5, ciprestes: 0 };
     // Se a estrada passar perto dela mesma, tenta de novo com uma variação da
     // semente; cada semente pedida continua gerando sempre o mesmo estágio.
     const tentativas = this.tema === 'grecia' ? 300 : 60;
@@ -90,6 +107,30 @@ export class Estagio {
     this.semente = semente;
     this.inicio = 40;
     this.fim = this.n - 70;
+  }
+
+  // Curvatura das pistas de treino: uma curva para cada lado, e o volante passa direto de
+  // uma para a outra (rampa de +k a -k). A estrada balança em torno de um rumo que muda
+  // devagar; o arco tem o comprimento que leva ao rumo sorteado para aquela curva.
+  _curvasTreino(kap, r, L) {
+    const { curvas } = TREINOS[this.treino], sorte = ([a, b]) => a + r() * (b - a);
+    const rampa = (k0, k1, len) => { for (let i = 0; i < len; i++) kap.push(k0 + (k1 - k0) * (i + 0.5) / len); };
+    let lado = r() < 0.5 ? -1 : 1, rumo = 0, k0 = 0;
+    const fase = r() * 6.28;
+    for (let c = 0; kap.length < L - 120; c++) {
+      // na metade repete uma: no treino de 3 e 4, a 3 que era para um lado passa para o outro
+      const C = CURVA_TREINO[curvas[(c + (kap.length > L / 2 ? 1 : 0)) % curvas.length]], k1 = lado / sorte(C.raio);
+      const trans = k0 ? 28 : 18, saida = 28;
+      const alvo = lado * sorte(C.rumo) * Math.PI / 180 + 0.3 * Math.sin(kap.length / 520 + fase);
+      const i0 = kap.length;
+      rampa(k0, k1, trans);
+      for (let i = i0; i < kap.length; i++) rumo += kap[i];
+      const arco = Math.max(35, Math.round((alvo - rumo) / k1 - saida / 4));
+      for (let i = 0; i < arco; i++) kap.push(k1);
+      rumo += k1 * arco;
+      k0 = k1; lado = -lado;
+    }
+    rampa(k0, 0, 18);
   }
 
   _gerar(semente) {
@@ -104,8 +145,9 @@ export class Estagio {
     let rumo = 0; // soma do ângulo de rumo
     const contraCamber = [];
     const grecia = this.tema === 'grecia';
+    if (this.treino) this._curvasTreino(kap, r, L);
     let depoisDoGrampo = 0;   // lado da curva obrigatória depois de um grampo (Grécia)
-    while (kap.length < L - 120) {
+    while (!this.treino && kap.length < L - 120) {
       const p = r();
       // escolhe a curva
       const t = r();
@@ -186,7 +228,8 @@ export class Estagio {
     const py = new Float64Array(n);
     const sr = semente % 1000;
     for (let i = 0; i < n; i++) {
-      py[i] = grecia
+      py[i] = this.treino ? 9 * ruido1(i / 700, sr) + 2.5 * ruido1(i / 230, sr + 1)
+        : grecia
         ? 85 * ruido1(i / 1100, sr) + 24 * ruido1(i / 380, sr + 1) + 2.5 * ruido1(i / 90, sr + 2)
         : 14 * ruido1(i / 700, sr) + 5 * ruido1(i / 230, sr + 1) + 1.3 * ruido1(i / 70, sr + 2);
     }
@@ -203,7 +246,7 @@ export class Estagio {
     }
     const sT = Math.round(n * this.parteAsfalto);
     // cristas
-    const nCristas = grecia ? 5 : 4;
+    const nCristas = this.treino ? 0 : grecia ? 5 : 4;
     const cristas = [];
     for (let c = 0; c < nCristas; c++) {
       const s0 = 200 + r() * (n - 400), h = grecia ? 0.5 + r() * 0.7 : 0.8 + r() * 1.0, w = (grecia ? 20 : 16) + r() * 12;
@@ -253,8 +296,8 @@ export class Estagio {
       banco[i] = soma / cnt;
       sup[i] = i < sT ? SUP_ASFALTO : SUP_CASCALHO;
       larg[i] = grecia
-        // estreita (5,1 a 5,9 m) e mais larga nos grampos, como nas estradas de montanha
-        ? 5.1 + 0.8 * (0.5 + 0.5 * ruido1(i / 150, sr + 6))
+        // treino: 6 a 6,8 m; montanha: estreita (5,1 a 5,9 m) e mais larga nos grampos, como nas estradas de montanha
+        ? (this.treino ? 6 : 5.1) + 0.8 * (0.5 + 0.5 * ruido1(i / 150, sr + 6))
         : 6.2 + (5.4 - 6.2) * smoothstep(sT - 20, sT + 20, i);
     }
     if (grecia) {
@@ -268,7 +311,7 @@ export class Estagio {
       for (let i = 0; i < n; i++) larg[i] += 1.6 * smoothstep(1 / 32, 1 / 11, ks[i]);
       // trechos de pedra solta (cascalho solto) de 40 a 150 m, uns 20% do estágio
       let i = 60;
-      while (i < n) {
+      while (i < n && !this.treino) {
         if (r() < 0.32) { const len = Math.round(40 + r() * 110); for (let j = i; j < Math.min(n, i + len); j++) sup[j] = SUP_SOLTO; i += len; }
         else i += Math.round(80 + r() * 240);
       }
@@ -306,7 +349,7 @@ export class Estagio {
     // cai à esquerda (barranco); negativo, o contrário. Troca de lado devagar ao longo
     // do estágio e fica neutro nos grampos.
     const encosta = new Float64Array(n), parede = new Float64Array(n), queda = new Float64Array(n), acost = new Float64Array(n);
-    if (grecia) {
+    if (grecia) {   // no treino não há morro nem barranco: errar custa só a grama
       const ks = new Float64Array(n);
       for (let i = 0; i < n; i++) {
         let m = 0;
@@ -314,7 +357,7 @@ export class Estagio {
         ks[i] = m;
       }
       for (let i = 0; i < n; i++) {
-        encosta[i] = clamp(2.4 * ruido1(i / 430, sr + 7), -1, 1) * (1 - smoothstep(1 / 45, 1 / 24, ks[i]));
+        encosta[i] = this.treino ? 0 : clamp(2.4 * ruido1(i / 430, sr + 7), -1, 1) * (1 - smoothstep(1 / 45, 1 / 24, ks[i]));
         parede[i] = 2.5 + 4.5 * (0.5 + 0.5 * ruido1(i / 120, sr + 8));
         queda[i] = 4 + 11 * (0.5 + 0.5 * ruido1(i / 160, sr + 9));
         acost[i] = 0.4 + 0.8 * (0.5 + 0.5 * ruido1(i / 60, sr + 10));
@@ -349,7 +392,7 @@ export class Estagio {
   _carregarReal(D, inv) {
     this.tema = TEMAS[D.tema] ? D.tema : 'grecia';
     const T = TEMAS[this.tema];
-    this.real = true; this.invertido = inv; this.id = D.id;
+    this.real = true; this.invertido = inv; this.id = D.id; this.visual = D.visual || this.tema;
     this.fatorIrreg = T.irregularidade; this.detritos = T.detritos;
     this.nome = inv ? (D.nome_invertido || `${D.nome} (invertido)`) : D.nome;
     this.local = D.local; this.fonte = D.fonte;

@@ -2,7 +2,8 @@
 
 Simulador de rali para o navegador, feito para o iPhone: Subaru Impreza 555 de
 Grupo A (1995-96), física a 1 ms por passo, estágios de asfalto e cascalho
-gerados por número, estradas de terra de verdade da Grécia e do País de Gales, notas do copiloto e
+gerados por número, pistas de treino, estradas de terra de verdade da Finlândia, da Argentina,
+da Grécia e do País de Gales, notas do copiloto e
 cabine do carro de rali.
 
 Projeto pessoal, sem fins comerciais. O Impreza foi medido na telemetria de uma
@@ -45,6 +46,16 @@ A cena da garagem está em `js/garagem.js` e o mapa em `js/mapa.js`.
 
 ## Estágios
 
+- **Treino (cascalho):** uns 3,2 km de curvas emendadas, sem reta no meio, para os dois lados,
+  em terreno quase plano e sem barranco. O número muda o desenho.
+  - **Só curvas 3:** raio de 39 a 50 m.
+  - **Só curvas 4:** raio de 61 a 78 m.
+  - **Alternando 3 e 4:** uma de cada; na metade repete uma, para a 3 passar para o outro lado.
+- **Finlândia (cascalho): Ouninpohja**, 12,9 km. Os 13 km do lado leste da estrada
+  Ouninpohjantie (a estrada inteira tem 17,4 km), de 120 a 182 m.
+- **Argentina (cascalho): El Cóndor–Copina**, 16,0 km pela estrada velha das Altas Cumbres
+  (RP 14), de 2151 a 1442 m. O caminho é o da estrada; a largada e a chegada exatas do rali
+  não estão no mapa.
 - **Asfalto e terra:** estágio gerado pelo número (o mesmo número dá sempre o
   mesmo estágio), começa no asfalto e passa para o cascalho.
 - **Grécia (terra):**
@@ -69,10 +80,14 @@ lista pública dá as coordenadas: o caminho foi achado no mapa, seguindo só es
 florestal entre os lugares do nome. No trecho maior o comprimento e a altitude máxima
 (514 m) batem com os divulgados; no menor é a melhor combinação, sem confirmação.
 
-As quatro estradas são as estradas reais, ponto a ponto: o traçado vem
+As seis estradas são as estradas reais, ponto a ponto: o traçado vem
 do OpenStreetMap e a altitude do relevo Copernicus (30 m). As curvas e o perfil
 foram só suavizados (o mapa é uma linha de pontos e o relevo tem um ponto a cada
 30 m, e em Gales inclui a copa das árvores). O terreno dos dois lados e os morros e o mar ao redor vêm do mesmo relevo.
+
+As lombadas de Ouninpohja vêm do ArcticDEM, de 2 m, porque no relevo de 30 m elas não aparecem.
+Ele é medido do alto e inclui as árvores: calombos curtos e degraus foram cortados, mas uma
+lombada ou outra pode ser copa de árvore, e não a estrada.
 
 Fontes e licenças:
 
@@ -82,12 +97,14 @@ Fontes e licenças:
 - Relevo: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 e © Airbus Defence and
   Space GmbH 2014-2018, fornecido pelo programa COPERNICUS da União Europeia e
   da ESA.
+- Lombadas de Ouninpohja: ArcticDEM v4.1, Polar Geospatial Center, CC BY 4.0.
+- Mata em volta de Ouninpohja: ESA WorldCover, via Overture Maps, CC BY 4.0.
 
 Para montar de novo ou acrescentar outra estrada (Python com requests, numpy,
-scipy, pyarrow, shapely, tifffile e imagecodecs):
+scipy, pyarrow, shapely, tifffile, imagecodecs e pyproj):
 
 ```
-python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno
+python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja condor
 ```
 
 Na primeira vez baixa as estradas da área (uns 4 MB) e os quadrados do relevo
@@ -146,6 +163,6 @@ node --test testes/*.test.js
 Equilíbrio de forças e momentos do carro inteiro, simetria, transferência de
 carga, rolagem e arfagem, aderência por superfície, marchas, velocidade máxima,
 desaceleração livre, freio de mão, queda livre, círculo de atrito, convergência
-do passo de tempo, pista inclinada e energia. Nas estradas da Grécia e do País de
-Gales: comprimento e altitude das estradas reais, terreno sem degraus, valetas, e o piloto automático de teste
+do passo de tempo, pista inclinada e energia. Nas estradas de
+verdade: comprimento e altitude das estradas reais, terreno sem degraus, valetas, e o piloto automático de teste
 completa os dois sentidos sem sair da estrada.

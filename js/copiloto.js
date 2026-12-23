@@ -2,6 +2,7 @@
 // (1 = curva mais fechada, 6 = mais aberta; hairpin, square, into, and,
 // distâncias, crest e jump). Mostra na tela e pode falar em inglês.
 
+const MAX_JUNTAS = 3;  // curvas emendadas ditas de uma vez (numa sequência longa, dita aos poucos)
 const R_LIMITE = 230; // acima disso não vira nota
 
 function severidade(R, angulo) {
@@ -122,7 +123,7 @@ export class Copiloto {
       // junta a próxima na mesma fala quando vem "into"/"and"
       let texto = nota.fala;
       let j = this.prox;
-      while (this.notas[j] && (this.notas[j].liga === 'into' || this.notas[j].liga === 'and') && this.notas[j + 1]) {
+      while (j - this.prox < MAX_JUNTAS - 1 && this.notas[j] && (this.notas[j].liga === 'into' || this.notas[j].liga === 'and') && this.notas[j + 1]) {
         j++; texto += ' ' + this.notas[j].fala;
       }
       this._falar(texto);

@@ -24,6 +24,10 @@ const VISUAL = {
   gales: { horizonte: 0xc4cbce, zenite: 0x8b98a3, neblina: [80, 430], real: [140, 4200], ceu: 0xdde4e8, chao: 0x4b4a3c, hemi: 1.75, sol: 0xfff6ea,
     solI: 0.75, longe: 0x54603f, poeira: 0xa9a59b, poeiraOp: 0.2, montanhas: [[150, 160, 166], [116, 128, 128], [78, 92, 80]], seco: [1.16, 1.05, 0.88],
     nuvens: { cor: 0xc9d0d5, op: 0.85, quantas: 13 } },
+  // Finlândia: a floresta de Gales no verão, com sol, céu azul e cascalho claro que levanta poeira
+  finlandia: { horizonte: 0xcfdde8, zenite: 0x4f8ccf, neblina: [90, 450], real: [250, 6000], ceu: 0xe4edf5, chao: 0x55543c, hemi: 1.35, sol: 0xfff0d4,
+    solI: 1.75, longe: 0x48603a, poeira: 0xc4b79c, poeiraOp: 0.45, montanhas: [[150, 168, 184], [108, 130, 134], [70, 94, 76]], seco: [0.98, 1.04, 0.8],
+    cascalho: [1.3, 1.22, 1.1] },
 };
 const PASSO = 2;          // metros entre seções da malha da estrada
 const OFS_GRECIA = [0, 0.5, 1.0, 1.6, 2.3, 3.1, 4.1, 5.4, 7, 9.5, 13, 19, 28, 42];
@@ -49,7 +53,7 @@ function copaDeLonge(est, x, z) {
 }
 // Até onde (m) cada tipo de instância é desenhado: além disso fica menor que um pixel
 // ou some na neblina (a 10 m do chão uma pedra de 20 cm já não aparece a 150 m)
-const ALCANCE = { arvore: 1500, arvoreGales: 800, samambaia: 350, arbusto: 600, sombra: 160, capim: 160, pedrinha: 140, pedra: 500 };
+const ALCANCE = { arvore: 1500, arvoreGales: 800, samambaia: 350, arbusto: 600, sombra: 160, capim: 160, pedrinha: 140, pedra: 500, faixa: 2500 };
 
 // Pseudoaleatório simples e repetível
 function sorteio(semente) {
@@ -272,7 +276,7 @@ export class Imagem {
     this.temaAtual = tema;
     const V = VISUAL[tema];
     if (!this.texTema[tema]) {
-      const G = tema === 'gales' ? TX.texturasGales() : TX.texturasGrecia();
+      const G = tema === 'gales' || tema === 'finlandia' ? TX.texturasGales() : TX.texturasGrecia();
       const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
       for (const t of [G.grama, G.terra, G.cascalho, G.cascalho.normal]) t.anisotropy = aniso;
       this.texTema[tema] = { ...this.tex, ...G };
@@ -282,6 +286,7 @@ export class Imagem {
     this.uTerra.value = T.terra;
     this.uSeco.value.set(...V.seco);
     this.mat.cascalho.map = T.cascalho; this.mat.cascalho.normalMap = T.cascalho.normal;
+    this.mat.cascalho.color.setRGB(...(V.cascalho || [1, 1, 1]));
     this.mat.arvore.map = T.arvores; this.mat.capim.map = T.capim; this.mat.pedra.map = T.rocha;
     if (T.tora) this.mat.tora.map = T.tora;
     this.renderer.setClearColor(V.horizonte);
@@ -303,7 +308,7 @@ export class Imagem {
       this.scene.remove(this.estagioGrupo);
       this.estagioGrupo.traverse((o) => { o.geometry?.dispose(); o.userData.textura?.dispose(); });
     }
-    this.aplicarTema(est.tema);
+    this.aplicarTema(est.visual || est.tema);
     this.est = est;
     this._dica.i = 0;
     const g = new THREE.Group();
@@ -325,7 +330,7 @@ export class Imagem {
 
     let yMin = Infinity;
     for (let i = 0; i < est.n; i++) yMin = Math.min(yMin, est.py[i]);
-    this.chaoLonge.position.y = yMin - (est.tema !== 'misto' ? 40 : 6);
+    this.chaoLonge.position.y = yMin - (est.treino ? 3 : est.tema !== 'misto' ? 40 : 6);
     // estrada de verdade: o relevo ao redor aparece de longe (névoa leve de verão), e o
     // chão distante vira o mar ou o vale mais baixo
     const V = VISUAL[this.temaAtual];
@@ -349,19 +354,25 @@ export class Imagem {
     this.ceu.scale.setScalar(est.real ? 18 : 1);
 
     const POR_PEDACO = 50;
+    // pedaço de pista ou de terreno: de longe, nas estradas de verdade, fica só o relevo
+    const pedaco = (geo, mat) => {
+      const m = new THREE.Mesh(geo, mat);
+      if (est.real) { geo.computeBoundingSphere(); m.userData.alcance = ALCANCE.faixa; }
+      g.add(m);
+    };
     const perto = [];  // vértices do terreno detalhado e da pista: o relevo fica abaixo deles
     for (let c = 0; c < estacoes.length - 1; c += POR_PEDACO) {
       const lista = estacoes.slice(c, Math.min(estacoes.length, c + POR_PEDACO + 1));
       const ter = this._terreno(est, lista);
       perto.push(ter.attributes.position.array);
-      g.add(new THREE.Mesh(ter, this.mat.terreno));
+      pedaco(ter, this.mat.terreno);
       const asf = lista.filter((s) => s <= est.sT + PASSO - 1);
       const cas = lista.filter((s) => s >= est.sT - PASSO + 1);
       for (const [trecho, mat] of [[asf, this.mat.asfalto], [cas, this.mat.cascalho]]) {
         if (trecho.length < 2) continue;
         const pis = this._pista(est, trecho);
         perto.push(pis.attributes.position.array);
-        g.add(new THREE.Mesh(pis, mat));
+        pedaco(pis, mat);
       }
     }
     if (est.real) for (const m of this._relevo(est, perto)) g.add(m);
@@ -726,7 +737,7 @@ export class Imagem {
     // estrada de verdade: quantidade de cada planta pelo lugar (pinhal na Gerania,
     // mato baixo e oliveiras em Elatia); estágio gerado: as quantidades de sempre
     const VG = est.vegetacao || {};
-    const fArb = VG.arbustos ?? 1, fOli = VG.oliveiras ?? 1, fCip = VG.ciprestes ?? 0.035;
+    const fArb = VG.arbustos ?? 1, fOli = VG.oliveiras ?? 1, fCip = VG.ciprestes ?? 0.035, fPed = VG.pedras ?? 1;
     const pPinho = (enc) => (VG.pinheiros !== undefined ? VG.pinheiros * (enc > 0.25 ? 0.5 : 0.32) : (enc > 0.25 ? 0.28 : 0.08));
     for (let s = 2; s < est.n - 4; s += 2) {
       const i = Math.floor(s), hw = est.larg[i] / 2, k = est.kap[i], ac = est.acost[i];
@@ -737,6 +748,7 @@ export class Imagem {
         const { enc, W } = est.taludeLado(i, lado);
         const add = (lista, d, margem, ...resto) => {
           const ss = s + r() * 2;
+          if (est.treino && margem >= 2) d += 7;   // treino: árvore longe da beira
           if (d > limite) return;
           const y = hVis(ss, lado * d);
           if (y === null) return;
@@ -752,7 +764,7 @@ export class Imagem {
         if (r() < fCip) { const h = 8 + r() * 7; add(esp[1], hw + ac + (enc > 0.25 ? W + 1 : 2) + r() * 6, 2.5, h, r() * Math.PI, r(), h * 0.09); }
         if (r() < 0.5) add(pedras, hw + 0.1 + r() * ac, 0.2, 0.05 + r() * r() * 0.16, r());
         if (r() < 0.12) add(pedras, hw - 0.15 - r() * 0.8, -0.3, 0.035 + r() * 0.05, r());
-        if (W > 0 && r() < 0.16) add(pedras, hw + ac + 0.4 + r() * W, 0.5, 0.45 + r() * 0.9, r());
+        if (W > 0 && r() < 0.16 * fPed) add(pedras, hw + ac + 0.4 + r() * W, 0.5, 0.45 + r() * 0.9, r());
         // pinhal fechado: mais pinheiros de 30 a 110 m, onde o terreno vai até o relevo
         if (est.real && (VG.pinheiros ?? 0) > 0.4 && bosque > -0.25 && r() < VG.pinheiros * 0.55) {
           const h = 9 + r() * 7; add(esp[2], hw + 30 + r() * 80, 4, h, r() * Math.PI, r(), h * 0.25);
@@ -805,7 +817,7 @@ export class Imagem {
       const t = (s - i0) / PASSO;
       return h0 * (1 - t) + h1 * t;
     };
-    const VG = est.vegetacao, fAb = VG.abetos ?? 1, fMu = VG.mudas ?? 0.5, fSa = VG.samambaias ?? 0.8, fCa = VG.capim ?? 1;
+    const VG = est.vegetacao, fAb = VG.abetos ?? 1, fMu = VG.mudas ?? 0.5, fSa = VG.samambaias ?? 0.8, fCa = VG.capim ?? 1, fBe = (VG.betulas ?? 0.07) / 0.07;
     let ultimaPilha = 0;
     for (let s = 2; s < est.n - 4; s += 2) {
       const i = Math.floor(s), hw = est.larg[i] / 2, k = est.kap[i], ac = est.acost[i];
@@ -838,13 +850,13 @@ export class Imagem {
           if (r() < 0.75 * fAb) adulto(b + 16 + r() * 22);
           if (r() < 0.5 * fAb) adulto(b + 38 + r() * 75);
           if (r() < 0.12 * fMu) jovem(b + 0.6 + r() * 2.5, 1.2, 3.5);
-          if (r() < 0.07) { const h = 6 + r() * 5; add(esp[2], b + 0.8 + r() * 3, 3, h, r() * Math.PI, r(), h * 0.3); }
+          if (r() < 0.07 * fBe) { const h = 6 + r() * 5; add(esp[2], b + 0.8 + r() * 3, 3, h, r() * Math.PI, r(), h * 0.3); }
           if (r() < 0.22 * fSa) { const h = 0.7 + r() * 0.6; add(esp[4], b + 0.2 + r() * 3, 1, h * 4, r() * Math.PI, r(), h * 0.6); }
         } else if (idade >= 0.28) {
           for (let a = 0; a < 2; a++) if (r() < 1.5 * fMu) jovem(b + 1 + r() * 26, 1.6, 4.8);
           if (r() < 0.6 * fMu) jovem(b + 27 + r() * 60, 2.2, 5);
           if (r() < 0.3 * fSa) { const h = 0.7 + r() * 0.6; add(esp[4], b + 0.2 + r() * 6, 1, h * 4, r() * Math.PI, r(), h * 0.6); }
-          if (r() < 0.05) { const h = 5 + r() * 4; add(esp[2], b + 1 + r() * 12, 3, h, r() * Math.PI, r(), h * 0.3); }
+          if (r() < 0.05 * fBe) { const h = 5 + r() * 4; add(esp[2], b + 1 + r() * 12, 3, h, r() * Math.PI, r(), h * 0.3); }
         } else {
           // corte raso (com tocos) ou campo aberto: capim alto, samambaia e uma ou outra árvore
           if (mata) for (let a = 0; a < 2; a++) if (r() < 0.45) add(tocos, b + 0.8 + r() * 30, 0.8, 0.16 + r() * 0.14, r());
@@ -1356,7 +1368,7 @@ export class Imagem {
     this.chaoLonge.position.z = cam.position.z;
     if (this._comAlcance) {
       for (const m of this._comAlcance) {
-        const b = m.boundingSphere;
+        const b = m.boundingSphere || m.geometry.boundingSphere;
         m.visible = cam.position.distanceTo(b.center) - b.radius < m.userData.alcance;
       }
     }

@@ -4,7 +4,7 @@
 
 import { carregarTudo, carregarCarro, CARROS } from './dados.js';
 import { montarParametros, Carro } from './fisica/carro.js';
-import { Estagio } from './estagio.js';
+import { Estagio, TREINOS } from './estagio.js';
 import { Imagem, NOMES_CAMERA } from './imagem.js';
 import { Entrada } from './entrada.js';
 import { Som } from './som.js';
@@ -108,10 +108,11 @@ import { desenharMapa } from './mapa.js';
   const fmtKm = (m) => (m / 1000).toFixed(1).replace('.', ',') + ' km';
   let timerEstagio = 0;
   // estradas de verdade, na ordem do "Próximo estágio"
-  const REAIS = ['loutraki', 'elatia', 'cwmbiga', 'bidno'];
-  const ehReal = () => aj.regiao !== 'misto' && aj.estrada !== 'gerado';
-  // as escolhas do menu: as estradas de verdade e os dois tipos de sorteio
-  const pistaAtual = () => (aj.regiao === 'misto' ? 'misto' : aj.estrada === 'gerado' ? 'grecia' : aj.estrada);
+  const REAIS = ['ouninpohja', 'condor', 'loutraki', 'elatia', 'cwmbiga', 'bidno'];
+  const ehTreino = () => !!TREINOS[aj.regiao];
+  const ehReal = () => aj.regiao === 'grecia' && aj.estrada !== 'gerado';
+  // as escolhas do menu: as estradas de verdade, os dois tipos de sorteio e os treinos
+  const pistaAtual = () => (aj.regiao !== 'grecia' ? aj.regiao : aj.estrada === 'gerado' ? 'grecia' : aj.estrada);
   // o que ainda está sendo preparado: só dá para largar com o carro e o estágio prontos
   const preparando = { carro: true, estagio: true };
   function atualizarLargar() {
@@ -159,7 +160,7 @@ import { desenharMapa } from './mapa.js';
         falhou = true;
       }
     }
-    if (!est) est = new Estagio(aj.semente, dados.superficies, { tema: aj.regiao });
+    if (!est) est = new Estagio(aj.semente, dados.superficies, { tema: aj.regiao, treino: aj.regiao });
     const notas = gerarNotas(est);
     // primeiro o mapa e os números, que saem na hora; o cenário em 3D demora mais e só
     // começa se a escolha não mudar logo em seguida
@@ -191,9 +192,13 @@ import { desenharMapa } from './mapa.js';
     $('fonte-estagio').hidden = !est.real;
     if (est.real) {
       $('nome-pista').textContent = est.nome;
-      $('porta-pista').textContent = `${est.nome}, ${fmtKm(total)} de ${est.tema === 'gales' ? 'cascalho' : 'terra'}`;
+      $('porta-pista').textContent = `${est.nome}, ${fmtKm(total)} de ${est.tema === 'gales' || est.id === 'condor' ? 'cascalho' : 'terra'}`;
       $('info-estagio').textContent = est.descricao.split(':')[0] + '.';
-      $('fonte-estagio').textContent = 'Mapa: © OpenStreetMap, Copernicus';
+      $('fonte-estagio').textContent = 'Mapa: © OpenStreetMap, Copernicus' + (est.visual === 'finlandia' ? ', ArcticDEM, ESA' : '');
+    } else if (est.treino) {
+      $('nome-pista').textContent = est.nome;
+      $('porta-pista').textContent = `${est.nome}, ${fmtKm(total)} de cascalho`;
+      $('info-estagio').textContent = `Uma curva emendada na outra, sem reta. O nº ${aj.semente} muda o desenho.`;
     } else if (est.tema === 'grecia') {
       $('nome-pista').textContent = est.nome;
       $('porta-pista').textContent = `${est.nome}, ${fmtKm(total)} de cascalho`;
@@ -400,7 +405,7 @@ import { desenharMapa } from './mapa.js';
     if (!telemetria.linhas) { saida.textContent = 'Ainda não há telemetria gravada.'; return; }
     const blob = new Blob([telemetria.csv()], { type: 'text/csv' });
     const est = jogo.est;
-    const qual = est.real ? `${est.id}${est.invertido ? '_invertido' : ''}` : `${est.tema === 'grecia' ? 'grecia' : 'estagio'}${aj.semente}`;
+    const qual = est.real ? `${est.id}${est.invertido ? '_invertido' : ''}` : `${est.treino ? `${est.treino}_n` : est.tema === 'grecia' ? 'grecia' : 'estagio'}${aj.semente}`;
     const nome = `rali_${dados?.idCarro === 'audi_s1_e2' ? 'quattro' : 'impreza'}_${qual}_${dataLocal()}.csv`;
     if (downloads) {
       try {
@@ -759,8 +764,8 @@ import { desenharMapa } from './mapa.js';
     b.addEventListener('click', () => {
       const p = b.dataset.pista;
       if (p === pistaAtual()) return;
-      aj.regiao = p === 'misto' ? 'misto' : 'grecia';
-      if (p !== 'misto') aj.estrada = p === 'grecia' ? 'gerado' : p;
+      aj.regiao = p === 'misto' || TREINOS[p] ? p : 'grecia';
+      if (aj.regiao === 'grecia') aj.estrada = p === 'grecia' ? 'gerado' : p;
       aplicarAjustes(); pedirEstagio();
     });
   }

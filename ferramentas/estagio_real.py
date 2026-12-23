@@ -7,8 +7,10 @@ Fontes (as duas abertas, com atribuição):
   - relevo: Copernicus DEM GLO-30 (30 m), © DLR e.V. 2010-2014 e © Airbus Defence and
     Space GmbH 2014-2018, fornecido pelo programa COPERNICUS da União Europeia e da ESA
 
-Uso (precisa de requests, numpy, scipy, pyarrow, shapely, tifffile, imagecodecs):
-  python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno
+  - lombadas de Ouninpohja: ArcticDEM v4.1 (2 m), Polar Geospatial Center, CC BY 4.0
+
+Uso (precisa de requests, numpy, scipy, pyarrow, shapely, tifffile, imagecodecs, pyproj):
+  python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja condor
 Na primeira vez baixa as estradas da área (uns 4 MB por área) e os quadrados do relevo
 (30 a 40 MB cada) para ferramentas/geo_dados/ (ou para a pasta da variável GEO).
 O resultado vai para dados/estagios/<id>.json, que fica sob a ODbL 1.0 (derivado do
@@ -19,12 +21,12 @@ Coordenadas do jogo: x = leste, z = sul, y = altura (m). Passo de 1 m na linha c
 import sys, json, math, heapq, base64, os
 import numpy as np
 from scipy.interpolate import splprep, splev
-from scipy.ndimage import gaussian_filter1d, median_filter
+from scipy.ndimage import gaussian_filter1d, median_filter, minimum_filter1d, maximum_filter1d
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 GEO = os.environ.get('GEO', os.path.join(AQUI, 'geo_dados'))
 sys.path.insert(0, AQUI)
-from geo import DEM, Proj, carregar, grafo, baixar_vias, baixar_mata  # noqa: E402
+from geo import DEM, Proj, carregar, grafo, baixar_vias, baixar_mata, arctic_dem  # noqa: E402
 
 TERRA = {'unpaved', 'gravel', 'dirt', 'compacted', 'fine_gravel', 'ground'}
 
@@ -81,6 +83,25 @@ ESTAGIOS = {
                   'metade travada, com cruzamentos e grampos.',
         descricao_invertida='Vai do Severn ao rio Bidno por cima do morro: começa travado, com cruzamentos e grampos, '
                             'e termina de pé embaixo.'),
+    # A estrada Ouninpohjantie inteira tem 17,4 km de cascalho; aqui vão os 13 km do lado leste.
+    'ouninpohja': dict(
+        nome='Ouninpohja', local='Jämsä, Finlândia', area='ouninpohja', centro=(61.745, 24.985),
+        caixa=(24.85, 61.60, 25.40, 61.90), tiles=[(61, 24), (61, 25)], tema='gales', visual='finlandia',
+        largura=6.3, rampa_max=0.12, arctic='30_70_1_1', mata_satelite=True, crista_min=1 / 220,
+        pontos=[(61.74250, 25.08010), (61.74130, 25.00230), (61.76440, 24.97490), (61.76670, 24.93910), (61.72280, 24.89070)],
+        inicio_no=0, recuo=-75, comprimento=13000, nome_invertido='Ouninpohja (invertido)',
+        vegetacao={'abetos': 0.7, 'mudas': 0.35, 'samambaias': 0, 'capim': 1.0, 'betulas': 0.22},
+        descricao='A estrada mais famosa do Rali da Finlândia: larga, muito rápida, uma lombada atrás da outra na floresta.',
+        descricao_invertida='A estrada mais famosa do Rali da Finlândia, de oeste para leste: larga, muito rápida, uma lombada atrás da outra.'),
+    # A estrada velha das Altas Cumbres (RP 14) entre o alto do Cóndor e Copina
+    'condor': dict(
+        nome='El Cóndor–Copina', local='Córdoba, Argentina', area='condor', centro=(-31.58, -64.72),
+        caixa=(-64.95, -31.70, -64.60, -31.50), tiles=[(-32, -65)], largura=5.6,
+        pontos=[(-31.6113, -64.7682), (-31.5513, -64.6803)],
+        inicio_no=0, recuo=-75, comprimento=16400, nome_invertido='Copina–El Cóndor',
+        vegetacao={'pinheiros': 0, 'oliveiras': 0, 'arbustos': 0.45, 'ciprestes': 0, 'pedras': 2.5},
+        descricao='Desce das Altas Cumbres pela estrada velha: pedra dos dois lados, curvas emendadas e precipício.',
+        descricao_invertida='Sobe as Altas Cumbres pela estrada velha: pedra dos dois lados, curvas emendadas e precipício.'),
 }
 
 def peso(e, so_terra=False):
@@ -185,11 +206,35 @@ def tirar_degraus(z, gmax, peso_baixo=0.65):
             lo[i] = min(lo[i], lo[i + b] + gmax); hi[i] = max(hi[i], hi[i + b] - gmax)
     return peso_baixo * lo + (1 - peso_baixo) * hi
 
+def limitar_vertical(z, crista=1 / 120, vale=1 / 90, it=400):
+    """Alisa só onde o perfil dobra mais que o raio vertical dado (crista ou vale)."""
+    for _ in range(it):
+        c = np.gradient(np.gradient(z))
+        ruim = (c < -crista) | (c > vale)
+        if not ruim.any(): break
+        m = np.clip(gaussian_filter1d(ruim.astype(float), 5) * 4, 0, 1)
+        z = z + m * (gaussian_filter1d(z, 3, mode='nearest') - z)
+    return z
+
+def perfil_arctic(quadrado, proj, X, Y, zraw):
+    """Perfil da pista pelo ArcticDEM de 2 m, que enxerga as lombadas entre as árvores: em cada
+    metro o ponto mais baixo a até 8 m do eixo (a copa só soma altura). Árvore por cima da
+    estrada vira um calombo curto: o que tem menos de 60 m de comprimento fica com no máximo
+    1,2 m, e a rampa com no máximo 10%. A altitude média vem do Copernicus."""
+    psi = np.unwrap(np.arctan2(np.gradient(Y), np.gradient(X)))
+    o = np.arange(-8, 9, 2.0)
+    la, lo = proj.ll(X[:, None] + o * np.sin(psi)[:, None], Y[:, None] - o * np.cos(psi)[:, None])
+    z = np.nanmin(arctic_dem(quadrado, la, lo), axis=1)
+    base = maximum_filter1d(minimum_filter1d(z, 61, mode='nearest'), 61, mode='nearest')
+    z = tirar_degraus(np.minimum(z, base + 1.2), 0.10, peso_baixo=1.0)
+    z = limitar_vertical(gaussian_filter1d(z, 6, mode='nearest'))
+    return z - np.median(z - zraw)
+
 def mascara_mata(cfg, proj, E, N):
-    """Onde é mata no OpenStreetMap (natural=wood, landuse=forest), um bit por ponto da grade."""
+    """Onde é mata no OpenStreetMap (natural=wood, landuse=forest) ou no satélite, um bit por ponto da grade."""
     from shapely import wkb, prepare, contains_xy
     arq = os.path.join(GEO, f"mata_{cfg['area']}.json")
-    if not os.path.exists(arq): baixar_mata(cfg['area'], cfg['caixa'], GEO)
+    if not os.path.exists(arq): baixar_mata(cfg['area'], cfg['caixa'], GEO, satelite=cfg.get('mata_satelite', False))
     la, lo = proj.ll(E, N); m = np.zeros(E.shape, bool)
     for h in json.load(open(arq)):
         g = wkb.loads(bytes.fromhex(h)); prepare(g); m |= contains_xy(g, lo, la)
@@ -235,7 +280,9 @@ def main(ident):
     # altura: DEM na linha suavizada, filtrado
     la, lo = proj.ll(X, Y)
     zraw = dem.alt(la, lo)
-    if 'rampa_max' in cfg:
+    if 'arctic' in cfg:
+        z = perfil_arctic(cfg['arctic'], proj, X, Y, zraw)
+    elif 'rampa_max' in cfg:
         # floresta plantada: o relevo do satélite inclui a copa das árvores, e na beira de um
         # talhão cortado ele dá um degrau de 10 a 15 m que a estrada não tem
         z = tirar_degraus(gaussian_filter1d(median_filter(zraw, size=61, mode='nearest'), 22, mode='nearest'), cfg['rampa_max'])
@@ -244,7 +291,7 @@ def main(ident):
     g = np.diff(z); gmax = 0.17
     z2 = np.r_[z[0], z[0] + np.cumsum(np.clip(g, -gmax, gmax))]
     z2 += (z - z2).mean()  # corrige a deriva do corte de rampa
-    zc = gaussian_filter1d(z2, 6, mode='nearest')
+    zc = z if 'arctic' in cfg else gaussian_filter1d(z2, 6, mode='nearest')
     y0 = float(zc[int(PRE)])
     # direção e curvatura
     # a spline encolhe um pouco o comprimento: a chegada fica na mesma fração da estrada
@@ -323,15 +370,16 @@ def main(ident):
                     dest[kk] = max(larg[i0] / 2 + 1.5, (o + 6.0) / 2); break
     # cristas: onde o perfil vira de subida para descida num raio vertical curto
     yv = gaussian_filter1d(zc, 8, mode='nearest'); curv = np.gradient(np.gradient(yv))
-    cristas = []
+    cristas = []; cmin = cfg.get('crista_min', 1 / 350)
     for i in range(largada + 30, chegada - 30):
-        if curv[i] < -1 / 350 and curv[i] == curv[max(0, i - 40):i + 41].min() and (not cristas or i - cristas[-1] > 80):
+        if curv[i] < -cmin and curv[i] == curv[max(0, i - 40):i + 41].min() and (not cristas or i - cristas[-1] > 80):
             cristas.append(int(i))
     r2 = lambda v, k=2: [round(float(t), k) for t in v]
     saida = {
         'versao': 1, 'id': ident, 'nome': cfg['nome'], 'local': cfg['local'], 'descricao': cfg['descricao'], 'descricao_invertida': cfg['descricao_invertida'],
         'fonte': 'Traçado: © colaboradores do OpenStreetMap (ODbL 1.0), via Overture Maps. Relevo: Copernicus DEM GLO-30 '
-                 '© DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, programa COPERNICUS (UE e ESA).',
+                 '© DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, programa COPERNICUS (UE e ESA).'
+                 + (' Perfil da pista: ArcticDEM v4.1, Polar Geospatial Center (CC BY 4.0). Mata: ESA WorldCover (CC BY 4.0).' if 'arctic' in cfg else ''),
         'nome_invertido': cfg['nome_invertido'], 'tema': cfg.get('tema', 'grecia'), 'vegetacao': cfg['vegetacao'],
         'origem_latlon': [round(float(la[largada]), 6), round(float(lo[largada]), 6)],
         'altitude_largada': round(y0), 'largada': largada, 'chegada': chegada, 'nivel_mar': round(nivel_mar, 1),
@@ -343,6 +391,7 @@ def main(ident):
         'relevo': {'x0': round(gx0, 1), 'z0': round(gz0, 1), 'passo': PG, 'nx': nx_, 'nz': nz_,
                    'dm': base64.b64encode(grade.tobytes()).decode('ascii')},
     }
+    if 'visual' in cfg: saida['visual'] = cfg['visual']
     if cfg.get('tema') == 'gales':
         bits = np.packbits(mascara_mata(cfg, proj, E, N).ravel(), bitorder='little')
         saida['relevo']['mata'] = base64.b64encode(bits.tobytes()).decode('ascii')
