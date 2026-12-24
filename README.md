@@ -10,8 +10,8 @@ Projeto pessoal, sem fins comerciais. O Impreza foi medido na telemetria de uma
 sessão no Assetto Corsa Rally (Impreza S3, cascalho, Cwmbiga): massa, suspensão,
 pneu, motor, câmbio, diferenciais e direção. Seguem estimados a 5ª marcha, os freios
 (o ABS estava ligado na gravação) e a aderência no asfalto, no cascalho solto e na
-grama. O Audi usa valores provisórios, de fichas públicas. Nada aqui vem dos arquivos
-do jogo.
+grama. O Audi e o Lancia Delta usam valores provisórios, de fichas públicas (no Delta, o
+câmbio de seis marchas é o da ficha de homologação). Nada aqui vem dos arquivos do jogo.
 
 ## Jogar no iPhone
 
@@ -173,6 +173,7 @@ fina, para a sombra ter onde cair.
 ```
 node ferramentas/assar_luz.mjs impreza_s3
 node ferramentas/assar_luz.mjs audi_s1_e2
+node ferramentas/assar_luz.mjs delta_integrale
 ```
 
 Precisa do playwright. Rode de novo sempre que a cabine de um carro mudar: se o número de
@@ -190,7 +191,7 @@ vértices não bater com o arquivo, o jogo avisa no console e usa a luz simples 
   sistema só passa um ponto e um raio arredondado em degraus (a ponta dá 25 px, o
   dedo achatado 38, nada no meio).
 - **Direção:** girar o celular como um volante, no mesmo ângulo do volante do
-  carro (relação total de 6,5:1; até o batente, 243° no Impreza e 195° no Audi). Em **Sensibilidade do giro**
+  carro (relação total de 6,5:1; até o batente, 243° no Impreza, 195° no Audi e 228° no Delta). Em **Sensibilidade do giro**
   (Ajustes) o volante pode girar até 4 vezes o celular (61° e 49° até o batente). Sem o sensor (por
   exemplo, dentro do visualizador do Claude), arrastar o dedo para os lados.
 - **FM:** freio de mão. **+ e −:** marchas (somem no câmbio automático).

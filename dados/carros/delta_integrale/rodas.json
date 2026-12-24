@@ -1,0 +1,12 @@
+{
+  "provisorio": true,
+  "nota": "rodas de 15 polegadas com pneus de terra 16/65-15 (65 cm de diâmetro). Massa não suspensa, rigidez e amortecimento vertical do pneu e efeito_giroscopico 0 como medido no ACR com o Impreza",
+  "raio_m": 0.315,
+  "largura_m": 0.195,
+  "inercia_kgm2": 1.1,
+  "efeito_giroscopico": 0,
+  "massa_nao_suspensa_kg": 45,
+  "rigidez_vertical_n_m": 250000,
+  "amortecimento_vertical_ns_m": 470,
+  "pneu_padrao": "terra_pirelli_205_65_15"
+}

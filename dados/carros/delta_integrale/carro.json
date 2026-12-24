@@ -1,0 +1,77 @@
+{
+  "nome": "Lancia Delta HF Integrale Evoluzione Grupo A 1992",
+  "referencia_acr": "Lancia Delta HF Integrale Evoluzione",
+  "provisorio": true,
+  "nota": "Ainda sem gravação do ACR para este carro: entre-eixos, relações do câmbio de 6 marchas e tipo de suspensão são da ficha de homologação da FIA (A-5448); massa, CG, inércias, diferenciais, direção e freios são estimados a partir do Impreza S3 medido no ACR, na proporção do tamanho e do peso. Tudo aqui deve ser trocado pelos números da gravação",
+  "fontes": [
+    "https://www.ultimatecarpage.com/spec/7317/Lancia-Delta-HF-Integrale-Evoluzione-Group-A.html",
+    "ficha de homologação FIA A-5448 (historicdb.fia.com)"
+  ],
+  "massa_kg": 1290,
+  "nota_massa": "1.100 kg da ficha mais piloto, copiloto e 20 L, como no Impreza medido",
+  "distribuicao_frente": 0.60,
+  "nota_distribuicao": "motor transversal à frente do eixo dianteiro: o carro de rua tem 63:37",
+  "cg_altura_m": 0.58,
+  "entre_eixos_m": 2.480,
+  "bitola_dianteira_m": 1.540,
+  "bitola_traseira_m": 1.520,
+  "nota_bitola": "a ficha dá o máximo de 1.575 / 1.565 com as rodas de asfalto; aqui, com as rodas estreitas de terra, por dentro dos para-lamas",
+  "dimensoes_m": {
+    "comprimento": 3.90,
+    "largura": 1.77,
+    "altura": 1.41
+  },
+  "inercia_kgm2": {
+    "rolagem": 390,
+    "arfagem": 1420,
+    "guinada": 1720
+  },
+  "aero": {
+    "cxa_m2": 0.95,
+    "cza_m2": 0.0,
+    "parte_frente": 0.45,
+    "densidade_ar": 1.2
+  },
+  "tracao": "4x4",
+  "diferenciais": {
+    "central": {
+      "tipo": "autoblocante",
+      "divisao_frente": 0.47,
+      "nota": "epicicloidal 47:53 com acoplamento viscoso Ferguson; pré-carga provisória",
+      "pre_carga_nm": 600,
+      "rampa_tracao": 0.0,
+      "rampa_desaceleracao": 0.0
+    },
+    "dianteiro": {
+      "tipo": "autoblocante",
+      "pre_carga_nm": 75,
+      "rampa_tracao": 0.09,
+      "rampa_desaceleracao": 0.01
+    },
+    "traseiro": {
+      "tipo": "autoblocante",
+      "pre_carga_nm": 150,
+      "rampa_tracao": 0.29,
+      "rampa_desaceleracao": 0.24
+    }
+  },
+  "freio_de_mao_abre_central": true,
+  "direcao": {
+    "angulo_max_graus": 35,
+    "relacao_volante": 6.5,
+    "nota_relacao": "provisório: mesma relação do Impreza até a calibração"
+  },
+  "freios": {
+    "torque_max_total_nm": 4900,
+    "distribuicao_frente": 0.70,
+    "freio_de_mao_por_roda_nm": 2100
+  },
+  "arquivos": {
+    "marchas": "marchas.json",
+    "rodas": "rodas.json",
+    "motor": "motor.json",
+    "suspensao_dianteira": "suspensao_dianteira.json",
+    "suspensao_traseira": "suspensao_traseira.json",
+    "setup": "setup_padrao.json"
+  }
+}

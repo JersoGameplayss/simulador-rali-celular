@@ -121,6 +121,14 @@ function planosCruzados(w, h, u0, u1, cone) {
 
 // Luz da cabine calculada de antemão (ferramentas/assar_luz.mjs). Se o arquivo faltar, a
 // cabine usa a conta simples de luz e o jogo segue.
+// Carros que não vêm no primeiro carregamento: o que baixar e as duas funções que montam cada um
+const A_PARTE = {
+  audi_s1_e2: () => Promise.all([import('./modelo_quattro.js'), import('./cabine_quattro.js')])
+    .then(([a, b]) => [a.criarQuattro, b.criarCabineQuattro]),
+  delta_integrale: () => Promise.all([import('./modelo_delta.js'), import('./cabine_delta.js')])
+    .then(([a, b]) => [a.criarDelta, b.criarCabineDelta]),
+};
+
 const _luz = new Map();
 function baixarLuz(idCarro) {
   if (globalThis.__assarLuz) return Promise.resolve(null);
@@ -1867,17 +1875,17 @@ export class Imagem {
   }
 
   // ---------- Carro ----------
-  // idCarro: pasta do carro em dados/carros. O Audi (malha e cabine) só é baixado se escolhido.
+  // idCarro: pasta do carro em dados/carros. O Audi e o Lancia (malha e cabine) só são baixados se escolhidos.
   // Cada carro é montado uma vez e guardado: na garagem dá para trocar à vontade sem encher
   // a memória do celular.
   async montarCarro(carro, idCarro = 'impreza_s3') {
     this._carros ||= new Map();
     if (!this._carros.has(idCarro)) {
       let m, cabine;
-      if (idCarro === 'audi_s1_e2') {
-        const [[{ criarQuattro }, { criarCabineQuattro }], luz] = await Promise.all([this.baixarCarro(idCarro), baixarLuz(idCarro)]);
-        m = criarQuattro(carro.p, this.env);
-        cabine = criarCabineQuattro(carro.p, luz);
+      if (A_PARTE[idCarro]) {
+        const [[criarCarro, criarCabineDele], luz] = await Promise.all([this.baixarCarro(idCarro), baixarLuz(idCarro)]);
+        m = criarCarro(carro.p, this.env);
+        cabine = criarCabineDele(carro.p, luz);
       } else {
         const luz = await baixarLuz(idCarro);
         m = criarImpreza(carro.p, this.env);
@@ -1899,6 +1907,8 @@ export class Imagem {
     this.luzFreio = m.luzFreio;
     this.olhoCapo = m.olhoCapo || [0, 1.03];      // câmera do capô: X e Y no perfil do carro
     this.cabine = cabine;
+    // quanto o piloto olha para baixo, em graus: a cabine pode pedir o seu, para os instrumentos caberem na tela
+    this._qOlhar.setFromAxisAngle(this._eixoX || (this._eixoX = new THREE.Vector3(1, 0, 0)), -(cabine.olhar ?? 3) * Math.PI / 180);
     this.interior = this.cabine.grupo;
     m.grupo.add(this.interior);
     this._prepararEspelhos(m);
@@ -1906,12 +1916,13 @@ export class Imagem {
     this.scene.add(m.grupo);
   }
 
-  // Os arquivos do Audi (1 MB), que só vêm quando ele é escolhido ou a garagem é aberta
+  // Os arquivos dos carros que vêm à parte (1 MB cada), baixados só quando o carro é escolhido
+  // ou a garagem é aberta. Devolve [criarCarro, criarCabine]
   baixarCarro(idCarro) {
-    if (idCarro !== 'audi_s1_e2') return Promise.resolve([]);
-    this._arqQuattro ||= Promise.all([import('./modelo_quattro.js'), import('./cabine_quattro.js')])
-      .catch((e) => { this._arqQuattro = null; throw e; });
-    return this._arqQuattro;
+    if (!A_PARTE[idCarro]) return Promise.resolve([]);
+    this._arqCarro ||= {};
+    this._arqCarro[idCarro] ||= A_PARTE[idCarro]().catch((e) => { this._arqCarro[idCarro] = null; throw e; });
+    return this._arqCarro[idCarro];
   }
 
   // ---------- Garagem do menu ----------

@@ -1,0 +1,9 @@
+{
+  "provisorio": true,
+  "nota": "6 marchas e ré da ficha da FIA (câmbio suplementar: 35/11, 32/14, 29/17, 27/20, 26/23, 24/25). A ficha traz o diferencial de 56/18 = 3,111, longo demais para terra; o final daqui é estimado para cerca de 200 km/h no limitador, até medir no ACR. Tempos de troca do Impreza medido",
+  "relacoes": [3.182, 2.286, 1.706, 1.350, 1.130, 0.960],
+  "re": -2.867,
+  "final": 4.60,
+  "tempo_troca_s": 0.31,
+  "tempo_reducao_s": 0.48
+}

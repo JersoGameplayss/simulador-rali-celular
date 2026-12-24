@@ -7,6 +7,8 @@ export const CARROS = {
     motor: 'Boxer 2.0 turbo, 5 marchas, 4x4', numeros: [['329 cv', 'potência'], ['440 Nm', 'torque'], ['1.230 kg', 'peso']] },
   audi_s1_e2: { nome: 'Audi Sport quattro S1 E2', sub: 'Grupo B, 1985', letreiro: 'GRUPO B',
     motor: '5 cilindros 2.1 turbo, 6 marchas, 4x4', numeros: [['547 cv', 'potência'], ['590 Nm', 'torque'], ['1.090 kg', 'peso']] },
+  delta_integrale: { nome: 'Lancia Delta HF Integrale Evo', sub: 'Grupo A, 1992', letreiro: 'GRUPO A',
+    motor: '4 cilindros 2.0 turbo 16V, 6 marchas, 4x4', numeros: [['330 cv', 'potência'], ['535 Nm', 'torque'], ['1.100 kg', 'peso']] },
 };
 
 export async function carregarCarro(ler, pasta) {

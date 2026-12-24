@@ -1,0 +1,16 @@
+{
+  "provisorio": true,
+  "nota": "Sem gravação do ACR para este carro. É a suspensão traseira do Impreza S3 medida no ACR (McPherson, como na ficha da FIA do Delta), com mola, batente e amortecedor na proporção da massa suspensa do canto (0,84 da do Impreza): mesma frequência e mesmo amortecimento relativo. Sem barra",
+  "tipo": "McPherson",
+  "curso_m": 0.234,
+  "perna": { "curso_pendurada_m": 0.033, "roda_por_amortecedor": 1.2302, "roda_por_amortecedor_por_m": -1.4114 },
+  "mola_n_m": 24700,
+  "batente_inicio_antes_do_fim_m": 0.032,
+  "batente_rigidez_n_m2": 37800000,
+  "amortecedor": { "compressao_lenta": 1640, "compressao_rapida": 1695, "retorno_lento": 2560, "retorno_rapido": 2625, "joelho_m_s": 0.14 },
+  "barra_n_m": 0,
+  "centro_rolagem_m": 0.2,
+  "centro_rolagem_por_curso": -2.96,
+  "anti_longitudinal": 0.215,
+  "anti_longitudinal_por_m": -1.365
+}

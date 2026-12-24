@@ -232,8 +232,9 @@ import { desenharMapa } from './mapa.js';
     for (const f of m.querySelectorAll('[data-ficha]')) f.hidden = f.dataset.ficha !== (comMapa() ? 'pista' : 'carro');
     $('menu-pe').hidden = !comMapa() && !comCarro();
     $('dica-girar').hidden = para !== 'garagem' || giradoAntes;
-    if (para === 'garagem') imagem?.baixarCarro('audi_s1_e2').catch(() => {});   // já adianta o carro que vem à parte
+    if (para === 'garagem') for (const id of ['audi_s1_e2', 'delta_integrale']) imagem?.baixarCarro(id).catch(() => {});   // já adianta os carros que vêm à parte
     if (comMapa()) document.querySelector('.pista[aria-checked=true]')?.scrollIntoView({ block: 'nearest' });
+    if (para === 'garagem') document.querySelector('.carro[aria-checked=true]')?.scrollIntoView({ block: 'nearest' });
     refazerMenu();
   }
   // o espaço livre para o carro ou o mapa: à direita dos botões e acima do pé
@@ -407,7 +408,7 @@ import { desenharMapa } from './mapa.js';
     const blob = new Blob([telemetria.csv()], { type: 'text/csv' });
     const est = jogo.est;
     const qual = est.real ? `${est.id}${est.invertido ? '_invertido' : ''}` : `${est.treino ? `${est.treino}_n` : est.tema === 'grecia' ? 'grecia' : 'estagio'}${aj.semente}`;
-    const nome = `rali_${dados?.idCarro === 'audi_s1_e2' ? 'quattro' : 'impreza'}_${qual}_${dataLocal()}.csv`;
+    const nome = `rali_${{ audi_s1_e2: 'quattro', delta_integrale: 'delta' }[dados?.idCarro] || 'impreza'}_${qual}_${dataLocal()}.csv`;
     if (downloads) {
       try {
         await downloads.save({ filename: nome, data: blob });
