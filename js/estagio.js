@@ -489,8 +489,13 @@ export class Estagio {
     this.corte = this.laser ? 2.2 : T.corte ?? 1.35;
     this.aterro = this.laser ? 1.5 : 0.8;
     if (T.vala) {
-      this.vala = T.vala;
-      const bruta = (lado) => Float32Array.from({ length: n }, (_, i) => smoothstep(-0.32, -0.12, this._secao(i, lado, 8) / 8));
+      // no relevo a laser a valeta é a medida: aqui só se marca onde ela está, para pintar o barro
+      this.vala = this.laser ? { largura: 2.6, fundo: 0, medida: true } : T.vala;
+      const bruta = (lado) => Float32Array.from({ length: n }, (_, i) => {
+        if (!this.laser) return smoothstep(-0.32, -0.12, this._secao(i, lado, 8) / 8);
+        const a = larg[i] / 2 + acost[i], fora = this._secao(i, lado, a + 4.5);
+        return smoothstep(0.06, 0.22, fora - Math.min(this._secao(i, lado, a + 1), this._secao(i, lado, a + 2)));
+      });
       const media = (a) => a.map((_, i) => { let q = 0, c = 0; for (let j = Math.max(0, i - 8); j <= Math.min(n - 1, i + 8); j += 2) { q += a[j]; c++; } return q / c; });
       this.valaD = media(bruta(1)); this.valaE = media(bruta(-1));
     }
@@ -539,7 +544,7 @@ export class Estagio {
     const yc = this.py[i] + (this.py[j] - this.py[i]) * u;
     const nat = yc + this._secao(s, lado, Math.abs(d));
     let y = Math.min(yS + this.corte * ee, Math.max(yS - this.aterro * ee, nat));
-    if (this.vala) {
+    if (this.vala && !this.vala.medida) {
       const V = lado > 0 ? this.valaD : this.valaE, f = V[i] + (V[j] - V[i]) * u, L = this.vala.largura, e2 = ee - L;
       if (f > 0) y += f * ((e2 < 0 ? yS - this.vala.fundo * Math.sin(Math.PI * ee / L) : Math.min(yS + this.corte * e2, Math.max(yS - this.aterro * e2, nat))) - y);
     }

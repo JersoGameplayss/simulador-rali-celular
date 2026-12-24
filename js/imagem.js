@@ -435,7 +435,7 @@ export class Imagem {
       // na estrada de verdade vai até 125 m, onde encontra o relevo ao redor, sem passar
       // da metade do caminho até outro trecho da estrada (grampos, zigue-zagues)
       let OFS = est.laser ? OFS_LASER : est.real ? OFS_REAL : OFS_GRECIA;
-      if (est.vala) {   // os pontos seguem o acostamento e o desenho da valeta
+      if (est.vala && !est.vala.medida) {   // os pontos seguem o acostamento e o desenho da valeta
         const a = est.acost[i], L = est.vala.largura;
         OFS = [0, a, a + 0.25 * L, a + 0.5 * L, a + 0.75 * L, a + L, a + L + 0.8, a + L + 1.8, a + L + 3.2, ...OFS_REAL.slice(9)];
       }
@@ -1100,14 +1100,14 @@ export class Imagem {
     // na ladeira a pedra entra mais no morro, para não parecer pousada nele
     this._noChao(est, est.rochas, 0.8, (x, y, z, t, incl) => grupos[t < 0.6 ? 0 : t < 1.7 ? 1 : 2].push([x, y - 0.65 * t * Math.min(1, incl), z, t, r()]));
     const o = new THREE.Object3D(), cor = new THREE.Color();
-    const malhas = grupos.flatMap((lista, g) => (lista.length ? this._instancias(this._geoMatacao(g), this.mat.pedra, lista, [150, 300, 900][g], (m, [x, y, z, t, q], k) => {
+    const malhas = grupos.flatMap((lista, g) => (lista.length ? this._instancias(this._geoMatacao(g), this.mat.pedra, lista, [110, 240, 900][g], (m, [x, y, z, t, q], k) => {
       const chata = 0.42 + 0.5 * ((q * 7.13) % 1);
       o.position.set(x, y - t * chata * 0.3, z); o.rotation.set((q - 0.5) * 0.35, q * 40, (((q * 3.7) % 1) - 0.5) * 0.35);
       o.scale.set(t * (0.85 + ((q * 5.3) % 1) * 0.5), t * chata, t); o.updateMatrix(); m.setMatrixAt(k, o.matrix);
       const v = 0.84 + q * 0.3;
       m.setColorAt(k, cor.setRGB(v * T[0], v * T[1], v * T[2]));
-    }) : []));
-    // de longe, 20 triângulos por pedra em vez de 80
+    }, 0, [100, 100, 200][g]) : []));
+    // só o pedaço em volta do carro tem a pedra redonda; no resto, um quarto dos triângulos
     const simples = this._geoMatacao(0);
     for (const m of malhas) { m.userData.inteira = m.geometry; m.userData.simples = simples; }
     return malhas;
@@ -1115,7 +1115,16 @@ export class Imagem {
 
   // Matacão: esfera deformada, com a luz lisa e a base escura de terra
   _geoMatacao(g) {
-    const geo = new THREE.IcosahedronGeometry(1, g === 0 ? 0 : 1), { position: p, normal: nr, uv } = geo.attributes, cores = [];
+    const geo = new THREE.IcosahedronGeometry(1, g === 0 ? 0 : 1), cores = [];
+    // a pedra fica enterrada até 0,3 da altura: as faces todas abaixo disso nunca aparecem
+    const P0 = geo.attributes.position, ficam = [];
+    for (let i = 0; i < P0.count; i += 3) if (Math.max(P0.getY(i), P0.getY(i + 1), P0.getY(i + 2)) > (g === 0 ? -0.4 : 0.05)) ficam.push(i, i + 1, i + 2);
+    for (const n of ['position', 'normal', 'uv']) {
+      const a = geo.attributes[n], b = new Float32Array(ficam.length * a.itemSize);
+      ficam.forEach((i, k) => { for (let q = 0; q < a.itemSize; q++) b[k * a.itemSize + q] = a.array[i * a.itemSize + q]; });
+      geo.setAttribute(n, new THREE.BufferAttribute(b, a.itemSize));
+    }
+    const { position: p, normal: nr, uv } = geo.attributes;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       const n = 1 + 0.16 * Math.sin(x * 2.3 + g * 2 + y) * Math.cos(z * 2.1 + g) + 0.1 * Math.sin(y * 3.7 + z * 2.9 + x * 1.3 + g);
@@ -1277,10 +1286,10 @@ export class Imagem {
 
   // Instâncias em pedaços de 400 x 400 m: a câmera só desenha os pedaços que estão na
   // frente dela, e cada tipo só até o seu alcance (a pedrinha some antes da árvore).
-  _instancias(geo, mat, lista, alcance, por, ordem = 0) {
+  _instancias(geo, mat, lista, alcance, por, ordem = 0, celula = 400) {
     const grupos = new Map();
     for (const it of lista) {
-      const k = Math.floor(it[0] / 400) * 65536 + Math.floor(it[2] / 400);
+      const k = Math.floor(it[0] / celula) * 65536 + Math.floor(it[2] / celula);
       if (!grupos.has(k)) grupos.set(k, []);
       grupos.get(k).push(it);
     }
@@ -1714,7 +1723,7 @@ export class Imagem {
         const b = m.boundingSphere || m.geometry.boundingSphere;
         const longe = cam.position.distanceTo(b.center) - b.radius;
         m.visible = longe < m.userData.alcance;
-        if (m.userData.simples) m.geometry = longe < 60 ? m.userData.inteira : m.userData.simples;
+        if (m.userData.simples) m.geometry = longe < 15 ? m.userData.inteira : m.userData.simples;
       }
     }
     if (this.modoCamera === 2) this._desenharEspelho(carro, dt);

@@ -5,7 +5,10 @@ import * as THREE from 'three';
 import * as TX from './texturas.js';
 import { ruido2 } from './estagio.js';
 
-const ALC = { casa: 1800, cerca: 260, publico: 260, placa: 420 };
+const ALC = { casa: 1800, cerca: 260, publico: 260, placa: 420, festa: 420, mureta: 300 };
+// Onde o público é de festa: grupos a cada `passo` m, até `maior` pessoas, com bandeiras,
+// barracas e gente espalhada no morro; `muretas`: a mureta de pedra velha na beira do barranco
+const FESTA = { condor: { passo: 170, maior: 20, muretas: true } };
 
 function sorteio(semente) {
   let s = (Math.abs(Math.floor(semente)) % 2147483646) + 1;
@@ -178,14 +181,54 @@ function geoPlaca() {
   return M.geo();
 }
 
+// Bandeira da Argentina num mastro fino, com o pano já ondulado (dos dois lados)
+function bandeira(M, [x, y, z], giro, alt) {
+  const c = Math.cos(giro), s = Math.sin(giro), N = 4, L = 1.5, F = 0.32;
+  const P = (a, h, b) => [x + a * c + b * s, y + h, z - a * s + b * c], onda = (t) => 0.16 * Math.sin(t * 5 + x) * t;
+  const mastro = [0.6, 0.58, 0.54];
+  M.quad(P(-0.02, -0.3, 0), P(0.02, -0.3, 0), P(0.02, alt, 0), P(-0.02, alt, 0), mastro);
+  M.quad(P(0.02, -0.3, 0), P(-0.02, -0.3, 0), P(-0.02, alt, 0), P(0.02, alt, 0), mastro);
+  for (let f = 0; f < 3; f++) for (let k = 0; k < N; k++) {
+    const cor = f === 1 ? (k === 1 || k === 2 ? [0.93, 0.86, 0.66] : [0.93, 0.94, 0.95]) : [0.36, 0.6, 0.82];
+    const a = k / N, b = (k + 1) / N, h1 = alt - f * F, h0 = h1 - F, q = (t) => 0.12 * t * t;
+    const v = [P(a * L, h0 - q(a), onda(a)), P(b * L, h0 - q(b), onda(b)), P(b * L, h1 - q(b), onda(b)), P(a * L, h1 - q(a), onda(a))];
+    M.quad(...v, cor); M.quad(v[1], v[0], v[3], v[2], cor);
+  }
+}
+
+// Barraca de camping: cúpula de 6 gomos, com a porta escura
+function geoBarraca() {
+  const M = new Malha(), N = 6, R = [[1.15, 0], [0.98, 0.62], [0.55, 1.05], [0, 1.2]];
+  for (let k = 0; k < N; k++) for (let j = 0; j < 3; j++) {
+    const p = (q, [r, h]) => { const a = q / N * 2 * Math.PI; return [r * Math.cos(a), h - (h ? 0 : 0.35), r * Math.sin(a)]; };
+    const cor = k === 0 && j < 2 ? [0.22, 0.22, 0.24] : k % 2 ? [1, 1, 1] : [0.86, 0.86, 0.86];
+    M.quad(p(k + 1, R[j]), p(k, R[j]), p(k, R[j + 1]), p(k + 1, R[j + 1]), cor);
+  }
+  return M.geo();
+}
+
+// Mureta de pedra seca, um pano de 4 m: topo irregular e falhas
+function geoMureta(r) {
+  const M = new Malha(), N = 8, e = 0.06;           // a espessura vai em m; o comprimento é esticado pelo pano
+  const H = Array.from({ length: N + 1 }, (_, k) => (k === 0 || k === N ? 0.5 : 0.42 + 0.16 * r())), L = 0.17, c1 = [1.15, 1.13, 1.1], c2 = [1, 0.98, 0.95];
+  for (let k = 0; k < N; k++) {
+    const a = k / N, b = (k + 1) / N, u0 = a, u1 = b;
+    M.quad([a, -0.4, L + e], [b, -0.4, L + e], [b, H[k + 1], L], [a, H[k], L], c1, [u0, 0, u1, 1]);
+    M.quad([b, -0.4, -L - e], [a, -0.4, -L - e], [a, H[k], -L], [b, H[k + 1], -L], c1, [u1, 0, u0, 1]);
+    M.quad([a, H[k], L], [b, H[k + 1], L], [b, H[k + 1], -L], [a, H[k], -L], c2, [u0, 0.68, u1, 0.95]);
+  }
+  return M.geo();
+}
+
 /** Malhas da beira de uma estrada de verdade. `im`: a Imagem (instâncias em pedaços). */
 export function montarBeira(im, est, visual) {
-  const T = (im.texBeira ||= { casa: TX.texCasa(), publico: TX.texPublico(), divisa: TX.texDivisa() });
+  const T = (im.texBeira ||= { casa: TX.texCasa(), publico: TX.texPublico(), divisa: TX.texDivisa(), mureta: TX.texMureta() });
   const M = (im.matBeira ||= {
     casa: new THREE.MeshLambertMaterial({ map: T.casa, vertexColors: true }),
     liso: new THREE.MeshLambertMaterial({ vertexColors: true }),
+    mureta: new THREE.MeshLambertMaterial({ map: T.mureta, vertexColors: true }),
     placa: new THREE.MeshLambertMaterial({ map: T.divisa, vertexColors: true }),
-    publico: new THREE.MeshLambertMaterial({ map: T.publico, alphaTest: 0.5, side: THREE.DoubleSide }),
+    publico: new THREE.MeshBasicMaterial({ map: T.publico, alphaTest: 0.5, side: THREE.DoubleSide, color: 0xe6e0d6 }),   // sem luz: igual dos dois lados, e mais leve
   });
   const malhas = casas(est, visual, M.casa);
   const r = sorteio(est.semente * 17 + 3);
@@ -223,7 +266,8 @@ export function montarBeira(im, est, visual) {
   }));
 
   // público: atrás da fita, no lado mais alto da curva; grupos também na largada e na chegada
-  const gente = [], fitas = [], ocupado = [];
+  const festa = FESTA[est.id], gente = [], fitas = [], ocupado = [], mastros = [], barracas = [];
+  const pessoa = () => (festa || r() < 0.2 ? Math.floor(r() * TX.PESSOAS) : Math.floor(r() * 8));
   const grupo = (s0, lado, n) => {
     const i0 = Math.floor(s0);
     const { enc, W } = est.taludeLado(i0, lado);
@@ -242,7 +286,23 @@ export function montarBeira(im, est, visual) {
       const s = s0 + (r() - 0.5) * (comp - 1.5), fundo = 0.6 + r() * r() * 3.2, p = ponto(s, lado * (d0 + fundo));
       if (!p) continue;
       const q = est.pontoCentral(s - 5 + r() * 6, 0);
-      gente.push([p[0], p[1], p[2], Math.atan2(q.x - p[0], q.z - p[2]), 1.62 + r() * 0.24, Math.floor(r() * TX.PESSOAS)]);
+      gente.push([p[0], p[1], p[2], Math.atan2(q.x - p[0], q.z - p[2]), 1.62 + r() * 0.24, pessoa()]);
+    }
+    if (festa) {
+      const b = ponto(s0 + (r() - 0.5) * comp, lado * (d0 + 2 + r() * 3));
+      if (b) mastros.push([b, r() * 6.28, 2.6 + r() * 1.4]);
+      // barracas mais atrás, onde o chão é quase plano, e gente espalhada morro acima
+      for (let k = 0; k < 3; k++) {
+        const s = s0 + (r() - 0.5) * (comp + 14), d = lado * (d0 + 8 + r() * 16), p = ponto(s, d), q = ponto(s, d + lado * 1.2), w = ponto(s + 1.5, d);
+        if (!p || !q || !w || Math.abs(d) > est.folgaLado(i0, lado) - 4 || est.pertoDeOutroTrecho(p[0], p[2], i0, d, 4)) continue;
+        if (Math.max(Math.abs(p[1] - q[1]), Math.abs(p[1] - w[1])) < 0.3) barracas.push([p[0], Math.min(p[1], q[1], w[1]) + 0.05, p[2], r() * 6.28, Math.floor(r() * 5)]);
+      }
+      for (let k = 0; k < n * 0.7; k++) {
+        const s = s0 + (r() - 0.5) * (comp + 40), d = lado * (d0 + 4 + r() * 22), p = ponto(s, d);
+        if (!p || Math.abs(d) > est.folgaLado(i0, lado) - 2 || est.pertoDeOutroTrecho(p[0], p[2], i0, d, 3)) continue;
+        const q = est.pontoCentral(s, 0);
+        gente.push([p[0], p[1], p[2], Math.atan2(q.x - p[0], q.z - p[2]), 1.6 + r() * 0.24, pessoa()]);
+      }
     }
     ocupado.push([s0 - comp / 2 - 4, s0 + comp / 2 + 4, lado]);
     return true;
@@ -251,22 +311,59 @@ export function montarBeira(im, est, visual) {
   grupo(est.fim - 14, 1, 8); grupo(est.fim - 18, -1, 9);
   let ultimo = est.inicio;
   for (const c of [...curvas].sort((a, b) => a.s0 - b.s0)) {
-    if (c.s0 - ultimo < (c.giro > 1.9 ? 260 : 600)) continue;
+    if (c.s0 - ultimo < (festa ? festa.passo : c.giro > 1.9 ? 260 : 600)) continue;
     const alto = (l) => ponto(c.meio, l * (est.larg[c.meio] / 2 + 8))?.[1] ?? -1e9;
     const lados = alto(1) > alto(-1) ? [1, -1] : [-1, 1];
-    for (const l of lados) if (alto(l) > est.py[c.meio] - 1.5 && grupo(c.meio + (r() - 0.5) * 8, l, 4 + Math.floor(r() * 9))) { ultimo = c.s1; break; }
+    for (const l of lados) if (alto(l) > est.py[c.meio] - 1.5 && grupo(c.meio + (r() - 0.5) * 8, l, 4 + Math.floor(r() * (festa ? festa.maior - 4 : 9)))) { ultimo = c.s1; break; }
   }
   if (fitas.length) malhas.push(...im._instancias(geoFita(), M.liso, fitas, ALC.publico, pano));
-  for (let q = 0; q < TX.PESSOAS; q++) {
-    const lista = gente.filter((g) => g[5] === q);
-    if (!lista.length) continue;
-    const g = new THREE.PlaneGeometry(0.72, 1); g.translate(0, 0.5, 0);
-    const uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, (q + uv.getX(k)) / TX.PESSOAS);
-    const nr = g.attributes.normal; for (let k = 0; k < nr.count; k++) nr.setXYZ(k, 0, 0.75, 0.66);   // luz do chão, sem um lado preto
-    malhas.push(...im._instancias(g, M.publico, lista, ALC.publico, (m, [x, y, z, giro, alt], k) => {
-      o.position.set(x, y - 0.05, z); o.rotation.set(0, giro, 0); o.scale.setScalar(alt); o.updateMatrix(); m.setMatrixAt(k, o.matrix);
+  // na festa há gente também nas retas, onde o morro dá vista: onde ainda não tem ninguém por perto
+  if (festa) for (let s = est.inicio + 120; s < est.fim - 90; s += 35) {
+    if (ocupado.some(([a, b]) => s > a - 110 && s < b + 110)) continue;
+    const i = Math.floor(s), alt = (l) => est._secao(i, l, 22), lados = alt(1) > alt(-1) ? [1, -1] : [-1, 1];
+    for (const l of lados) if (alt(l) > -1.5 && grupo(s, l, 3 + Math.floor(r() * 8))) break;
+  }
+  // cada pessoa é um retângulo com a figura desenhada; todas as de um pedaço numa malha só
+  const pedacos = (lista, onde, lado = 250) => {
+    const G = new Map();
+    for (const it of lista) { const p = onde(it), k = Math.floor(p[0] / lado) * 65536 + Math.floor(p[2] / lado); if (!G.has(k)) G.set(k, []); G.get(k).push(it); }
+    return [...G.values()];
+  };
+  const junta = (grupo, mat, alcance, desenha) => {
+    const m = new Malha(); for (const it of grupo) desenha(m, it);
+    const g = m.geo(); g.computeBoundingSphere();
+    const malha = new THREE.Mesh(g, mat); malha.userData.alcance = alcance; malha.layers.set(1);
+    malhas.push(malha);
+  };
+  for (const G of pedacos(gente, (p) => p)) {
+    junta(G, M.publico, festa ? ALC.festa : ALC.publico, (m, [x, y, z, giro, alt, q]) => {
+      const a = 0.36 * alt * Math.cos(giro), b = 0.36 * alt * Math.sin(giro), y0 = y - 0.05, y1 = y0 + alt;
+      m.quad([x - a, y0, z + b], [x + a, y0, z - b], [x + a, y1, z - b], [x - a, y1, z + b], [1, 1, 1], [q / TX.PESSOAS, 0, (q + 1) / TX.PESSOAS, 1]);
+    });
+  }
+  for (const G of pedacos(mastros, (p) => p[0])) junta(G, M.liso, ALC.festa, (m, [p, giro, alt]) => { bandeira(m, p, giro, alt); for (let k = 1; k < m.nor.length; k += 3) m.nor[k] = 0.8; });   // pano claro dos dois lados
+  if (barracas.length) {
+    const cores = [[0.72, 0.3, 0.16], [0.2, 0.36, 0.52], [0.3, 0.42, 0.24], [0.78, 0.62, 0.22], [0.5, 0.52, 0.55]], c = new THREE.Color();
+    malhas.push(...im._instancias(geoBarraca(), M.liso, barracas, ALC.festa, (m, [x, y, z, giro, q], k) => {
+      o.position.set(x, y, z); o.rotation.set(0, giro, 0); o.scale.set(1.15, 1, 1); o.updateMatrix(); m.setMatrixAt(k, o.matrix); m.setColorAt(k, c.setRGB(...cores[q]));
     }));
   }
+
+  // mureta de pedra seca na beira do barranco, por fora das curvas
+  const muros = [];
+  if (festa?.muretas) for (const lado of [1, -1]) {
+    let ant = null;
+    for (let s = est.inicio - 40; s < est.fim + 40; s += 4) {
+      const i = Math.floor(s), d = est.larg[i] / 2 + est.acost[i] + 0.75;
+      const cai = est._secao(i, lado, d + 9) - est._secao(i, lado, d) < -2.2 && est.kap[i] * lado < 1 / 300;
+      let p = null;
+      if (cai && ruido2(s / 90, lado * 5, 71) > -0.35 && d < est.folgaLado(i, lado) - 1 && !ocupado.some(([a, b, l]) => l === lado && s > a && s < b)) p = ponto(s, lado * d);
+      if (p && est.pertoDeOutroTrecho(p[0], p[2], i, d, 2)) p = null;
+      if (p && ant && Math.hypot(p[0] - ant[0], p[2] - ant[2]) < 6 && r() > 0.05) muros.push([...ant, ...p]);
+      ant = p;
+    }
+  }
+  if (muros.length) malhas.push(...im._instancias(geoMureta(r), M.mureta, muros, ALC.mureta, pano));
 
   // cerca de fazenda onde não é mata: segue a estrada, com um pano a cada 4 m
   const fc = est.vegetacao.cercas ?? 0, panos = [];

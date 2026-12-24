@@ -9,7 +9,8 @@ Fontes (as duas abertas, com atribuição):
 
   - relevo a laser de 1 m (só o chão, sem árvores): LINZ e conselhos regionais da Nova
     Zelândia, CC BY 4.0; USGS 3DEP, domínio público
-  - lombadas de Ouninpohja: ArcticDEM v4.1 (2 m), Polar Geospatial Center, CC BY 4.0
+  - relevo a laser do País de Gales (1 m): Welsh Government, DataMapWales, OGL v3.0
+  - relevo a laser da Finlândia (2 m): Maanmittauslaitos, pelo espelho do Paituli (CSC), CC BY 4.0
 
 Uso (precisa de requests, numpy, scipy, pyarrow, shapely, tifffile, imagecodecs, pyproj):
   python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja condor whaanga motu pikes
@@ -29,7 +30,7 @@ from scipy.ndimage import gaussian_filter1d, median_filter, minimum_filter1d, ma
 AQUI = os.path.dirname(os.path.abspath(__file__))
 GEO = os.environ.get('GEO', os.path.join(AQUI, 'geo_dados'))
 sys.path.insert(0, AQUI)
-from geo import DEM, Proj, carregar, grafo, baixar_vias, baixar_mata, baixar_casas, arctic_dem, Laser  # noqa: E402
+from geo import DEM, Proj, carregar, grafo, baixar_vias, baixar_mata, baixar_casas, Laser  # noqa: E402
 
 TERRA = {'unpaved', 'gravel', 'dirt', 'compacted', 'fine_gravel', 'ground'}
 
@@ -63,7 +64,7 @@ ESTAGIOS = {
     # rali ali; o caminho é o que os liga só por estrada florestal.
     'cwmbiga': dict(
         nome='Cwmbiga–Afon Biga', local='Floresta Hafren, País de Gales', area='hafren', centro=(52.48, -3.69),
-        caixa=(-3.80, 52.41, -3.54, 52.55), tiles=[(52, -4)], tema='gales', so_terra=True, largura=4.7, rampa_max=0.12,
+        caixa=(-3.80, 52.41, -3.54, 52.55), tiles=[(52, -4)], tema='gales', so_terra=True, largura=4.7, laser=('gales', ['2020-2023']),
         # sai da ponte de Cwmbiga, dá a volta no morro Fuches e desce o vale do rio Biga até a mesma ponte
         pontos=[(52.48698, -3.68084), (52.48361, -3.68164), (52.47244, -3.68977), (52.47419, -3.69497),
                 (52.48421, -3.69922), (52.48788, -3.71211), (52.48769, -3.68106)],
@@ -75,11 +76,15 @@ ESTAGIOS = {
                             'começa rápido e termina travado, com grampos.'),
     'bidno': dict(
         nome='Afon Bidno–Severn', local='Floresta Hafren, País de Gales', area='hafren', centro=(52.46, -3.69),
-        caixa=(-3.80, 52.41, -3.54, 52.55), tiles=[(52, -4)], tema='gales', so_terra=True, largura=4.7, rampa_max=0.12,
+        caixa=(-3.80, 52.41, -3.54, 52.55), tiles=[(52, -4)], tema='gales', so_terra=True, largura=4.7, laser=('gales', ['2020-2023']),
         # do rio Bidno, por cima do morro, até a ponte do Severn em Rhyd-y-benwch
         pontos=[(52.44925, -3.70132), (52.44825, -3.68642), (52.44724, -3.68191), (52.45313, -3.68550),
                 (52.45501, -3.68440), (52.46100, -3.68595), (52.46392, -3.68398), (52.46484, -3.68824),
                 (52.46537, -3.68850), (52.46706, -3.68684), (52.46895, -3.68391)],
+        corrigir=[[(214, 800), (214, 825), (213, 845), (214, 862), (218, 872), (226, 880), (237, 886), (250, 889),
+                   (265, 890), (280, 893), (292, 898), (302, 905), (306, 914), (306, 925)],
+                  [(308, 950), (309, 960), (313, 967), (320, 971), (330, 974.5), (340, 978), (350, 981), (370, 985), (390, 987), (400, 987.7)]],
+        fixar=[1],   # em cima do aterro estreito a busca do eixo escorrega para o campo ao lado
         inicio_no=0, recuo=-75, comprimento=4430, nome_invertido='Severn–Afon Bidno',
         vegetacao={'abetos': 0.9, 'mudas': 0.5, 'samambaias': 0.8, 'capim': 1.0},
         descricao='Vai do rio Bidno ao Severn por cima do morro: metade de pé embaixo na estrada larga da floresta, '
@@ -90,7 +95,7 @@ ESTAGIOS = {
     'ouninpohja': dict(
         nome='Ouninpohja', local='Jämsä, Finlândia', area='ouninpohja', centro=(61.745, 24.985),
         caixa=(24.85, 61.60, 25.40, 61.90), tiles=[(61, 24), (61, 25)], tema='gales', visual='finlandia',
-        largura=6.3, rampa_max=0.12, arctic='30_70_1_1', mata_satelite=True, crista_min=1 / 220,
+        largura=6.3, laser=('fi', ['mml']), mata_satelite=True, crista_min=1 / 220,
         pontos=[(61.74250, 25.08010), (61.74130, 25.00230), (61.76440, 24.97490), (61.76670, 24.93910), (61.72280, 24.89070)],
         inicio_no=0, recuo=-75, comprimento=13000, nome_invertido='Ouninpohja (invertido)',
         vegetacao={'abetos': 0.7, 'mudas': 0.35, 'samambaias': 0, 'capim': 1.0, 'betulas': 0.22},
@@ -259,20 +264,6 @@ def limitar_vertical(z, crista=1 / 120, vale=1 / 90, it=400):
         z = z + m * (gaussian_filter1d(z, 3, mode='nearest') - z)
     return z
 
-def perfil_arctic(quadrado, proj, X, Y, zraw):
-    """Perfil da pista pelo ArcticDEM de 2 m, que enxerga as lombadas entre as árvores: em cada
-    metro o ponto mais baixo a até 8 m do eixo (a copa só soma altura). Árvore por cima da
-    estrada vira um calombo curto: o que tem menos de 60 m de comprimento fica com no máximo
-    1,2 m, e a rampa com no máximo 10%. A altitude média vem do Copernicus."""
-    psi = np.unwrap(np.arctan2(np.gradient(Y), np.gradient(X)))
-    o = np.arange(-8, 9, 2.0)
-    la, lo = proj.ll(X[:, None] + o * np.sin(psi)[:, None], Y[:, None] - o * np.cos(psi)[:, None])
-    z = np.nanmin(arctic_dem(quadrado, la, lo), axis=1)
-    base = maximum_filter1d(minimum_filter1d(z, 61, mode='nearest'), 61, mode='nearest')
-    z = tirar_degraus(np.minimum(z, base + 1.2), 0.10, peso_baixo=1.0)
-    z = limitar_vertical(gaussian_filter1d(z, 6, mode='nearest'))
-    return z - np.median(z - zraw)
-
 def achar_eixo(laser, proj, X, Y, meia, ate):
     """Leva o traçado do mapa (que erra alguns metros) para o meio da pista que o laser mostra: em
     cada estação procura, até `ate` m para cada lado, a faixa mais lisa e menos inclinada (com folga dos dois lados), por um
@@ -291,7 +282,16 @@ def achar_eixo(laser, proj, X, Y, meia, ate):
             h = H[:, i0 - w:i0 + w + 1]; h = h - h.mean(1, keepdims=True); incl = (h * u).sum(1) / (u * u).sum()
             liso = np.minimum(np.sqrt(((h - incl[:, None] * u) ** 2).mean(1)), 0.6)
             custo[:, j] += peso_ * (liso + 0.5 * np.clip(np.abs(incl) - 0.08, 0, 1))
-    pen = 0.08 * np.abs(c[:, None] - c[None, :]) / 0.5; pen[np.abs(c[:, None] - c[None, :]) > 1.01] = 9
+    if laser.passo > 1:
+        # na malha de 2 m a pista não aparece lisa, mas o abaulado dela entre as duas valetas
+        # aparece: a média do meio menos a média dos dois lados, juntando uns 20 m de estrada
+        # (e a pista continua sendo a faixa menos inclinada, senão a beira do morro engana)
+        G = gaussian_filter1d(H, 4, axis=0, mode='nearest'); custo_liso = 1.5 * gaussian_filter1d(custo, 3, axis=0, mode='nearest')
+        for j, cj in enumerate(c):
+            i0 = int(round((cj + R) / 0.5)); a, b0, b1 = (int(round(v / 0.5)) for v in (meia - 1, meia, meia + 1.5))
+            beira = (G[:, i0 - b1:i0 - b0 + 1].mean(1) + G[:, i0 + b0:i0 + b1 + 1].mean(1)) / 2
+            custo[:, j] = custo_liso[:, j] + 0.015 * abs(cj) - np.clip(G[:, i0 - a:i0 + a + 1].mean(1) - beira, -0.25, 0.25)
+    pen = (0.03 if laser.passo > 1 else 0.08) * np.abs(c[:, None] - c[None, :]) / 0.5; pen[np.abs(c[:, None] - c[None, :]) > 1.01] = 9
     acc = custo[0]; volta = np.zeros(custo.shape, int)
     for i in range(1, len(est)):
         t = acc[None, :] + pen; volta[i] = t.argmin(1); acc = t.min(1) + custo[i]
@@ -381,8 +381,12 @@ def main(ident):
         X, Y = suavizar_rumo(X, Y)
         X, Y = limitar_curvatura(X, Y)
     if laser:
-        for volta, ate in enumerate((8, 6, 4, 4)):
+        for volta, ate in enumerate((5, 2, 1, 1) if laser.passo > 1 else (8, 6, 4, 4)):
             desv = achar_eixo(laser, proj, X, Y, cfg['largura'] / 2, ate)
+            for k_ in cfg.get('fixar', []):
+                f_ = np.array(cfg['corrigir'][k_], float); L_ = np.r_[0, np.cumsum(np.hypot(*np.diff(f_, axis=0).T))]; q_ = np.arange(0, L_[-1], 2.0)
+                f_ = np.stack([np.interp(q_, L_, f_[:, 0]), np.interp(q_, L_, f_[:, 1])], 1)
+                desv = desv * np.clip((np.hypot(X[:, None] - f_[:, 0], Y[:, None] - f_[:, 1]).min(1) - 3) / 12, 0, 1)
             psi_ = np.unwrap(np.arctan2(np.gradient(Y), np.gradient(X)))
             X, Y = suavizar_rumo(X + desv * np.sin(psi_), Y - desv * np.cos(psi_), sigma=2.5)
             X, Y = limitar_curvatura(X, Y, kmax=1 / 7.5)
@@ -405,8 +409,6 @@ def main(ident):
     zraw = dem.alt(la, lo)
     if laser:
         z, banco = perfil_laser(laser, proj, X, Y, cfg['largura'] / 2)
-    elif 'arctic' in cfg:
-        z = perfil_arctic(cfg['arctic'], proj, X, Y, zraw)
     elif 'rampa_max' in cfg:
         # floresta plantada: o relevo do satélite inclui a copa das árvores, e na beira de um
         # talhão cortado ele dá um degrau de 10 a 15 m que a estrada não tem
@@ -416,7 +418,7 @@ def main(ident):
     g = np.diff(z); gmax = 0.17
     z2 = np.r_[z[0], z[0] + np.cumsum(np.clip(g, -gmax, gmax))]
     z2 += (z - z2).mean()  # corrige a deriva do corte de rampa
-    zc = z if 'arctic' in cfg or laser else gaussian_filter1d(z2, 6, mode='nearest')
+    zc = z if laser else gaussian_filter1d(z2, 6, mode='nearest')
     y0 = float(zc[int(PRE)])
     # direção e curvatura
     # a spline encolhe um pouco o comprimento: a chegada fica na mesma fração da estrada
@@ -512,8 +514,9 @@ def main(ident):
         'fonte': 'Traçado: © colaboradores do OpenStreetMap (ODbL 1.0), via Overture Maps. Relevo: Copernicus DEM GLO-30 '
                  '© DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, programa COPERNICUS (UE e ESA).'
                  + ({'nz': ' Relevo da estrada: laser de 1 m, LINZ e conselhos regionais (CC BY 4.0).',
-                     'us': ' Relevo da estrada: laser de 1 m, USGS 3DEP.'}[cfg['laser'][0]] + ' Mata: ESA WorldCover (CC BY 4.0).' if laser else '')
-                 + (' Perfil da pista: ArcticDEM v4.1, Polar Geospatial Center (CC BY 4.0). Mata: ESA WorldCover (CC BY 4.0).' if 'arctic' in cfg else ''),
+                     'us': ' Relevo da estrada: laser de 1 m, USGS 3DEP.',
+                     'gales': ' Relevo da estrada: laser de 1 m, Welsh Government, DataMapWales (OGL v3.0).',
+                     'fi': ' Relevo da estrada: modelo de 2 m a laser, Maanmittauslaitos (CC BY 4.0).'}[cfg['laser'][0]] + ' Mata: ESA WorldCover (CC BY 4.0).' if laser else ''),
         'nome_invertido': cfg['nome_invertido'], 'tema': cfg.get('tema', 'grecia'), 'vegetacao': cfg['vegetacao'],
         'origem_latlon': [round(float(la[largada]), 6), round(float(lo[largada]), 6)],
         'altitude_largada': round(y0), 'largada': largada, 'chegada': chegada, 'nivel_mar': round(nivel_mar, 1),

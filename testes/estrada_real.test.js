@@ -12,8 +12,8 @@ const ESPERADO = {
   loutraki: { km: 10.34, min: 270, max: 584 },
   elatia: { km: 11.55, min: 240, max: 721 },
   // aos 8,2 km a descida forte de pedra solta logo depois do alto pede entrar mais devagar que a conta do piloto
-  cwmbiga: { km: 10.89, min: 313, max: 514, tema: 'gales', piloto: { muTerra: 0.39 } },
-  bidno: { km: 4.36, min: 325, max: 450, tema: 'gales' },
+  cwmbiga: { km: 10.99, min: 306, max: 499, tema: 'gales', degrau: 1.4, piloto: { muTerra: 0.39 } },
+  bidno: { km: 4.41, min: 314, max: 444, tema: 'gales' },
   ouninpohja: { km: 12.94, min: 120, max: 183, tema: 'gales' },
   condor: { km: 15.97, min: 1442, max: 2151 },
   // relevo a laser: os barrancos medidos são mais em pé que os inventados
@@ -122,22 +122,22 @@ test('árvores e pedras do mapa: ficam perto da estrada, fora da pista, e o Cón
   assert.ok((await ler('dados/estagios/condor.json')).rochas.n > 15000);
 });
 
-test('Gales: valeta dos dois lados onde o terreno não cai, e a mata do mapa em volta da estrada', async () => {
+test('Gales e Finlândia: a valeta medida pelo laser está lá, e a mata do mapa em volta da estrada', async () => {
   const sup = await ler('dados/superficies.json');
-  for (const id of ['cwmbiga', 'bidno']) {
+  for (const id of ['cwmbiga', 'bidno', 'ouninpohja']) {
     const est = new Estagio(0, sup, { real: await ler(`dados/estagios/${id}.json`) });
     let comVala = 0, mata = 0, total = 0;
     for (let i = est.inicio; i < est.fim; i += 10) {
       for (const lado of [-1, 1]) {
         const borda = est.larg[i] / 2 + est.acost[i], f = (lado > 0 ? est.valaD : est.valaE)[i];
-        const y0 = est.alturaSD(i, 0, lado * borda, false), y1 = est.alturaSD(i, 0, lado * (borda + 0.85), false);
-        if (f > 0.95) { comVala++; assert.ok(y0 - y1 > 0.25 && y0 - y1 < 0.5, `valeta de ${y0 - y1} m em ${i}`); }
+        const h = (e) => est.alturaSD(i, 0, lado * (borda + e), false), fundo = h(4.5) - Math.min(h(1), h(2));
+        if (f > 0.95) { comVala++; assert.ok(fundo > 0.05, `valeta de ${fundo} m em ${i}`); }
         const x = est.px[i] - est.tz[i] * lado * 60, z = est.pz[i] + est.tx[i] * lado * 60;
         if (est.naMata(x, z)) mata++;
         total++;
       }
     }
-    assert.ok(comVala / total > 0.5, `valeta em ${comVala} de ${total}`);
+    assert.ok(est.vala.medida && comVala / total > 0.2, `valeta em ${comVala} de ${total}`);
     assert.ok(mata / total > 0.25, `mata em ${mata} de ${total}`);   // o mapa de copa mostra os talhões cortados
   }
 });

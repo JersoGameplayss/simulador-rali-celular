@@ -56,8 +56,8 @@ A cena da garagem está em `js/garagem.js` e o mapa em `js/mapa.js`.
   - **Motu**, 14,8 km da Motu Road (a estrada inteira tem 48 km), de 362 a 641 m.
 - **Estados Unidos: Pikes Peak 1987**, 19,6 km, de 2859 a 4289 m, com relevo a laser de 1 m.
   Hoje a estrada é de asfalto; aqui ela é de cascalho, como em 1987 (o asfalto veio entre 2002 e 2011).
-- **Finlândia (cascalho): Ouninpohja**, 12,9 km. Os 13 km do lado leste da estrada
-  Ouninpohjantie (a estrada inteira tem 17,4 km), de 120 a 182 m.
+- **Finlândia (cascalho): Ouninpohja**, 13,0 km, com relevo a laser de 2 m. Os 13 km do lado leste da estrada
+  Ouninpohjantie (a estrada inteira tem 17,4 km), de 120 a 179 m.
 - **Argentina (cascalho): El Cóndor–Copina**, 16,0 km pela estrada velha das Altas Cumbres
   (RP 14), de 2151 a 1442 m. O caminho é o da estrada; a largada e a chegada exatas do rali
   não estão no mapa.
@@ -72,20 +72,20 @@ A cena da garagem está em `js/garagem.js` e o mapa em `js/mapa.js`.
   - **Serra sorteada:** estágio grego gerado pelo número, só de terra, com grampos,
     corte na rocha de um lado e barranco do outro.
 
-- **País de Gales (cascalho), floresta Hafren:**
-  - **Cwmbiga–Afon Biga:** 10,9 km, da ponte de Cwmbiga em volta do morro Fuches e
-    de volta pelo vale do rio Biga, de 313 a 514 m. Primeira metade travada, segunda
+- **País de Gales (cascalho), floresta Hafren, com relevo a laser de 1 m:**
+  - **Cwmbiga–Afon Biga:** 11,0 km, da ponte de Cwmbiga em volta do morro Fuches e
+    de volta pelo vale do rio Biga, de 306 a 499 m. Primeira metade travada, segunda
     rápida.
   - **Afon Bidno–Severn:** 4,4 km, do rio Bidno até a ponte do Severn em
-    Rhyd-y-benwch, de 325 a 450 m.
+    Rhyd-y-benwch, de 314 a 444 m.
   - **Invertido:** as duas no sentido contrário.
 
 Os nomes e os comprimentos de Gales são os dos trechos de rali usados ali. Nenhuma
 lista pública dá as coordenadas: o caminho foi achado no mapa, seguindo só estrada
-florestal entre os lugares do nome. No trecho maior o comprimento e a altitude máxima
-(514 m) batem com os divulgados; no menor é a melhor combinação, sem confirmação.
+florestal entre os lugares do nome. No trecho maior o comprimento bate com o
+divulgado; no menor é a melhor combinação, sem confirmação.
 
-Nas três estradas com laser, a altura e a inclinação da pista, as valetas e os barrancos são os
+Nas seis estradas com laser (Whaanga, Motu, Pikes Peak, Ouninpohja, Cwmbiga e Bidno), a altura e a inclinação da pista, as valetas e os barrancos são os
 medidos, sem árvores. O traçado do mapa foi encaixado no leito da estrada que o laser mostra. A
 largada e a chegada foram escolhidas aqui: as do rali, em Whaanga e Motu, não estão no mapa.
 
@@ -98,17 +98,13 @@ O que cobre o chão também é do lugar, posto por `ferramentas/cobertura.py`:
 - **Cor do chão:** foto do Sentinel-2 (10 m) por cima do relevo, com a textura dando só o grão.
 
 Na beira das estradas de verdade ficam as casas do mapa (posição e tamanho reais, desenho
-genérico), cercas onde não é mata, placas nas curvas fechadas e público atrás da fita. As cercas,
-as placas e o público são inventados e nada disso entra na física (`js/beira.js`).
+genérico), cercas onde não é mata, placas nas curvas fechadas e público atrás da fita. Em El Cóndor o público é maior, em figuras 2D,
+com bandeiras, barracas e muretas de pedra na beira do barranco. As cercas, as placas, as muretas e o público são inventados e nada disso entra na física (`js/beira.js`).
 
 As estradas são as estradas reais, ponto a ponto: o traçado vem
-do OpenStreetMap e a altitude do relevo Copernicus (30 m). As curvas e o perfil
+do OpenStreetMap e a altitude do laser ou, em El Cóndor, Loutraki e Elatia, do relevo Copernicus (30 m). As curvas e o perfil
 foram só suavizados (o mapa é uma linha de pontos e o relevo tem um ponto a cada
-30 m, e em Gales inclui a copa das árvores). O terreno dos dois lados e os morros e o mar ao redor vêm do mesmo relevo.
-
-As lombadas de Ouninpohja vêm do ArcticDEM, de 2 m, porque no relevo de 30 m elas não aparecem.
-Ele é medido do alto e inclui as árvores: calombos curtos e degraus foram cortados, mas uma
-lombada ou outra pode ser copa de árvore, e não a estrada.
+30 m). O terreno dos dois lados e os morros e o mar ao redor vêm do mesmo relevo.
 
 Fontes e licenças:
 
@@ -118,7 +114,9 @@ Fontes e licenças:
 - Relevo: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 e © Airbus Defence and
   Space GmbH 2014-2018, fornecido pelo programa COPERNICUS da União Europeia e
   da ESA.
-- Lombadas de Ouninpohja: ArcticDEM v4.1, Polar Geospatial Center, CC BY 4.0.
+- Relevo a laser de Ouninpohja: modelo de elevação de 2 m do Maanmittauslaitos (National Land Survey
+  of Finland), pelo Paituli (CSC), CC BY 4.0.
+- Relevo a laser de Cwmbiga e Bidno: © Welsh Government, DataMapWales, Open Government Licence v3.0.
 - Relevo a laser de Whaanga e Motu: LINZ (Toitū Te Whenua) e os conselhos regionais da Nova
   Zelândia, CC BY 4.0. De Pikes Peak: USGS 3DEP, domínio público.
 - Mata em volta de Ouninpohja, Whaanga, Motu e Pikes Peak: ESA WorldCover, via Overture Maps, CC BY 4.0.

@@ -18,8 +18,9 @@ import numpy as np
 
 OVERTURE = 'https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/'
 COPERNICUS = 'https://copernicus-dem-30m.s3.amazonaws.com/'
-ARCTICDEM = 'https://pgc-opendata-dems.s3.us-west-2.amazonaws.com/arcticdem/mosaics/v4.1/2m/'
 LINZ = 'https://nz-elevation.s3.ap-southeast-2.amazonaws.com/'
+GALES = 'https://datamap.gov.wales/geoserver/ows'
+MML = 'https://www.nic.funet.fi/index/geodata/mml/dem2m/'
 USGS = 'https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/'
 R_TERRA = 6371008.8
 
@@ -207,53 +208,63 @@ class DEM:
         return out
 
 
-def arctic_dem(quadrado, lat, lon):
-    """Altitude (m, elipsoidal) do ArcticDEM de 2 m, ponto mais próximo, lendo só os blocos do
-    arquivo que cobrem os pontos (cada quadrado tem mais de 1 GB)."""
-    import requests, tifffile
-    from pyproj import Transformer
-    url = f"{ARCTICDEM}{quadrado[:5]}/{quadrado}_2m_v4.1_dem.tif"
-    pg = tifffile.TiffFile(HttpFile(url, requests.Session(), bloco=1 << 18)).pages[0]
-    x0, y0 = pg.tags[33922].value[3:5]; passo = pg.tags[33550].value[0]
-    gx, gy = Transformer.from_crs(4326, 3413, always_xy=True).transform(np.asarray(lon), np.asarray(lat))
-    c = np.floor((gx - x0) / passo).astype(int); r = np.floor((y0 - gy) / passo).astype(int)
-    if c.min() < 0 or r.min() < 0 or c.max() >= pg.shape[1] or r.max() >= pg.shape[0]:
-        raise ValueError(f'pontos fora do quadrado {quadrado} do ArcticDEM')
-    B = pg.tilewidth; bloco = (r // B) * -(-pg.shape[1] // B) + c // B
-
-    def ler(k):
-        a, n = pg.dataoffsets[k], pg.databytecounts[k]
-        q = requests.get(url, headers={'Range': f'bytes={a}-{a + n - 1}'}, timeout=120); q.raise_for_status()
-        return k, np.squeeze(pg.decode(q.content, k)[0])
-
-    out = np.full(c.shape, np.nan)
-    with cf.ThreadPoolExecutor(6) as ex:
-        for k, a in ex.map(ler, np.unique(bloco)):
-            m = bloco == k; out[m] = a[r[m] % B, c[m] % B]
-    out[out < -1000] = np.nan
-    return out
-
-
 class Laser:
-    """Relevo a laser de 1 m, lendo pela rede só os blocos de 512 x 512 que os pontos pedem e
-    guardando-os em <pasta>/laser. Os levantamentos valem na ordem dada: o seguinte tapa os
-    buracos do anterior. pais 'nz' (quadrados do LINZ 1:10 000) ou 'us' (USGS, fuso UTM dado)."""
+    """Relevo a laser de 1 m (2 m na Finlândia), lendo pela rede só os blocos que os pontos pedem
+    e guardando-os em <pasta>/laser. Os levantamentos valem na ordem dada: o seguinte tapa os
+    buracos do anterior. pais 'nz' (quadrados do LINZ 1:10 000), 'us' (USGS, fuso UTM dado),
+    'fi' (Maanmittauslaitos, pelo espelho do Paituli/CSC) ou 'gales' (DataMapWales, quadrados de 1 km;
+    a conversão para a grade britânica erra até uns 2 m sem o arquivo OSTN15)."""
     def __init__(self, pais, levantamentos, pasta, fuso=None):
         from pyproj import Transformer
         self.pais, self.lev, self.fuso = pais, levantamentos, fuso
-        self.T = Transformer.from_crs(4326, 2193 if pais == 'nz' else 26900 + fuso, always_xy=True)
+        self.T = Transformer.from_crs(4326, {'nz': 2193, 'fi': 3067, 'gales': 27700}.get(pais) or 26900 + fuso, always_xy=True)
+        self.passo = 2.0 if pais == 'fi' else 1.0
         self.pasta = os.path.join(pasta, 'laser'); os.makedirs(self.pasta, exist_ok=True)
+        if pais == 'fi': self.folhas = self._folhas_fi()
+        if pais == 'gales': self.folhas = {}
         self.paginas, self.blocos = {}, {}
+
+    def _folhas_fi(self):
+        """{(coluna, linha): caminho} das folhas de 6 x 6 km, tirado do índice VRT do país inteiro."""
+        import re, requests
+        arq = os.path.join(self.pasta, 'dem2m.vrt')
+        if not os.path.exists(arq):
+            q = requests.get(MML + 'dem2m_direct.vrt', timeout=120); q.raise_for_status(); open(arq, 'wb').write(q.content)
+        achados = re.findall(r'<SourceFilename[^>]*>([^<]+)</SourceFilename>.*?<DstRect xOff="(\d+)" yOff="(\d+)"', open(arq).read(), re.S)
+        return {(int(x) // 3000, int(y) // 3000): f for f, x, y in achados}
+
+    def _folha_gales(self, cx, cy):
+        """Endereço do quadrado de 1 km no catálogo do levantamento de 2020 a 2023 (o voo mais novo)."""
+        import requests
+        if (cx, cy) not in self.folhas:
+            arq = os.path.join(self.pasta, f'gales_{cx}_{cy}.json')
+            if not os.path.exists(arq):
+                m = 'geonode:welsh_government_lidar_tile_catalogue_2020_2023'
+                q = requests.get(GALES, timeout=120, params=dict(service='WFS', version='2.0.0', request='GetFeature', typeNames=m,
+                    outputFormat='application/json', srsName='EPSG:27700',
+                    bbox=f'{cx * 1000 + 400},{cy * 1000 + 400},{cx * 1000 + 600},{cy * 1000 + 600},EPSG:27700'))
+                q.raise_for_status(); f = sorted((a['properties'] for a in q.json()['features']), key=lambda a: a['date'].split('-')[::-1])
+                json.dump(f[-1]['dtm_link'] if f else '', open(arq, 'w'))
+            self.folhas[(cx, cy)] = json.load(open(arq))
+        return self.folhas[(cx, cy)]
 
     def _quadrado(self, x, y):
         if self.pais == 'nz':
             # folhas de 24 x 36 km (BD32...), cada uma em 5 x 5 quadrados de 4,8 x 7,2 km
             cx, cy = np.floor((x - 988000) / 4800).astype(int), np.floor((6342000 - y) / 7200).astype(int)
+        elif self.pais == 'gales':
+            cx, cy = np.floor(x / 1000).astype(int), np.floor(y / 1000).astype(int)
+        elif self.pais == 'fi':
+            cx, cy = np.floor((x - 62000) / 6000).astype(int), np.floor((7782000 - y) / 6000).astype(int)
         else:
             cx, cy = np.floor(x / 10000).astype(int), np.ceil(y / 10000).astype(int)
         return cx, cy
 
     def _url(self, lev, cx, cy):
+        if self.pais == 'fi':
+            return MML + self.folhas.get((cx, cy), 'sem_folha.tif')
+        if self.pais == 'gales':
+            f = self._folha_gales(cx, cy); return 'https://' + f if f else None
         if self.pais == 'us':
             return f'{USGS}{lev}/TIFF/USGS_1M_{self.fuso}_x{cx}y{cy}_{lev}.tif'
         # letra dupla da linha de folhas (sem I nem O); AZ começa em y = 5982000
@@ -263,6 +274,7 @@ class Laser:
 
     def _pagina(self, url):
         import requests, tifffile
+        if url is None: return None
         if url not in self.paginas:
             s = requests.Session(); r = s.head(url, timeout=60)
             self.paginas[url] = None if r.status_code in (403, 404) else \
@@ -284,6 +296,16 @@ class Laser:
             self.blocos[(url, k)] = a
         return self.blocos[(url, k)]
 
+    def _inteiro(self, url, pg):
+        import requests, tifffile
+        if (url, -1) not in self.blocos:
+            arq = os.path.join(self.pasta, url.split('/')[-1] + '.npy')
+            if not os.path.exists(arq):
+                q = requests.get(url, timeout=300); q.raise_for_status()
+                a = tifffile.TiffFile(io.BytesIO(q.content)).asarray().astype(np.float32); a[a < -500] = np.nan; np.save(arq, a)
+            self.blocos[(url, -1)] = np.load(arq)
+        return self.blocos[(url, -1)]
+
     def _perto(self, x, y):
         """Valor do ponto da grade mais próximo."""
         out = np.full(x.shape, np.nan)
@@ -295,7 +317,9 @@ class Laser:
                 url = self._url(lev, int(qx), int(qy)); pg = self._pagina(url)
                 if pg is None: continue
                 x0, y0 = pg.tags[33922].value[3:5]; m = falta & (cx == qx) & (cy == qy)
-                c = np.floor(x[m] - x0).astype(int); r = np.floor(y0 - y[m]).astype(int)
+                c = np.floor((x[m] - x0) / self.passo).astype(int); r = np.floor((y0 - y[m]) / self.passo).astype(int)
+                if not pg.is_tiled:   # arquivo pequeno em faixas: vem inteiro
+                    a = self._inteiro(url, pg); out[m] = a[np.clip(r, 0, pg.shape[0] - 1), np.clip(c, 0, pg.shape[1] - 1)]; continue
                 B = pg.tilewidth; bl = (r // B) * -(-pg.shape[1] // B) + c // B; v = np.empty(len(c))
                 ks = np.unique(bl)
                 with cf.ThreadPoolExecutor(8) as ex: list(ex.map(lambda k: self._bloco(url, int(k)), ks))
@@ -305,9 +329,9 @@ class Laser:
 
     def alt(self, lat, lon):
         lat = np.asarray(lat, float); x, y = self.T.transform(np.asarray(lon, float), lat)
-        x, y = np.ravel(x) - 0.5, np.ravel(y) - 0.5
+        p = self.passo; x, y = np.ravel(x) / p - 0.5, np.ravel(y) / p - 0.5
         x0, y0 = np.floor(x), np.floor(y); fx, fy = x - x0, y - y0
-        h = [self._perto(x0 + a + 0.5, y0 + b + 0.5) for b in (0, 1) for a in (0, 1)]
+        h = [self._perto((x0 + a + 0.5) * p, (y0 + b + 0.5) * p) for b in (0, 1) for a in (0, 1)]
         z = (h[0] * (1 - fx) + h[1] * fx) * (1 - fy) + (h[2] * (1 - fx) + h[3] * fx) * fy
         return z.reshape(lat.shape)
 

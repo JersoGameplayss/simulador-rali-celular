@@ -1219,14 +1219,14 @@ export function texCasa(tam = 256) {
 }
 
 // Oito pessoas de pé, de frente, com roupa de frio e boné ou gorro (uma coluna para cada)
-export const PESSOAS = 8;
+export const PESSOAS = 12;   // as 4 últimas torcem: braços para cima, bandeira aberta e camisa listrada
 export function texPublico(w = 64, h = 160) {
   const [c, ctx] = tela(w * PESSOAS, h);
   ctx.clearRect(0, 0, w * PESSOAS, h);
   const r = rngDe(1013);
-  const roupas = ['#8f2f2b', '#2d4a73', '#3e5a3c', '#c9a13a', '#3a3d42', '#b9bcc0', '#a5562c', '#546a80'];
-  const pernas = ['#2b3442', '#3a3a3c', '#4d4436', '#27303c', '#5b5347', '#2f3338', '#343c4c', '#403a34'];
-  const peles = ['#d9a986', '#c68f6a', '#e0b797', '#8d5f43', '#d3a27e', '#b98260', '#e2bb9d', '#a06f50'];
+  const roupas = ['#8f2f2b', '#2d4a73', '#3e5a3c', '#c9a13a', '#3a3d42', '#b9bcc0', '#a5562c', '#546a80', '#7fb2dc', '#c8cdd2', '#7fb2dc', '#9c3a30'];
+  const pernas = ['#2b3442', '#3a3a3c', '#4d4436', '#27303c', '#5b5347', '#2f3338', '#343c4c', '#403a34', '#2b3442', '#3a3a3c', '#4d4436', '#27303c'];
+  const peles = ['#d9a986', '#c68f6a', '#e0b797', '#8d5f43', '#d3a27e', '#b98260', '#e2bb9d', '#a06f50', '#d3a27e', '#c68f6a', '#e0b797', '#b98260'];
   for (let k = 0; k < PESSOAS; k++) {
     const cx = w * (k + 0.5), lado = k % 2 ? 1 : -1, ombro = 14 + r() * 3, quadril = 9.5 + r() * 2;
     // pernas e botas
@@ -1238,12 +1238,14 @@ export function texPublico(w = 64, h = 160) {
       ctx.fillStyle = '#1b1713'; ctx.beginPath(); ctx.ellipse(cx + s * 6.5, 154.5, 5.5, 4.5, 0, 0, 7); ctx.fill();
     }
     // braços: soltos, no bolso ou segurando o celular
-    const pose = k % 3;
+    const pose = k > 7 ? 3 + (k % 2) : k % 3;   // 3: braços para cima; 4: segura a bandeira aberta
     ctx.strokeStyle = roupas[k]; ctx.lineWidth = 7.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const s of [-1, 1]) {
       ctx.beginPath(); ctx.moveTo(cx + s * (ombro - 2), 46);
       if (pose === 0) { ctx.lineTo(cx + s * (ombro + 2.5), 68); ctx.lineTo(cx + s * (ombro + 0.5), 88); }
       else if (pose === 1) { ctx.lineTo(cx + s * (ombro + 4), 66); ctx.lineTo(cx + s * (quadril - 1), 82); }
+      else if (pose === 3) { ctx.lineTo(cx + s * (ombro + 7), 30); ctx.lineTo(cx + s * (ombro + 3 + r() * 6), 9); }
+      else if (pose === 4) { ctx.lineTo(cx + s * (ombro + 5), 52); ctx.lineTo(cx + s * (ombro + 11), 42); }
       else { ctx.lineTo(cx + s * (ombro + 3), 60); ctx.lineTo(cx + s * 4, 47); }
       ctx.stroke();
     }
@@ -1256,17 +1258,55 @@ export function texPublico(w = 64, h = 160) {
     ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(cx, 38); ctx.lineTo(cx, 93); ctx.stroke();
     for (let q = 0; q < 6; q++) { ctx.strokeStyle = 'rgba(0,0,0,0.14)'; const y = 50 + r() * 40; ctx.beginPath(); ctx.moveTo(cx - ombro + 4, y); ctx.lineTo(cx - 3 + r() * 10, y + 4); ctx.stroke(); }
     if (pose === 1) { ctx.fillStyle = peles[k]; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(cx + s * quadril, 82, 2.6, 3, 0, 0, 7); ctx.fill(); } }
+    if (roupas[k] === '#7fb2dc') {   // camisa celeste e branca
+      ctx.save(); ctx.globalAlpha = 0.85; ctx.fillStyle = '#e9edf0';
+      for (const q of [-9, -1.5, 6]) ctx.fillRect(cx + q, 42, 4, 51);
+      ctx.restore();
+    }
+    if (pose === 3) { ctx.fillStyle = peles[k]; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(cx + s * (ombro + 5), 8, 3.2, 4, 0, 0, 7); ctx.fill(); } }
+    if (pose === 4) {                // bandeira aberta na frente do corpo
+      const y = (t) => 44 + 5 * Math.sin(t * Math.PI), n = 12;
+      ['#7fb2dc', '#eef1f3', '#7fb2dc'].forEach((cf, f) => {
+        ctx.fillStyle = cf; ctx.beginPath();
+        for (let q = 0; q <= n; q++) ctx.lineTo(cx - 28 + 56 * q / n, y(q / n) + f * 12);
+        for (let q = n; q >= 0; q--) ctx.lineTo(cx - 28 + 56 * q / n, y(q / n) + f * 12 + 12.5);
+        ctx.fill();
+      });
+      ctx.fillStyle = '#d9a63a'; ctx.beginPath(); ctx.arc(cx, 67, 4, 0, 7); ctx.fill();
+    }
     // cabeça
     ctx.fillStyle = peles[k]; ctx.fillRect(cx - 3.2, 27, 6.4, 10);
     const f = ctx.createLinearGradient(cx - 7, 0, cx + 8, 0); f.addColorStop(0, peles[k]); f.addColorStop(1, '#6b4632');
     ctx.fillStyle = f; ctx.beginPath(); ctx.ellipse(cx, 21, 7, 9, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = k % 4 === 1 ? '#2d2219' : roupas[(k + 3) % 8];
+    ctx.fillStyle = k % 4 === 1 ? '#2d2219' : roupas[(k + 3) % 8 + (k === 8 ? 5 : 0)];
     ctx.beginPath(); ctx.ellipse(cx, 17, 7.8, 8, 0, Math.PI, 0); ctx.fill();
     if (k % 4 === 0) { ctx.beginPath(); ctx.ellipse(cx + lado * 5, 17, 7, 2, 0, 0, 7); ctx.fill(); }
     if (pose === 2) { ctx.fillStyle = '#111'; ctx.fillRect(cx - 5, 38, 10, 7); ctx.fillStyle = peles[k]; ctx.beginPath(); ctx.ellipse(cx - 5, 44, 3, 3, 0, 0, 7); ctx.ellipse(cx + 5, 44, 3, 3, 0, 0, 7); ctx.fill(); }
   }
   const t = textura(c, false);
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+// Mureta de pedra seca: fiadas irregulares de granito claro, com a fresta escura entre elas
+export function texMureta(w = 512, h = 96) {
+  const [c, ctx] = tela(w, h), r = rngDe(77);
+  ctx.fillStyle = '#4a4238'; ctx.fillRect(0, 0, w, h);
+  for (let y = -2; y < h;) {
+    const alt = 15 + r() * 9;
+    for (let x = -r() * 20; x < w;) {
+      const larg = 18 + r() * 34, v = 128 + r() * 62, q = () => (r() - 0.5) * 5;
+      const g = ctx.createLinearGradient(0, y, 0, y + alt);
+      g.addColorStop(0, `rgb(${v + 26},${v + 20},${v + 6})`); g.addColorStop(1, `rgb(${v - 30},${v - 36},${v - 46})`);
+      ctx.fillStyle = g; ctx.beginPath();
+      ctx.moveTo(x + 4 + q(), y + 2); ctx.lineTo(x + larg - 5 + q(), y + 1.5 + r() * 3); ctx.lineTo(x + larg - 1.5, y + alt * 0.45 + q());
+      ctx.lineTo(x + larg - 4 + q() * 0.6, y + alt - 1); ctx.lineTo(x + 4 + q(), y + alt - 0.5 - r() * 3); ctx.lineTo(x + 1.5, y + alt * 0.5 + q()); ctx.closePath(); ctx.fill();
+      for (let k = 0; k < 5; k++) { ctx.fillStyle = r() < 0.5 ? 'rgba(255,250,235,0.16)' : 'rgba(40,34,26,0.2)'; ctx.fillRect(x + 4 + r() * (larg - 9), y + 3 + r() * (alt - 7), 1 + r() * 4, 1 + r() * 2); }
+      x += larg;
+    }
+    y += alt;
+  }
+  const t = textura(c, false); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
   return t;
 }
 
