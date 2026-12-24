@@ -84,13 +84,14 @@ def alturas(D, rgb, dist, x0, z0, rumo):
     # livra a pista e o acostamento
     l, c = np.nonzero(corpo & (dist < 14)); d, i = cKDTree(np.c_[D['px'], D['pz']]).query(np.c_[c + x0 + 0.5, l + z0 + 0.5])
     fora = d < np.array(D['larg'])[i] / 2 + 1.3; corpo[l[fora], c[fora]] = False
-    h = sem_agulhas(np.where(corpo, np.maximum(h, 0.15), 0).astype(np.float32), 0.6)
+    h = sem_agulhas(np.where(corpo, np.maximum(h, 0.15), 0).astype(np.float32), 0.35)
     grupo, _ = nd.label(corpo); h[np.bincount(grupo.ravel())[grupo] < 4] = 0
     return h
 
 
 def sem_agulhas(h, folga):
-    return np.minimum(h, nd.rank_filter(h, -3, size=3) + folga)
+    """Corta o que passa muito dos sete vizinhos mais altos: bloco de granito tem topo, não ponta."""
+    return np.minimum(h, nd.rank_filter(h, -8, size=5) + folga)
 
 
 def empacotar(h, dist, x0, z0):
@@ -101,7 +102,7 @@ def empacotar(h, dist, x0, z0):
         if passo > 1:
             k = int(np.ceil(passo)); tem = nd.uniform_filter((q > 0).astype(np.float32), k)
             q = np.where(tem > 0.45, 0.5 * nd.uniform_filter(q, k) / np.maximum(tem, 0.01) + 0.5 * nd.maximum_filter(q, k), 0)
-            lin, col = (np.round((np.arange(m) + 0.5) * passo - 0.5).astype(int) for m in (nz, nx)); q = sem_agulhas(q[lin][:, col], 0.5 * passo)
+            lin, col = (np.round((np.arange(m) + 0.5) * passo - 0.5).astype(int) for m in (nz, nx)); q = sem_agulhas(q[lin][:, col], 0.3 * passo)
         b = np.clip(np.round(q / U), 0, 255).astype(np.uint8); saida = bytearray(); n = 0
         for tz in range(0, nz, 64):
             for tx in range(0, nx, 64):
