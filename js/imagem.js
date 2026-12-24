@@ -690,7 +690,11 @@ export class Imagem {
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(cor, 3));
     const lista = [];
-    for (let s = est.inicio; s < est.fim; s += 25) for (const lado of [-1, 1]) lista.push([s, lado]);
+    for (let s = est.inicio; s < est.fim; s += 25) for (const lado of [-1, 1]) {
+      const q = est.pontoCentral(s, lado * (est.larg[Math.floor(s)] / 2 + 2.3));
+      if ((est.pontes?.length && est.naPonte(s) > 0) || (est.penas && est.penas.altura(q.x, q.z) > 0)) continue;   // nem no vão da ponte, nem em cima da rocha
+      lista.push([s, lado]);
+    }
     const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), lista.length);
     const o = new THREE.Object3D();
     lista.forEach(([s, lado], k) => {
