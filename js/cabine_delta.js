@@ -32,7 +32,8 @@
 
 import * as THREE from 'three';
 import { MEDIDAS_DELTA as MD } from './malha_delta.js';
-import { Montador, gradeDaLuz, V, UM, rotulo, riscos, parafuso, grao, materialBrilho } from './cabine.js';
+import { Montador, gradeDaLuz, V, UM, rotulo, riscos, parafuso, texturizar, materialBrilho } from './cabine.js';
+import { TRAMA } from './trama.js';
 
 const RAD = Math.PI / 180;
 const ZP = -0.33;                                   // eixo do piloto
@@ -64,6 +65,13 @@ const COR = {
   aluminio: 0xaeb1b5, aco: 0x6b6f75, cromo: 0xd6dade, tecido: 0x646870, aba: 0x3d4046, casco: 0x151517, kevlar: 0x6a5030,
   camurca: 0x2a2a2c, amarelo: 0xe6c21a, latao: 0xb9933a, cinto: 0x1b3f9c, vermelho: 0xb5141c, forro: 0x2f3034,
 };
+// de que é feita cada cor (o que não está aqui é plástico liso; na chapa, tinta; no que brilha, metal)
+const TRAMAS = {
+  [COR.painel]: TRAMA.flocado, [COR.plastico]: TRAMA.plastico, [COR.preto]: TRAMA.plastico, [COR.tecido]: TRAMA.malha, [COR.aba]: TRAMA.malha, [COR.forro]: TRAMA.malha,
+  [COR.kevlar]: TRAMA.kevlar, [COR.aluminio]: TRAMA.metal, [COR.aco]: TRAMA.metal, 0x8b8e92: TRAMA.metal, 0x9a9da2: TRAMA.metal, [COR.camurca]: TRAMA.camurca,
+  [COR.cinto]: TRAMA.cinto, 0x121214: TRAMA.cinto, [COR.gaiola]: TRAMA.pintura, [COR.vermelho]: TRAMA.pintura, [COR.amarelo]: TRAMA.camurca,
+};
+const TRAMAS_BRILHO = { ...TRAMAS, 0x1c1c1e: TRAMA.liso };
 const ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // Luz que chega a um ponto da cabine quando não há luz assada: para-brisa, janelas, vidro de trás
@@ -528,10 +536,10 @@ export function criarCabineDelta(P, luz = null) {
   gradeDaLuz(luz);
   const relacao = P.relacaoVolante || 6.5;
   const grupo = new THREE.Group();
-  const M = new Montador(false, luzDelta);          // plástico, tecido e borracha (foscos, com grão)
-  const N = new Montador(false, luzDelta);          // chapa pintada (grão leve)
-  const T = new Montador(true, luzDelta);           // peças com textura
-  const B = new Montador(false, luzDelta);          // metal com brilho (gaiola, alumínio, cromados)
+  const M = new Montador(false, luzDelta, TRAMAS);          // plástico, tecido e borracha (foscos, com grão)
+  const N = new Montador(false, luzDelta, { [COR.kevlar]: TRAMA.kevlar }, TRAMA.pintura);          // chapa pintada (grão leve)
+  const T = new Montador(true, luzDelta, {}, TRAMA.painel);           // peças com textura
+  const B = new Montador(false, luzDelta, TRAMAS_BRILHO, TRAMA.metal);          // metal com brilho (gaiola, alumínio, cromados)
   B.fino = false;
   const atlas = atlasDelta();
   const eZ = V(0, 0, 1), eY = V(0, 1, 0), eX = V(1, 0, 0);
@@ -722,18 +730,18 @@ export function criarCabineDelta(P, luz = null) {
     const vP = V(0.34, 0.94, 0).normalize(), [fx, fy] = REG.furado;
     for (const [z, w, alt] of [[-0.455, 0.060, 0.075], [-0.335, 0.070, 0.075], [-0.215, 0.050, 0.125]]) {
       M.caixa(w + 0.004, alt + 0.004, 0.008, base(V(-0.448, 0.420 + alt / 2, z), eZ, vP), 0x8b8e92, 0.002);
-      T.placa(V(-0.448, 0.420 + alt / 2, z).addScaledVector(eZ.clone().cross(vP), 0.0046), eZ, vP, w, alt, uvDe([fx, fy, Math.round(192 * w / 0.125), Math.round(192 * alt / 0.125)]), -1);
+      T.com(TRAMA.metal).placa(V(-0.448, 0.420 + alt / 2, z).addScaledVector(eZ.clone().cross(vP), 0.0046), eZ, vP, w, alt, uvDe([fx, fy, Math.round(192 * w / 0.125), Math.round(192 * alt / 0.125)]), -1);
       M.barra([-0.444, 0.45 + alt / 2, z], [-0.424, 0.72, z], 0.007, COR.aco, 6);
     }
     // descanso do pé esquerdo: chapa grande furada, inclinada, encostada na caixa de roda
     const vD = V(0.50, 0.866, 0).normalize();
-    T.placa(V(-0.545, 0.455, -0.600), eZ, vD, 0.125, 0.250, uvDe([fx, fy, 96, 192]), -1);
+    T.com(TRAMA.metal).placa(V(-0.545, 0.455, -0.600), eZ, vD, 0.125, 0.250, uvDe([fx, fy, 96, 192]), -1);
     M.caixa(0.129, 0.254, 0.006, base(V(-0.545, 0.455, -0.600).addScaledVector(eZ.clone().cross(vD), -0.0035), eZ, vD), 0x8b8e92, 0.002);
     // chapa dos calcanhares
-    T.placa(V(-0.665, Y_PISO + 0.012, -0.335), eZ, V(1, 0.03, 0).normalize(), 0.375, 0.250, uvDe([fx, fy, 192, 128]), -1);
+    T.com(TRAMA.metal).placa(V(-0.665, Y_PISO + 0.012, -0.335), eZ, V(1, 0.03, 0).normalize(), 0.375, 0.250, uvDe([fx, fy, 192, 128]), -1);
     // apoio de pés do navegador: chapa furada inclinada
     const vA = V(0.62, 0.785, 0).normalize();
-    T.placa(V(-0.585, 0.420, ZN + 0.02), eZ, vA, 0.375, 0.250, uvDe([fx, fy, 192, 128]), -1);
+    T.com(TRAMA.metal).placa(V(-0.585, 0.420, ZN + 0.02), eZ, vA, 0.375, 0.250, uvDe([fx, fy, 192, 128]), -1);
     M.caixa(0.380, 0.255, 0.006, base(V(-0.585, 0.420, ZN + 0.02).addScaledVector(eZ.clone().cross(vA), -0.0035), eZ, vA), 0x8b8e92, 0.002);
   }
 
@@ -774,7 +782,7 @@ export function criarCabineDelta(P, luz = null) {
   for (const s of [-1, 1]) {
     const z = s * Z_PORTA, dentro = V(0, 0, -s);
     N.quad(V(-0.485, 0.375, z), V(-1.560, 0.375, z), V(-1.560, 0.560, z), V(-0.485, 0.560, z), COR.kevlar, dentro);
-    T.placa(V(-1.010, 0.750, z - s * 0.0006), V(-s, 0, 0), eY, 0.970, 0.380, uvDe(REG.tecido), -1);
+    T.com(TRAMA.malha).placa(V(-1.010, 0.750, z - s * 0.0006), V(-s, 0, 0), eY, 0.970, 0.380, uvDe(REG.tecido), -1);
     M.quad(V(-0.485, 0.560, z), V(-0.525, 0.560, z), V(-0.525, 0.940, z), V(-0.485, 0.940, z), COR.forro, dentro);
     M.quad(V(-1.495, 0.560, z), V(-1.560, 0.560, z), V(-1.560, 0.940, z), V(-1.495, 0.940, z), COR.forro, dentro);
     // friso do alto da porta, puxador e a maçaneta
@@ -821,7 +829,7 @@ export function criarCabineDelta(P, luz = null) {
     M.geo(gb.dentro, null, COR.tecido); M.geo(gb.dobra, null, COR.aba); M.geo(gb.frente, null, COR.tecido); M.geo(gb.alto, null, COR.tecido);
     M.geo(gb.fora, null, COR.casco);
     const E = (i) => EST_BANCO[i];
-    for (const s of [-1, 1]) { const eL = V(-0.64, 0.77, 0).normalize(); T.placa(V(-1.566 + dx, 1.113 + dy, zc + s * 0.1895), eL, V(-s * eL.y, s * eL.x, 0), 0.084, 0.021, uvDe(REG.banco), -1); }
+    for (const s of [-1, 1]) { const eL = V(-0.64, 0.77, 0).normalize(); T.com(TRAMA.nada).placa(V(-1.566 + dx, 1.113 + dy, zc + s * 0.1895), eL, V(-s * eL.y, s * eL.x, 0), 0.084, 0.021, uvDe(REG.banco), -1); }
     for (const s of [-1, 1]) {
       // cintos de ombro azuis (com a ombreira preta), presos na travessa do arco; cintos de quadril
       const z = zc + s * 0.072, ptsF = [];
@@ -849,7 +857,7 @@ export function criarCabineDelta(P, luz = null) {
     const xm = eY.clone().cross(nm).normalize().negate(), ym = nm.clone().cross(xm).normalize().negate();
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xm.clone().negate(), ym, nm));
     M.caixa(LE + 0.018, AE + 0.012, 0.024, new THREE.Matrix4().compose(c.clone().addScaledVector(nm, -0.015), q, UM), COR.preto, 0.010);
-    T.placa(c.clone(), xm.clone().negate(), ym, LE, AE, uvDe(REG.espelho), 0.85);
+    T.com(TRAMA.nada).placa(c.clone(), xm.clone().negate(), ym, LE, AE, uvDe(REG.espelho), 0.85);
     M.barra([c.x + 0.010, c.y + 0.028, 0], [-1.000, 1.352, 0], 0.008, COR.preto, 6);
     const vidroEsp = new THREE.Mesh(new THREE.PlaneGeometry(LE, AE), new THREE.MeshBasicMaterial({ color: 0xb4b8bc }));
     vidroEsp.position.set(lf + c.x, c.y - h, c.z).addScaledVector(nm, 0.0012);
@@ -860,10 +868,9 @@ export function criarCabineDelta(P, luz = null) {
   }
 
   // ---------- malhas ----------
-  const matFosco = grao(new THREE.MeshBasicMaterial({ vertexColors: true }), 0.50);
-  const matPintado = grao(new THREE.MeshBasicMaterial({ vertexColors: true }), 0.07);
-  const matTex = new THREE.MeshBasicMaterial({ vertexColors: true, map: atlas });
-  const malhas = { M: [M, 1.0, matFosco], N: [N, 1.0, matPintado], T: [T, 1.0, matTex], B: [B, 1.25, materialBrilho()] };
+  const matFosco = texturizar(new THREE.MeshBasicMaterial({ vertexColors: true }));
+  const matTex = texturizar(new THREE.MeshBasicMaterial({ vertexColors: true, map: atlas }));
+  const malhas = { M: [M, 1.0, matFosco], N: [N, 1.0, matFosco], T: [T, 1.0, matTex], B: [B, 1.25, texturizar(materialBrilho(), 0.3)] };
   for (const [nome, [mont, exposicao, mat]] of Object.entries(malhas)) {
     const malha = new THREE.Mesh(mont.geometria(lf, -h, exposicao, true, luz?.[nome]), mat);
     malha.name = 'luz:' + nome;
@@ -873,7 +880,7 @@ export function criarCabineDelta(P, luz = null) {
   grupo.add(new THREE.Mesh(gLcd.geometria(lf, -h, 1), new THREE.MeshBasicMaterial({ map: lcd.textura, color: 0xb4b4b4 })));
 
   // ---------- volante: aro de camurça com a marca amarela, três raios chatos pretos e o cubo comprido ----------
-  const W = new Montador(false, luzDelta);
+  const W = new Montador(false, luzDelta, TRAMAS);
   const Rr = R_VOL - 0.016;
   W.geo(new THREE.TorusGeometry(Rr, 0.016, 12, 72).scale(1, 1, 0.94), null, COR.camurca, 1);
   W.geo(new THREE.TorusGeometry(Rr, 0.0166, 12, 6, 0.115).rotateZ(Math.PI / 2 - 0.0575).scale(1, 1, 0.94), null, COR.amarelo, 1);
@@ -888,7 +895,7 @@ export function criarCabineDelta(P, luz = null) {
   W.geo(new THREE.CylinderGeometry(0.047, 0.050, 0.016, 28).rotateX(Math.PI / 2), em(0, 0, -0.016), 0x1c1c1e, 1);
   W.geo(new THREE.CylinderGeometry(0.041, 0.044, 0.070, 24).rotateX(Math.PI / 2), em(0, 0, -0.058), 0x161618, 1);
   const giro = new THREE.Group();
-  giro.add(new THREE.Mesh(W.geometria(0, 0, 1, false), materialCetim()));
+  giro.add(new THREE.Mesh(W.geometria(0, 0, 1, false), texturizar(materialCetim(), 0.6)));
   {
     const b = new THREE.CircleGeometry(0.034, 28);
     const [u0, v0, u1, v1] = uvDe(REG.buzina);

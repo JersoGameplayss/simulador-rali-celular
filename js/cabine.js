@@ -30,6 +30,7 @@
 import * as THREE from 'three';
 import { PARTES } from './malha.js';
 import { geometriaPronta } from './modelo.js';
+import { TRAMA, atributoTrama, comTrama } from './trama.js';
 
 export const OLHO = [-1.75, 1.13, 0.36];           // olhos do piloto
 const CUBO = [-1.38, 0.775, 0.36];                  // centro do cubo do volante
@@ -45,6 +46,14 @@ const COR = {
   borracha: 0x0d0d0e, preto: 0x0a0a0b, aluminio: 0xa3a7ad, aco: 0x6b6f75, vermelho: 0xb5141c,
   amarelo: 0xe8b415, cinza: 0x3a3c40, camurca: 0x222123, raio: 0x1a1b1d,
 };
+
+// de que é feita cada cor (o que não está aqui é plástico liso; no que brilha, metal)
+const TRAMAS = {
+  [COR.painel]: TRAMA.flocado, [COR.painelTopo]: TRAMA.flocado, [COR.capela]: TRAMA.flocado, [COR.console]: TRAMA.plastico, 0x1a1b1d: TRAMA.flocado,
+  0x17181a: TRAMA.flocado, 0x2a2a2b: TRAMA.plastico, 0x202021: TRAMA.plastico, [COR.azul]: TRAMA.pintura, [COR.vermelho]: TRAMA.pintura, 0xa80f16: TRAMA.pintura,
+  [COR.aluminio]: TRAMA.metal, [COR.aco]: TRAMA.metal, [COR.cinza]: TRAMA.metal, [COR.camurca]: TRAMA.camurca,
+};
+const TRAMAS_BRILHO = { ...TRAMAS, 0x15161a: TRAMA.plastico, 0x17181b: TRAMA.liso, 0x1c1d20: TRAMA.liso, 0x0d0d0e: TRAMA.nada, 0x0e0e0f: TRAMA.liso };
 
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const UM = new THREE.Vector3(1, 1, 1);
@@ -72,8 +81,13 @@ export function luzCabine(X, Y, Z, nx, ny, nz) {
 // Junta triângulos com normal, cor de base e (opcional) UV; a luz é assada no fim
 // (luz: função como luzCabine, que diz quanta luz chega a cada ponto da cabine)
 export class Montador {
-  constructor(comUV = false, luz = luzCabine) { this.p = []; this.n = []; this.c = []; this.l = []; this.uv = comUV ? [] : null; this.luz = luz; this.fino = true; }
+  // tramas: material de cada cor de peça ({ cor: TRAMA.x }) e o das outras (padrao); this.trama,
+  // quando não é nulo, vale por cima da tabela para as peças montadas dali em diante
+  constructor(comUV = false, luz = luzCabine, tramas = {}, padrao = TRAMA.liso) { this.p = []; this.n = []; this.c = []; this.l = []; this.t = []; this.tramas = tramas; this.padrao = padrao; this.trama = null; this.uv = comUV ? [] : null; this.luz = luz; this.fino = true; }
+  com(trama) { this._uma = trama; return this; }        // material só da próxima placa
+  _trama(cor) { return this.trama ?? this.tramas[cor] ?? this.padrao; }
   vert(p, n, cor, uv = null, luz = -1) {
+    this.t.push(this._trama(cor));
     this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z);
     _c.set(cor); this.c.push(_c.r, _c.g, _c.b); this.l.push(luz);
     if (this.uv) this.uv.push(uv ? uv[0] : 0, uv ? uv[1] : 0);
@@ -93,7 +107,9 @@ export class Montador {
     if (m) gg.applyMatrix4(m);
     const P = gg.attributes.position, N = gg.attributes.normal, U = gg.attributes.uv;
     _c.set(cor);
+    const trama = this._trama(cor);
     for (let i = 0; i < P.count; i++) {
+      this.t.push(trama);
       this.p.push(P.getX(i), P.getY(i), P.getZ(i)); this.n.push(N.getX(i), N.getY(i), N.getZ(i));
       this.c.push(_c.r, _c.g, _c.b); this.l.push(luz);
       if (this.uv) this.uv.push(U ? U.getX(i) : 0, U ? U.getY(i) : 0);
@@ -106,6 +122,8 @@ export class Montador {
     for (let i = 0; i < P.count; i++) {
       this.p.push(P.getX(i), P.getY(i), P.getZ(i)); this.n.push(N.getX(i), N.getY(i), N.getZ(i));
       this.c.push(C.getX(i), C.getY(i), C.getZ(i)); this.l.push(-1);
+      // o que é vermelho no banco é cinto
+      this.t.push(C.getX(i - i % 3) > 3 * C.getZ(i - i % 3) + 0.02 ? TRAMA.cinto : TRAMA.tecido);
       if (this.uv) this.uv.push(0, 0);
     }
   }
@@ -162,9 +180,11 @@ export class Montador {
   placa(c, ex, ey, w, h, reg, luz, cor = 0xffffff) {
     const n = ex.clone().cross(ey).normalize();
     const p = (sx, sy) => c.clone().addScaledVector(ex, sx * w / 2).addScaledVector(ey, sy * h / 2);
+    const antes = this.trama; this.trama = this._uma ?? antes; this._uma = null;
     const [u0, v0, u1, v1] = reg;
     const vs = [[p(-1, -1), [u0, v0]], [p(1, -1), [u1, v0]], [p(1, 1), [u1, v1]], [p(-1, 1), [u0, v1]]];
     for (const k of [0, 1, 2, 0, 2, 3]) this.vert(vs[k][0], n, cor, vs[k][1], luz);
+    this.trama = antes;
   }
   // Parte os triângulos grandes. A luz fica guardada nos vértices, e um painel liso de um
   // metro só tem vértices nas pontas: sem isto a sombra de um tubo ou do painel não teria
@@ -175,7 +195,7 @@ export class Montador {
   _partir(dx, dy) {
     if (this._partido) return;
     this._partido = true;
-    const P = this.p, N = this.n, C = this.c, L = this.l, U = this.uv, G = _grade;
+    const P = this.p, N = this.n, C = this.c, L = this.l, U = this.uv, R = this.t, G = _grade;
     // tubos e peças de brilho (fino = false): só o limite do meio, sem olhar a grade
     const fino2 = LADO_LUZ[0] ** 2, grosso2 = (this.fino ? LADO_LUZ[1] : LADO_LUZ[2]) ** 2;
     const d2 = (a, b) => (a.p[0] - b.p[0]) ** 2 + (a.p[1] - b.p[1]) ** 2 + (a.p[2] - b.p[2]) ** 2;
@@ -189,13 +209,13 @@ export class Montador {
       const c = (i * G.n[1] + j) * G.n[2] + k;
       return (G.bits[c >> 3] >> (c & 7) & 1) === 1;
     };
-    const p = [], n = [], c = [], l = [], uv = U ? [] : null;
-    const ler = (i) => ({ p: [P[3 * i], P[3 * i + 1], P[3 * i + 2]], n: [N[3 * i], N[3 * i + 1], N[3 * i + 2]], c: [C[3 * i], C[3 * i + 1], C[3 * i + 2]], l: L[i], u: U ? [U[2 * i], U[2 * i + 1]] : null });
-    const por = (v) => { p.push(...v.p); n.push(...v.n); c.push(...v.c); l.push(v.l); if (uv) uv.push(...v.u); };
+    const p = [], n = [], c = [], l = [], tr = [], uv = U ? [] : null;
+    const ler = (i) => ({ p: [P[3 * i], P[3 * i + 1], P[3 * i + 2]], n: [N[3 * i], N[3 * i + 1], N[3 * i + 2]], c: [C[3 * i], C[3 * i + 1], C[3 * i + 2]], l: L[i], t: R[i], u: U ? [U[2 * i], U[2 * i + 1]] : null });
+    const por = (v) => { p.push(...v.p); n.push(...v.n); c.push(...v.c); l.push(v.l); tr.push(v.t); if (uv) uv.push(...v.u); };
     const meio = (a, b) => {
       const nn = [a.n[0] + b.n[0], a.n[1] + b.n[1], a.n[2] + b.n[2]], t = Math.hypot(...nn) || 1;
       return { p: [(a.p[0] + b.p[0]) / 2, (a.p[1] + b.p[1]) / 2, (a.p[2] + b.p[2]) / 2], n: [nn[0] / t, nn[1] / t, nn[2] / t],
-        c: [(a.c[0] + b.c[0]) / 2, (a.c[1] + b.c[1]) / 2, (a.c[2] + b.c[2]) / 2], l: a.l < 0 || b.l < 0 ? Math.min(a.l, b.l) : (a.l + b.l) / 2,
+        c: [(a.c[0] + b.c[0]) / 2, (a.c[1] + b.c[1]) / 2, (a.c[2] + b.c[2]) / 2], t: a.t, l: a.l < 0 || b.l < 0 ? Math.min(a.l, b.l) : (a.l + b.l) / 2,
         u: a.u ? [(a.u[0] + b.u[0]) / 2, (a.u[1] + b.u[1]) / 2] : null };
     };
     const pilha = [];
@@ -222,7 +242,7 @@ export class Montador {
         else pilha.push([a, mab, d], [mab, mbd, d], [mab, b, mbd]);
       }
     }
-    this.p = p; this.n = n; this.c = c; this.l = l; this.uv = uv;
+    this.p = p; this.n = n; this.c = c; this.l = l; this.t = tr; this.uv = uv;
   }
   // Põe a luz nos vértices e devolve a geometria (deslocada para o referencial do corpo).
   // Com "assada" (um byte por canal e por vértice, calculado por ferramentas/assar_luz.mjs)
@@ -232,28 +252,31 @@ export class Montador {
     if (assar) this._partir(dx, dy);
     const nv = this.l.length;
     if (assada && assada.length !== nv * 3) { console.warn(`luz assada de outra malha (${assada.length / 3} vértices, a malha tem ${nv})`); assada = null; }
-    const cor = new Float32Array(this.c.length);
+    const cor = new Float32Array(this.c.length), luzes = new Float32Array(nv);
     for (let i = 0; i < nv; i++) {
       let L = assar ? this.l[i] : 1, br = 0;
       if (assada) {
         // o que tinha luz fixa bem clara (mostradores, visores) não escurece abaixo de um piso
         const piso = L >= 0.9 ? 0.6 * L : 0;
+        luzes[i] = Math.max(piso, (assada[i * 3] + assada[i * 3 + 1] + assada[i * 3 + 2]) ** 2 / (585225) * LUZ_MAX);
         for (let k = 0; k < 3; k++) { const e = assada[i * 3 + k] / 255; cor[i * 3 + k] = Math.min(1, this.c[i * 3 + k] * Math.max(piso, e * e * LUZ_MAX) * exposicao); }
         continue;
       }
       if (L < 0) [L, br] = this.luz(this.p[i * 3], this.p[i * 3 + 1], this.p[i * 3 + 2], this.n[i * 3], this.n[i * 3 + 1], this.n[i * 3 + 2]);
+      luzes[i] = L;
       for (let k = 0; k < 3; k++) cor[i * 3 + k] = Math.min(1, this.c[i * 3 + k] * L * exposicao + br);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(cor, 3));
+    g.setAttribute('trama', atributoTrama(this.p, this.t, luzes, LUZ_MAX));
     if (this.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     // para a ferramenta que calcula a luz: cor de base e quais vértices têm luz própria
     if (globalThis.__assarLuz && assar) g.userData.luz = { base: Float32Array.from(this.c), fixa: Float32Array.from(this.l) };
     g.translate(dx, dy, 0);
     g.computeBoundingSphere();
-    this.p = this.n = this.c = this.l = this.uv = null;      // a cabine guarda este objeto vivo: solta as listas
+    this.p = this.n = this.c = this.l = this.t = this.uv = null;      // a cabine guarda este objeto vivo: solta as listas
     return g;
   }
 }
@@ -611,19 +634,8 @@ function telaCoralba() {
   return { textura: t, desenhar };
 }
 
-// grão fino de plástico, tecido e feltro: ruído preso à peça, some ao longe
-export const grao = (m, forca) => { m.onBeforeCompile = (s) => {
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPg;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPg = position;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vPg;
-float hg(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float ng(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-return mix(mix(mix(hg(i), hg(i + vec3(1,0,0)), f.x), mix(hg(i + vec3(0,1,0)), hg(i + vec3(1,1,0)), f.x), f.y),
-  mix(mix(hg(i + vec3(0,0,1)), hg(i + vec3(1,0,1)), f.x), mix(hg(i + vec3(0,1,1)), hg(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
-    .replace('#include <color_fragment>', `#include <color_fragment>
-{ vec3 q = vPg * 620.0; float w = length(fwidth(q)); float a = clamp(1.7 - w, 0.0, 1.0);
-diffuseColor.rgb *= 1.0 + ${forca.toFixed(2)} * (a * (ng(q) - 0.5) + 0.45 * (ng(vPg * 23.0) - 0.5)); }`);
-}; return m; };
+// material da cabine com a textura de cada peça (js/trama.js)
+export const texturizar = (m, forca = 1) => comTrama(m, LUZ_MAX, forca);
 
 // brilho de tinta e metal: esfera de reflexo desenhada (não custa luz de cena)
 export function materialBrilho() {
@@ -655,9 +667,9 @@ export function criarCabine(P, luz = null) {
   gradeDaLuz(luz);
   const relacao = P.relacaoVolante || 6.5;
   const grupo = new THREE.Group();
-  const M = new Montador();
-  const T = new Montador(true);
-  const B = new Montador();          // tinta e metal com brilho (gaiola, alavancas)
+  const M = new Montador(false, luzCabine, TRAMAS);
+  const T = new Montador(true, luzCabine, {}, TRAMA.painel);
+  const B = new Montador(false, luzCabine, TRAMAS_BRILHO, TRAMA.metal);          // tinta e metal com brilho (gaiola, alavancas)
   B.fino = false;
   const atlas = atlasCabine();
   const dirZ0 = V(0, 0, 1);
@@ -838,7 +850,7 @@ export function criarCabine(P, luz = null) {
   M.barra([-1.20, 0.292, -0.24], [-1.20, 0.292, -0.175], 0.018, 0x101011, 8);
   for (const z of [-0.47, -0.33]) B.barra([-1.20, 0.292, z - 0.008], [-1.20, 0.292, z + 0.008], 0.0605, 0x9a9da2, 16);
   // chapa de alumínio furado ao pé da coluna, do lado da porta do piloto
-  T.placa(V(-0.93, 0.50, 0.752), V(-1, 0, 0), V(-0.26, 0.966, 0), 0.105, 0.21, uvDe(REG.placaPorta), 0.55);
+  T.com(TRAMA.metal).placa(V(-0.93, 0.50, 0.752), V(-1, 0, 0), V(-0.26, 0.966, 0), 0.105, 0.21, uvDe(REG.placaPorta), 0.55);
   // puxador do extintor e adesivo
   M.caixa(0.03, 0.012, 0.05, new THREE.Matrix4().makeTranslation(-1.185, 0.585, 0.085), COR.vermelho, 0.003);
   M.barra([-1.17, 0.585, 0.085], [-1.15, 0.585, 0.085], 0.004, COR.vermelho, 6);
@@ -881,7 +893,7 @@ export function criarCabine(P, luz = null) {
     const z = s * 0.768, dentro = V(0, 0, -s);
     // painel lateral sob o painel e forro da porta
     M.quad(V(-0.70, 0.22, z), V(-1.0, 0.22, z), V(-1.0, 0.93, z), V(-0.70, 0.90, z), COR.azul, dentro);
-    T.placa(V(-1.50, 0.62, z - s * 0.002), V(s > 0 ? -1 : 1, 0, 0), V(0, 1, 0), 1.0, 0.62, uvDe(REG.porta), 0.55);
+    T.com(TRAMA.plastico).placa(V(-1.50, 0.62, z - s * 0.002), V(s > 0 ? -1 : 1, 0, 0), V(0, 1, 0), 1.0, 0.62, uvDe(REG.porta), 0.55);
     // borda da janela (borracha) e soleira
     M.caixa(1.25, 0.022, 0.05, new THREE.Matrix4().makeTranslation(-1.42, 0.925, s * 0.745), COR.borracha, 0.006);
     // coluna A por dentro (chapa pintada) com a faixa preta do vidro
@@ -916,7 +928,7 @@ export function criarCabine(P, luz = null) {
   }
   B.barra([-1.98, 0.93, -0.67], [-1.98, 0.93, 0.67], 0.0175, COR.azul, 12);                    // barra dos cintos
   // apoio de pés do navegador
-  T.placa(V(-0.93, 0.40, -0.40), dirZ, V(0.55, 0.835, 0).normalize(), 0.44, 0.27, uvDe(REG.pisante), 0.55);
+  T.com(TRAMA.metal).placa(V(-0.93, 0.40, -0.40), dirZ, V(0.55, 0.835, 0).normalize(), 0.44, 0.27, uvDe(REG.pisante), 0.55);
   // borda do teto, barra do para-brisa e teto
   M.caixa(0.13, 0.026, 0.98, new THREE.Matrix4().makeTranslation(-1.295, 1.320, 0), COR.azul, 0.01);
   B.barra([-1.32, 1.292, -0.545], [-1.32, 1.292, 0.545], 0.0195, COR.azul, 12);
@@ -938,7 +950,7 @@ export function criarCabine(P, luz = null) {
     const xm = V(0, 1, 0).cross(nm).normalize().negate(), ym = nm.clone().cross(xm).normalize().negate();
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xm.clone().negate(), ym, nm));
     M.caixa(0.265, 0.066, 0.026, new THREE.Matrix4().compose(c.clone().addScaledVector(nm, -0.016), q, UM), COR.preto, 0.011);
-    T.placa(c.clone(), xm.clone().negate(), ym, 0.247, 0.054, uvDe(REG.espelho), 0.85);
+    T.com(TRAMA.nada).placa(c.clone(), xm.clone().negate(), ym, 0.247, 0.054, uvDe(REG.espelho), 0.85);
     M.barra([c.x - 0.01, c.y + 0.028, 0], [-1.235, 1.318, 0], 0.007, COR.preto, 6);
     // vidro com a imagem ao vivo: a Imagem desenha a vista de trás (do espelho para o vidro
     // traseiro, como o olho do piloto rebatido) numa textura pequena e liga aqui
@@ -959,7 +971,9 @@ export function criarCabine(P, luz = null) {
     const vs = [[V(xa, ya, -la), [u0, v0]], [V(xa, ya, la), [u1, v0]], [V(xb, yb, lb), [u1, v1]], [V(xb, yb, -lb), [u0, v1]]];
     // de dentro, a esquerda de quem olha é Z negativo
     const ordem = V().subVectors(vs[1][0], vs[0][0]).cross(V().subVectors(vs[2][0], vs[0][0])).dot(nF) >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    T.trama = TRAMA.nada;
     for (const k of ordem) T.vert(vs[k][0], nF, 0xffffff, vs[k][1], 0.9);
+    T.trama = null;
   }
   // ---------- Coralba e luz de mapa no lado do navegador ----------
   const yPc = V(0.40, 0.917, 0).normalize(), nPc = V(0, 0, 1).cross(yPc);
@@ -978,9 +992,9 @@ export function criarCabine(P, luz = null) {
   gCor.placa(cCor.clone().addScaledVector(nCor, 0.0078), V(0, 0, 1), yCor, 0.164, 0.0615, [0, 0, 1, 1], 1);
 
   // ---------- malhas ----------
-  const matCabine = grao(new THREE.MeshBasicMaterial({ vertexColors: true }), 0.55);
-  const matTex = new THREE.MeshBasicMaterial({ vertexColors: true, map: atlas });
-  const matBrilho = materialBrilho();
+  const matCabine = texturizar(new THREE.MeshBasicMaterial({ vertexColors: true }));
+  const matTex = texturizar(new THREE.MeshBasicMaterial({ vertexColors: true, map: atlas }));
+  const matBrilho = texturizar(materialBrilho(), 0.3);
   const exposicao = 1.0;
   const corpo = new THREE.Mesh(M.geometria(lf, -h, exposicao, true, luz?.M), matCabine);
   const placas = new THREE.Mesh(T.geometria(lf, -h, exposicao, true, luz?.T), matTex);
@@ -990,7 +1004,7 @@ export function criarCabine(P, luz = null) {
   grupo.add(corpo, placas, brilho, telaCor);
 
   // ---------- volante (gira com a direção, luz da cena) ----------
-  const W = new Montador();
+  const W = new Montador(false, luzCabine, TRAMAS);
   const Rv = 0.175, prato = 0.065;
   W.geo(new THREE.TorusGeometry(Rv, 0.0162, 12, 64), new THREE.Matrix4().makeTranslation(0, 0, prato), COR.camurca, 1);
   // empunhaduras mais grossas e costura do aro
@@ -1014,7 +1028,7 @@ export function criarCabine(P, luz = null) {
   W.geo(new THREE.CylinderGeometry(0.044, 0.046, 0.034, 20).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, 0, 0.0), 0x141416, 1);
   W.geo(new THREE.CylinderGeometry(0.03, 0.03, 0.06, 12).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, 0, -0.045), COR.aco, 1);
   const gVol = W.geometria(0, 0, 1, false);
-  const matVol = grao(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.7);
+  const matVol = texturizar(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.6);
   const giro = new THREE.Group();
   giro.add(new THREE.Mesh(gVol, matVol));
   {

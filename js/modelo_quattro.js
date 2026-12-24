@@ -10,6 +10,7 @@
 // escapamento, rodas brancas de cinco raios e freios.
 
 import * as THREE from 'three';
+import { comPinturaPorDentro } from './trama.js';
 import { PARTES_QUATTRO, MEDIDAS_QUATTRO as MD } from './malha_quattro.js';
 import { geometriaPronta, juntar, M, texPneu, geoPneu } from './modelo.js';
 import { criarDetalhes } from './detalhes_quattro.js';
@@ -118,7 +119,7 @@ export function criarQuattro(P, envMap = null) {
   gCasca.setAttribute('color', gc.attributes.color);
   gCasca.setIndex(sub);
   gCasca.boundingSphere = gc.boundingSphere;
-  const casca = new THREE.Mesh(gCasca, new THREE.MeshLambertMaterial({ color: 0xb9b7ae, emissive: 0x5c5b55, vertexColors: true, side: THREE.BackSide }));
+  const casca = new THREE.Mesh(gCasca, comPinturaPorDentro(new THREE.MeshLambertMaterial({ color: 0xb9b7ae, emissive: 0x5c5b55, vertexColors: true, side: THREE.BackSide })));
   casca.position.copy(corpo.position);
   casca.renderOrder = 1;
   grupo.add(casca);

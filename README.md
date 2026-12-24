@@ -208,6 +208,15 @@ node ferramentas/assar_luz.mjs delta_integrale
 Precisa do playwright. Rode de novo sempre que a cabine de um carro mudar: se o número de
 vértices não bater com o arquivo, o jogo avisa no console e usa a luz simples de antes.
 
+## Texturas da cabine
+
+`js/trama.js` desenha, na hora de abrir o jogo, nove camadas de 256 x 256 que emendam nas bordas:
+plástico granulado, flocado, tecido, cinto, chapa pintada, plástico liso, kevlar, metal e uma de uso
+(manchas, riscos e poeira). Cada cor de peça tem o seu material na tabela `TRAMAS` de cada cabine, e
+`TRAMAS_BRILHO` nas peças brilhantes; a força do relevo, do brilho e do desgaste fica em `LISTA`.
+A luz assada continua valendo, porque a malha não muda. O desenho foi acertado a olho por fotos dos
+carros (Delta de fábrica, Audi do museu Petersen, Impreza da Prodrive), que não fazem parte do jogo.
+
 ## Comandos no toque
 
 - **Acelerador:** dedo na metade direita da tela. Quanto mais alto o dedo, mais

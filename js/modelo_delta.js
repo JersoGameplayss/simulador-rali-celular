@@ -11,6 +11,7 @@
 // ponteira do escapamento, rodas brancas e freios.
 
 import * as THREE from 'three';
+import { comPinturaPorDentro } from './trama.js';
 import { PARTES_DELTA, MEDIDAS_DELTA as MD } from './malha_delta.js';
 import { geometriaPronta, juntar, M, texPneu, geoPneu } from './modelo.js';
 import { contorno } from './pecas_carro.js';
@@ -120,7 +121,7 @@ export function criarDelta(P, envMap = null) {
   gCasca.setAttribute('color', gc.attributes.color);
   gCasca.setIndex(sub);
   gCasca.boundingSphere = gc.boundingSphere;
-  const casca = new THREE.Mesh(gCasca, new THREE.MeshLambertMaterial({ color: 0xb9b7ae, emissive: 0x5c5b55, vertexColors: true, side: THREE.BackSide }));
+  const casca = new THREE.Mesh(gCasca, comPinturaPorDentro(new THREE.MeshLambertMaterial({ color: 0xb9b7ae, emissive: 0x5c5b55, vertexColors: true, side: THREE.BackSide })));
   casca.position.copy(corpo.position);
   casca.renderOrder = 1;
   grupo.add(casca);

@@ -40,7 +40,8 @@
 
 import * as THREE from 'three';
 import { MEDIDAS_QUATTRO as MD } from './malha_quattro.js';
-import { Montador, gradeDaLuz, V, UM, rotulo, riscos, parafuso, grao, materialBrilho } from './cabine.js';
+import { Montador, gradeDaLuz, V, UM, rotulo, riscos, parafuso, texturizar, materialBrilho } from './cabine.js';
+import { TRAMA } from './trama.js';
 
 const RAD = Math.PI / 180;
 const ZP = -0.28;                                   // eixo do piloto
@@ -67,6 +68,13 @@ const COR = {
   aluminio: 0xa9adb3, aco: 0x6b6f75, cromo: 0xd6dade, vermelho: 0xb5141c, tecido: 0x3e3d3f, kevlar: 0xa8763a,
   creme: 0xcfc7ae, isolante: 0x74603a, amarelo: 0xd8c21a, couro: 0x4a4a4e, marrom: 0x3a2b25,
 };
+// de que é feita cada cor (o que não está aqui é plástico liso; na chapa, tinta; no que brilha, metal)
+const TRAMAS = {
+  [COR.feltro]: TRAMA.flocado, 0x77735f: TRAMA.flocado, [COR.tecido]: TRAMA.tecido, 0x5a5958: TRAMA.tecido, [COR.kevlar]: TRAMA.kevlar, [COR.isolante]: TRAMA.kevlar,
+  0xb08a3a: TRAMA.kevlar, [COR.aluminio]: TRAMA.metal, [COR.aco]: TRAMA.metal, [COR.creme]: TRAMA.liso, [COR.marrom]: TRAMA.liso, [COR.couro]: TRAMA.plastico,
+  0xc01a1e: TRAMA.cinto, [COR.amarelo]: TRAMA.cinto, [COR.branco]: TRAMA.pintura, [COR.gaiola]: TRAMA.pintura, [COR.vermelho]: TRAMA.pintura, [COR.borracha]: TRAMA.plastico,
+};
+const TRAMAS_BRILHO = { ...TRAMAS, [COR.cromo]: TRAMA.metal, 0x1c1c1e: TRAMA.liso, 0x121213: TRAMA.nada, 0xc8201c: TRAMA.nada };
 const ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // Luz que chega a um ponto da cabine: para-brisa, janelas dos lados, vidro de trás e a luz
@@ -567,10 +575,10 @@ export function criarCabineQuattro(P, luz = null) {
   gradeDaLuz(luz);
   const relacao = P.relacaoVolante || 6.5;
   const grupo = new THREE.Group();
-  const M = new Montador(false, luzQuattro);        // feltro, tecido, borracha e plástico (foscos, com grão)
-  const N = new Montador(false, luzQuattro);        // chapa pintada de branco (grão leve)
-  const T = new Montador(true, luzQuattro);         // peças com textura
-  const B = new Montador(false, luzQuattro);        // tinta e metal com brilho (gaiola, cromados)
+  const M = new Montador(false, luzQuattro, TRAMAS);        // feltro, tecido, borracha e plástico (foscos, com grão)
+  const N = new Montador(false, luzQuattro, {}, TRAMA.pintura);        // chapa pintada de branco (grão leve)
+  const T = new Montador(true, luzQuattro, {}, TRAMA.painel);         // peças com textura
+  const B = new Montador(false, luzQuattro, TRAMAS_BRILHO, TRAMA.metal);        // tinta e metal com brilho (gaiola, cromados)
   B.fino = false;
   const atlas = atlasQuattro();
   const eZ = V(0, 0, 1), eY = V(0, 1, 0), eX = V(1, 0, 0);
@@ -718,7 +726,7 @@ export function criarCabineQuattro(P, luz = null) {
     // apoio de pés do navegador: chapa de alumínio de furos grandes, com a borda de borracha à esquerda
     {
       const vA = V(0.62, 0.785, 0).normalize(), [ax, ay] = REG.pisante;
-      for (const k of [-1, 0, 1]) T.placa(V(-0.60, 0.40, 0.370).addScaledVector(vA, k * 0.140), eZ, vA, 0.300, 0.140, uvDe([ax, ay + (k === 0 ? 140 : 0), 300, 140]), -1);
+      for (const k of [-1, 0, 1]) T.com(TRAMA.metal).placa(V(-0.60, 0.40, 0.370).addScaledVector(vA, k * 0.140), eZ, vA, 0.300, 0.140, uvDe([ax, ay + (k === 0 ? 140 : 0), 300, 140]), -1);
       M.caixa(0.014, 0.420, 0.012, base(V(-0.603, 0.404, 0.214), eZ, vA), 0x0c0c0d, 0.004);
     }
     // extintor deitado atravessado na frente do banco do navegador (corpo vermelho, rótulo prateado)
@@ -798,8 +806,8 @@ export function criarCabineQuattro(P, luz = null) {
     // placas dos calcanhares: chapas pretas frisadas de beira de alumínio, elevadas sobre uma armação;
     // a de trás quase deitada e a da frente inclinada, embaixo dos pedais
     for (const z of [-0.400, -0.215]) {
-      T.placa(V(-0.680, 0.388, z), eZ, V(0.985, 0.174, 0), 0.165, 0.180, uvDe(REG.borracha), -1);
-      T.placa(V(-0.545, 0.426, z), eZ, V(0.819, 0.574, 0), 0.165, 0.100, uvDe(REG.borracha), -1);
+      T.com(TRAMA.liso).placa(V(-0.680, 0.388, z), eZ, V(0.985, 0.174, 0), 0.165, 0.180, uvDe(REG.borracha), -1);
+      T.com(TRAMA.liso).placa(V(-0.545, 0.426, z), eZ, V(0.819, 0.574, 0), 0.165, 0.100, uvDe(REG.borracha), -1);
     }
     M.caixa(0.27, 0.125, 0.36, em(-0.66, 0.3075, -0.3075), 0x141415, 0.004);
   }
@@ -872,7 +880,7 @@ export function criarCabineQuattro(P, luz = null) {
     }
     // travessa da frente e a tira de furos ovais que vai dela ao quadro do para-brisa
     B.barra([-1.077, 1.306, -0.512], [-1.077, 1.306, 0.512], 0.019, COR.gaiola, 10);
-    for (const s of [-1, 1]) T.placa(V(-1.036, 1.3145, s * 0.235), eZ, V(-0.979, -0.203, 0), 0.47, 0.084, uvDe([576, 608, 288, 52]), -1);
+    for (const s of [-1, 1]) T.com(TRAMA.metal).placa(V(-1.036, 1.3145, s * 0.235), eZ, V(-0.979, -0.203, 0), 0.47, 0.084, uvDe([576, 608, 288, 52]), -1);
     // arco principal e a diagonal (do alto do lado do piloto ao pé do lado do navegador)
     const arco = [[0.40, -0.645], [0.95, -0.640], [1.15, -0.600], [1.262, -0.550], [1.303, -0.47], [Y_TOPO, -0.26], [Y_TOPO, 0.26], [1.303, 0.47], [1.262, 0.550], [1.15, 0.600], [0.95, 0.640], [0.40, 0.645]];
     B.tubo(arco.map(([Y, Z]) => [xArco(Y), Y, Z]), rT, COR.gaiola, 72, 12);
@@ -915,7 +923,7 @@ export function criarCabineQuattro(P, luz = null) {
     M.geo(gb.fora, null, COR.kevlar);
     const E = (i) => EST_BANCO[i];
     // letreiro nas abas da cabeça
-    for (const s of [-1, 1]) { const eL = V(-0.64, 0.77, 0).normalize(); T.placa(V(-1.566 + dx, 1.113 + dy, zc + s * 0.1895), eL, V(-s * eL.y, s * eL.x, 0), 0.095, 0.021, uvDe(REG.recaro), -1); }
+    for (const s of [-1, 1]) { const eL = V(-0.64, 0.77, 0).normalize(); T.com(TRAMA.nada).placa(V(-1.566 + dx, 1.113 + dy, zc + s * 0.1895), eL, V(-s * eL.y, s * eL.x, 0), 0.095, 0.021, uvDe(REG.recaro), -1); }
     // cintos de ombro (com a ombreira amarela), descendo por trás até a traseira; cintos de quadril e a fivela
     for (const s of [-1, 1]) {
       const z = zc + s * 0.072, ptsF = [];
@@ -944,7 +952,7 @@ export function criarCabineQuattro(P, luz = null) {
     const xm = eY.clone().cross(nm).normalize().negate(), ym = nm.clone().cross(xm).normalize().negate();
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xm.clone().negate(), ym, nm));
     M.caixa(LE + 0.018, AE + 0.012, 0.022, new THREE.Matrix4().compose(c.clone().addScaledVector(nm, -0.014), q, UM), COR.preto, 0.009);
-    T.placa(c.clone(), xm.clone().negate(), ym, LE, AE, uvDe(REG.espelho), 0.85);
+    T.com(TRAMA.nada).placa(c.clone(), xm.clone().negate(), ym, LE, AE, uvDe(REG.espelho), 0.85);
     M.barra([c.x - 0.006, c.y + 0.026, 0], [-0.975, 1.320, 0], 0.007, COR.preto, 6);
     const vidroEsp = new THREE.Mesh(new THREE.PlaneGeometry(LE, AE), new THREE.MeshBasicMaterial({ color: 0xb4b8bc }));
     vidroEsp.position.set(lf + c.x, c.y - h, c.z).addScaledVector(nm, 0.0012);
@@ -955,10 +963,9 @@ export function criarCabineQuattro(P, luz = null) {
   }
 
   // ---------- malhas ----------
-  const matFosco = grao(new THREE.MeshBasicMaterial({ vertexColors: true }), 0.50);
-  const matPintado = grao(new THREE.MeshBasicMaterial({ vertexColors: true }), 0.07);
-  const matTex = new THREE.MeshBasicMaterial({ vertexColors: true, map: atlas });
-  const malhas = { M: [M, 1.0, matFosco], N: [N, 1.0, matPintado], T: [T, 1.0, matTex], B: [B, 1.25, materialBrilho()] };
+  const matFosco = texturizar(new THREE.MeshBasicMaterial({ vertexColors: true }));
+  const matTex = texturizar(new THREE.MeshBasicMaterial({ vertexColors: true, map: atlas }));
+  const malhas = { M: [M, 1.0, matFosco], N: [N, 1.0, matFosco], T: [T, 1.0, matTex], B: [B, 1.25, texturizar(materialBrilho(), 0.3)] };
   for (const [nome, [mont, exposicao, mat]] of Object.entries(malhas)) {
     const malha = new THREE.Mesh(mont.geometria(lf, -h, exposicao, true, luz?.[nome]), mat);
     malha.name = 'luz:' + nome;
@@ -968,7 +975,7 @@ export function criarCabineQuattro(P, luz = null) {
 
   // ---------- volante: aro grosso de couro, três raios chatos pretos, botão de buzina amarelo ----------
   // (o cubo fica 2,5 cm para dentro do plano do aro; o brilho acetinado não gira com o volante)
-  const W = new Montador(false, luzQuattro);
+  const W = new Montador(false, luzQuattro, TRAMAS);
   const Rr = R_VOL - 0.0155;
   W.geo(new THREE.TorusGeometry(Rr, 0.0155, 12, 72).scale(1, 1, 0.92), null, COR.couro, 1);
   for (const a of [0, Math.PI, -Math.PI / 2]) {
@@ -982,7 +989,7 @@ export function criarCabineQuattro(P, luz = null) {
   W.geo(new THREE.CylinderGeometry(0.046, 0.049, 0.020, 28).rotateX(Math.PI / 2), em(0, 0, -0.031), 0x242426, 1);
   W.geo(new THREE.TorusGeometry(0.0335, 0.0026, 6, 28), em(0, 0, -0.0205), 0x9a9da2, 1);
   const giro = new THREE.Group();
-  giro.add(new THREE.Mesh(W.geometria(0, 0, 1, false), materialCetim()));
+  giro.add(new THREE.Mesh(W.geometria(0, 0, 1, false), texturizar(materialCetim(), 0.6)));
   {
     const b = new THREE.CircleGeometry(0.031, 24);
     const [u0, v0, u1, v1] = uvDe(REG.buzina);

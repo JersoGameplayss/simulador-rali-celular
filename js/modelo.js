@@ -6,6 +6,7 @@
 // 4,34 x 1,69 x 1,405 m, entre-eixos 2,52 m.
 
 import * as THREE from 'three';
+import { comPinturaPorDentro } from './trama.js';
 import { PARTES } from './malha.js';
 
 const AZUL = 0x071664, PRETO = 0x0b0c0e;
@@ -186,7 +187,7 @@ export function criarImpreza(P, envMap = null) {
   if (gc.attributes.color) gCasca.setAttribute('color', gc.attributes.color);
   gCasca.setIndex(sub);
   gCasca.boundingSphere = gc.boundingSphere;
-  const casca = new THREE.Mesh(gCasca, new THREE.MeshLambertMaterial({ color: 0x1a3ab8, vertexColors: true, side: THREE.BackSide }));
+  const casca = new THREE.Mesh(gCasca, comPinturaPorDentro(new THREE.MeshLambertMaterial({ color: 0x1a3ab8, vertexColors: true, side: THREE.BackSide })));
   casca.position.copy(corpo.position);
   casca.renderOrder = 1;
   grupo.add(casca);
