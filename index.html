@@ -69,6 +69,7 @@
       <nav class="portas">
         <button type="button" class="porta" data-ir="garagem"><b>Garagem</b><span>Ver e trocar o carro</span></button>
         <button type="button" class="porta" data-ir="pistas"><b>Pistas</b><span id="porta-pista">Escolher o estágio</span></button>
+        <button type="button" class="porta" data-ir="amigos"><b>Com amigos</b><span id="porta-amigos">Sala, tempos e campeonato</span></button>
       </nav>
       <div class="menores">
         <button type="button" data-ir="ajustes">Ajustes</button>
@@ -109,6 +110,7 @@
         <button type="button" role="radio" class="pista" data-pista="grecia" aria-checked="false"><b>Serra sorteada</b><span>Grécia, cascalho estreito</span></button>
         <button type="button" role="radio" class="pista" data-pista="misto" aria-checked="true"><b>Asfalto e terra</b><span>Sorteada, com salto</span></button>
       </div>
+      <p id="trava-pista" hidden></p>
       <label class="caixa" id="linha-invertido"><input type="checkbox" id="invertido"> Sentido invertido</label>
       <div class="seletor" id="linha-semente">
         <label for="semente">Nº</label>
@@ -133,6 +135,11 @@
     </div>
     <p id="dica-girar" hidden>Arraste para girar o carro</p>
     <button type="button" id="largar" class="principal" disabled>Carregando…</button>
+  </div>
+  <div class="folha" data-painel="amigos" hidden>
+    <div class="cabeca"><button type="button" class="voltar" data-ir="inicio" aria-label="Voltar ao início"></button><h2 id="a-titulo">Com amigos</h2><div id="a-topo"></div></div>
+    <p id="a-recado" role="status" hidden></p>
+    <div id="a-corpo"></div>
   </div>
   <div class="folha" data-painel="ajustes" hidden>
     <div class="cabeca"><button type="button" class="voltar" data-ir="inicio" aria-label="Voltar ao início"></button><h2>Ajustes</h2></div>
@@ -209,6 +216,7 @@
 <section id="pausa" class="tela" hidden>
   <div class="cartao estreito">
     <h2>Pausado</h2>
+    <p id="p-relogio" class="info" hidden>Na sala o relógio continua correndo.</p>
     <button id="continuar" class="principal">Continuar</button>
     <button id="p-recolocar" class="secundario">Voltar à estrada</button>
     <button id="p-reiniciar" class="secundario">Reiniciar o estágio</button>
@@ -230,6 +238,7 @@
     <h2>Chegada</h2>
     <p id="tempo-final" class="tempo">0:00.0</p>
     <p id="resumo-final" class="info"></p>
+    <div id="c-sala" hidden></div>
     <button id="c-repetir" class="principal">Correr de novo</button>
     <button id="c-proximo" class="secundario">Próximo estágio</button>
     <button id="c-telemetria" class="secundario baixar" hidden>Baixar telemetria (CSV)</button>

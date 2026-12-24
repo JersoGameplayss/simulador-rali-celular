@@ -148,10 +148,56 @@ input[type=range] { width: 100%; height: 44px; accent-color: var(--amarelo); }
 .grade p { margin: 0; }
 .grade label { display: block; font-size: 14px; color: var(--suave); margin-bottom: 2px; }
 .grade select { width: 100%; }
+/* ---------- com amigos ---------- */
+#menu[data-vista=amigos] #palco { background: rgba(9, 12, 18, 0.82); }
+#a-topo { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+.a-estado { font-size: 14px; color: var(--suave); }
+#a-recado { margin: 0 0 8px; padding: 6px 12px; border-radius: 10px; background: rgba(48, 72, 128, 0.92); font-weight: 600; font-size: 15px; }
+#trava-pista { margin: 6px 2px 0; font-size: 13px; color: var(--suave); }
+#menu button:disabled:not(.principal), #semente:disabled { opacity: 0.45; }
+#menu .pista[aria-checked=true]:disabled { opacity: 1; }
+#a-corpo { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 10px 26px; }
+.a-coluna { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 2px 4px; }
+.a-coluna > * { flex: none; }
+.a-coluna h3 { margin: 4px 0 0; font: 700 21px/1.1 'Saira Condensed', 'Arial Narrow', sans-serif; }
+.a-coluna .info { margin: 0; }
+.a-coluna .principal { margin: 0; }
+.a-coluna .segmentado { align-self: flex-start; max-width: 100%; }
+.a-coluna label { font-size: 14px; color: var(--suave); }
+.a-coluna input { width: 100%; height: 46px; padding: 0 14px; font: 600 18px 'Saira', sans-serif; color: var(--tinta);
+  background: rgba(255, 255, 255, 0.1); border: 2px solid rgba(255, 255, 255, 0.25); border-radius: 10px; -webkit-user-select: text; user-select: text; }
+.a-coluna input::placeholder { color: rgba(185, 196, 221, 0.6); font-weight: 400; }
+.a-linha { display: flex; gap: 10px; }
+.a-linha > * { flex: 1; }
+.a-meio { flex: 1; padding: 0 4px 0 0; }
+.a-pe > * { min-height: 50px; }
+.a-regras p { margin: 0 0 4px; color: var(--suave); font-size: 15px; }
+.a-etapa { padding: 6px 14px 7px; }
+.a-opcoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.a-opcoes button { min-height: 44px; padding: 0 14px; border-radius: 10px; background: rgba(28, 41, 72, 0.88); font-weight: 600; }
+.a-etapas { list-style: none; margin: 0; padding: 0; }
+.a-etapas li { display: flex; align-items: center; gap: 6px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.a-etapas span { flex: 1; }
+.a-tabela { width: 100%; border-collapse: collapse; font-size: 16px; }
+.a-tabela td { padding: 6px 8px; border-top: 1px solid rgba(255, 255, 255, 0.1); overflow-wrap: anywhere; }
+.a-tabela td:first-child { width: 30px; font: 800 21px 'Saira Condensed', sans-serif; }
+.a-tabela td:nth-child(n+3) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.a-tabela small { display: block; font-size: 12px; line-height: 1.2; color: var(--suave); }
+.a-tabela .eu { background: rgba(242, 194, 0, 0.16); }
+.a-frase { margin: 0 0 8px; font-weight: 600; }
+/* chegada na sala: botões de um lado, tabela do outro */
+#chegada.com-sala .cartao { width: min(760px, 100%); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-content: start; column-gap: 24px; }
+#chegada.com-sala .cartao > * { grid-column: 1; }
+#chegada.com-sala #c-sala { grid-column: 2; grid-row: 1 / 9; overflow-y: auto; touch-action: pan-y; max-height: 74cqh; }
+
 /* tela mais alta que larga (computador ou painel ao lado do chat): carro em cima, botões embaixo */
 @container jogo (max-aspect-ratio: 1/1) {
   #menu { grid-template: minmax(34cqh, 1fr) auto auto / minmax(0, 1fr); row-gap: 14px; }
   #menu-pe { grid-area: 2 / 1; }
+  #a-corpo { grid-template-columns: minmax(0, 1fr); overflow-y: auto; touch-action: pan-y; }
+  .a-coluna { overflow: visible; }
+  #chegada.com-sala .cartao { grid-template-columns: minmax(0, 1fr); }
+  #chegada.com-sala #c-sala { grid-column: 1; grid-row: auto; max-height: none; }
   #menu-lado { grid-area: 3 / 1; max-height: 52cqh; }
   .folha { grid-area: 1 / 1 / 4 / 2; }
   #palco::before { background: linear-gradient(0deg, rgba(9, 12, 18, 0.96) 0, rgba(9, 12, 18, 0.80) 46%, rgba(9, 12, 18, 0) 68%); }
@@ -178,13 +224,19 @@ input[type=range] { width: 100%; height: 44px; accent-color: var(--amarelo); }
   .lista { gap: 5px; }
   .pista { padding: 3px 14px 4px; }
   #linha-invertido, #linha-semente { margin-top: 3px; }
+  #menu h1 { margin-bottom: 8px; }
+  .portas { gap: 7px; }
+  .porta span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .porta { padding: 7px 16px 8px; }
+  .porta b { font-size: 28px; }
 }
 /* Safari deitado com as barras à mostra: pouca altura */
 @container jogo (max-height: 350px) and (min-aspect-ratio: 1/1) {
   #menu { padding-top: calc(8px + var(--sa-t)); padding-bottom: calc(8px + var(--sa-b)); }
   #menu h1 { font-size: 22px; margin-bottom: 8px; }
-  .porta { padding: 7px 16px 9px; }
-  .porta b { font-size: 29px; }
+  .portas { gap: 6px; }
+  .porta { padding: 5px 16px 6px; }
+  .porta b { font-size: 24px; }
   #menu-pe .principal { min-height: 52px; }
   .carro { padding: 5px 14px 6px; }
   .carro img { height: 46px; margin-bottom: 0; }

@@ -12,6 +12,9 @@ import { Telemetria } from './telemetria.js';
 import { gerarNotas, Copiloto } from './copiloto.js';
 import { Giro } from './giro.js';
 import { desenharMapa } from './mapa.js';
+import { CONFIG_SALA } from './sala_config.js';
+import { codigoPista, lerPista, fmtMs, PENA_VOLTA } from './sala.js';
+import { criarAmigos } from './amigos.js';
 
 {
   const $ = (id) => document.getElementById(id);
@@ -119,6 +122,7 @@ import { desenharMapa } from './mapa.js';
     const b = $('largar');
     b.disabled = preparando.carro || preparando.estagio;
     b.textContent = b.disabled ? 'Carregando…' : 'Largar';
+    amigos.mostrar();
   }
   function pedirEstagio() {
     salvar();
@@ -133,6 +137,7 @@ import { desenharMapa } from './mapa.js';
     n = Math.max(1, Math.min(99999, Math.round(Number(n) || 1)));
     aj.semente = n; $('semente').value = String(n);
     pedirEstagio();
+    amigos.pistaEscolhida();
   }
   // Estradas de verdade (dados/estagios/*.json): baixadas uma vez por sessão
   const estradas = new Map();
@@ -321,6 +326,8 @@ import { desenharMapa } from './mapa.js';
     }, 1500);
   }
   function largar() {
+    // na sala, a largada pode não valer (tentativa única já usada, especial trocada)
+    if (!amigos.aoLargar(!!jogo.est && ehReal() === !!jogo.est.real)) { irMenu(); ir('amigos'); return; }
     ligarGiro();
     som.iniciar();
     som.pausar(false);
@@ -330,7 +337,7 @@ import { desenharMapa } from './mapa.js';
     }
     colocarNaLargada();
     telemetria.limpar();
-    jogo.tempo = 0; jogo.recolocacoes = 0; jogo.velMax = 0; jogo.acumulador = 0; jogo.preso = 0;
+    jogo.tempo = 0; jogo.recolocacoes = 0; jogo.velMax = 0; jogo.acumulador = 0; jogo.preso = 0; jogo.parciais = 0;
     jogo.copiloto.reiniciar(jogo.s);
     jogo.estado = 'contagem'; jogo.contagem = 3.6;
     mostrarTela(null);
@@ -346,6 +353,7 @@ import { desenharMapa } from './mapa.js';
   function pausar() {
     if (jogo.estado !== 'correndo' && jogo.estado !== 'contagem') return;
     jogo.estadoAntes = jogo.estado; jogo.estado = 'pausa';
+    jogo.pausadoEm = Date.now();
     som.pausar(true);
     try { speechSynthesis?.cancel(); } catch { /* sem voz */ }
     mostrarTela('pausa');
@@ -353,6 +361,8 @@ import { desenharMapa } from './mapa.js';
   }
   function continuar() {
     if (jogo.estado !== 'pausa') return;
+    // na sala o relógio não para na pausa: vale a hora do aparelho, que segue com a tela apagada
+    if (amigos.emDisputa && jogo.estadoAntes === 'correndo') jogo.tempo += Math.max(0, Date.now() - jogo.pausadoEm) / 1000;
     jogo.estado = jogo.estadoAntes || 'correndo'; jogo.acumulador = 0;
     som.pausar(false);
     mostrarTela(null);
@@ -363,6 +373,8 @@ import { desenharMapa } from './mapa.js';
     try { speechSynthesis?.cancel(); } catch { /* sem voz */ }
     colocarNaLargada();
     mostrarTela('menu');
+    $('toque').hidden = true;
+    amigos.noMenu();
     if (imagem.garagem) imagem.garagem.luz = 0;
     $('largar').focus({ preventScroll: true });
   }
@@ -375,7 +387,9 @@ import { desenharMapa } from './mapa.js';
     jogo.recolocacoes++; jogo.preso = 0;
     jogo.copiloto.reiniciar(s);
     imagem.cam.iniciada = false;
-    aviso(automatico ? 'Carro preso: de volta à estrada' : 'De volta à estrada');
+    const pena = amigos.emDisputa ? ` (+${PENA_VOLTA} s)` : '';
+    if (pena) jogo.tempo += PENA_VOLTA;
+    aviso((automatico ? 'Carro preso: de volta à estrada' : 'De volta à estrada') + pena);
   }
   let avisoT = 0;
   function aviso(txt, seg = 1.8) {
@@ -392,11 +406,9 @@ import { desenharMapa } from './mapa.js';
     $('resumo-final').textContent = `${est.real ? est.nome : est.nome ? est.nome + ' (Grécia ' + aj.semente + ')' : 'Estágio ' + aj.semente} · média ${media.toFixed(1).replace('.', ',')} km/h · máxima ${Math.round(jogo.velMax)} km/h` +
       (jogo.recolocacoes ? ` · ${jogo.recolocacoes} volta(s) à estrada` : '');
     $('c-aviso').textContent = '';
+    amigos.aoChegar(Math.round(jogo.tempoFinal * 1000), jogo.recolocacoes);
   }
-  const fmtTempo = (t) => {
-    const m = Math.floor(t / 60), s = t - m * 60;
-    return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
-  };
+  const fmtTempo = (t, casas = 3) => fmtMs(t * 1000, casas);
 
   // ---------- telemetria ----------
   function dataLocal() {
@@ -506,7 +518,7 @@ import { desenharMapa } from './mapa.js';
     $('marcha').textContent = NOME_MARCHA(c.caixa.marcha);
     $('giro-num').textContent = `${Math.round(c.rpm / 10) * 10} rpm · turbo ${Math.round(c.motor.boost * 100)}%`;
     const t = jogo.estado === 'chegada' ? jogo.tempoFinal : jogo.tempo;
-    $('cronometro').textContent = fmtTempo(t);
+    $('cronometro').textContent = fmtTempo(t, jogo.estado === 'chegada' ? 3 : 1);
     const prog = Math.max(0, Math.min(1, (jogo.s - est.inicio) / (est.fim - est.inicio)));
     $('progresso-barra').style.width = (prog * 100).toFixed(1) + '%';
     $('restante').textContent = `faltam ${fmtKm(Math.max(0, est.fim - jogo.s))} · ${SUP_CURTA[c.rodas[0].sup] || ''}`;
@@ -598,9 +610,15 @@ import { desenharMapa } from './mapa.js';
       const longe = Math.abs(jogo.d) > jogo.est.larg[Math.floor(Math.max(0, Math.min(jogo.est.n - 1, jogo.s)))] / 2 + 28;
       if (c.ey.y < 0.3 || longe) jogo.preso += dt; else jogo.preso = 0;
       if (jogo.preso > 3) recolocar(true);
+      // parciais a cada quarto da especial
+      const est = jogo.est;
+      if (jogo.parciais < 3 && jogo.s >= est.inicio + (est.fim - est.inicio) * (jogo.parciais + 1) / 4) {
+        jogo.parciais++;
+        amigos.parcial(Math.round(jogo.tempo * 1000));
+      }
     } else if (jogo.estado === 'chegada') {
       jogo.chegadaT += dt;
-      if (jogo.chegadaT > 1.2 && $('chegada').hidden) { mostrarTela('chegada'); $('c-repetir').focus(); }
+      if (jogo.chegadaT > 1.2 && $('chegada').hidden) { mostrarTela('chegada'); $('chegada').querySelector('.cartao').scrollTop = 0; $('c-repetir').focus({ preventScroll: true }); }
     }
     if (avisoRe) { avisoRe = false; aviso('Ré: o freio anda para trás, o acelerador volta à 1ª', 2.2); }
     orientar();
@@ -741,14 +759,15 @@ import { desenharMapa } from './mapa.js';
   $('c-repetir').addEventListener('click', largar);
   // próximo: nas estradas de verdade, o sentido invertido e depois a outra estrada
   $('c-proximo').addEventListener('click', () => {
+    if (amigos.proximaEtapa()) { irMenu(); return; }
     if (ehReal()) {
       if (!aj.invertido) aj.invertido = 1;
       else { aj.invertido = 0; aj.estrada = REAIS[(REAIS.indexOf(aj.estrada) + 1) % REAIS.length]; }
-      aplicarAjustes(); pedirEstagio();
+      aplicarAjustes(); pedirEstagio(); amigos.pistaEscolhida();
     } else trocarSemente(aj.semente + 1);
     irMenu();
   });
-  $('c-menu').addEventListener('click', irMenu);
+  $('c-menu').addEventListener('click', () => { irMenu(); if (amigos.naSala) ir('amigos'); });
   $('p-telemetria').addEventListener('click', () => baixarTelemetria({ set textContent(t) { aviso(t); } }));
   $('c-telemetria').addEventListener('click', () => baixarTelemetria($('c-aviso')));
   for (const b of document.querySelectorAll('[data-cambio]')) {
@@ -768,7 +787,7 @@ import { desenharMapa } from './mapa.js';
       if (p === pistaAtual()) return;
       aj.regiao = p === 'misto' || TREINOS[p] ? p : 'grecia';
       if (aj.regiao === 'grecia') aj.estrada = p === 'grecia' ? 'gerado' : p;
-      aplicarAjustes(); pedirEstagio();
+      aplicarAjustes(); pedirEstagio(); amigos.pistaEscolhida();
     });
   }
   for (const b of document.querySelectorAll('[data-ir]')) {
@@ -779,7 +798,7 @@ import { desenharMapa } from './mapa.js';
       (vista === 'inicio' ? document.querySelector(`#menu [data-ir="${de}"]`) : document.querySelector(`[data-painel="${vista}"] .voltar`))?.focus({ preventScroll: true });
     });
   }
-  $('invertido').addEventListener('change', () => { aj.invertido = $('invertido').checked ? 1 : 0; aplicarAjustes(); pedirEstagio(); });
+  $('invertido').addEventListener('change', () => { aj.invertido = $('invertido').checked ? 1 : 0; aplicarAjustes(); pedirEstagio(); amigos.pistaEscolhida(); });
   for (const b of document.querySelectorAll('[data-nivelar]')) {
     b.addEventListener('click', () => {
       aj.nivelar = aj.nivelar ? 0 : 1;
@@ -840,9 +859,27 @@ import { desenharMapa } from './mapa.js';
     if (meu === pedidoCarro) { trocandoCarro = false; preparando.carro = false; atualizarLargar(); }
   }
 
+  // ---------- sala com amigos ----------
+  const amigos = criarAmigos({
+    config: CONFIG_SALA, carros: CARROS, endereco: ENDERECO, aviso,
+    noMenu: () => jogo.estado === 'menu',
+    pronta: () => !preparando.carro && !preparando.estagio,
+    carro: () => dados?.idCarro || aj.carro,
+    pista: () => codigoPista(aj),
+    escolherPista(cod, montar = true) {
+      const p = lerPista(cod);
+      if (!p || cod === codigoPista(aj)) return;
+      Object.assign(aj, p);
+      mostrarAjustes();
+      if (montar) { aplicarAjustes(); pedirEstagio(); }
+    },
+    ir, largar,
+  });
+
   // ---------- início ----------
   async function iniciar(hot) {
     carregarAjustes(hot);
+    amigos.iniciar();
     mostrarAjustes();
     window.claude?.hot?.snapshot?.(() => ({ aj }));
     imagem = new Imagem($('tela'), aj.qualidade);
@@ -868,6 +905,7 @@ import { desenharMapa } from './mapa.js';
     requestAnimationFrame(quadro);
     // as letras da parede e do mapa usam a fonte do jogo: refaz quando ela chega
     document.fonts?.load('800 100px "Saira Condensed"', 'GRUPO').then(() => { imagem.garagem?.pintar(); refazerMenu(); }).catch(() => {});
+    if (amigos.convidado) ir('amigos');     // abriu por um convite (?sala=...)
     await pintar();
     await montarEstagio();
     // download da telemetria: pelo Claude, ou link comum fora dele
@@ -876,7 +914,7 @@ import { desenharMapa } from './mapa.js';
       mostrarBotoesBaixar(!!downloads);
     } else mostrarBotoesBaixar(true);
   }
-  window.__rali = { jogo, telemetria, giro, entrada };
+  window.__rali = { amigos, jogo, telemetria, giro, entrada };
   const hot = window.claude?.hot;
   if (hot?.ready) hot.ready((d) => iniciar(d)); else iniciar(hot?.data ?? {});
 }

@@ -44,6 +44,22 @@ mostra a ficha do carro de verdade; **Pistas** mostra o mapa, com o relevo real 
 estradas de verdade, e o perfil de altitude; **Ajustes** e **Comandos** têm o resto.
 A cena da garagem está em `js/garagem.js` e o mapa em `js/mapa.js`.
 
+## Sala com amigos
+
+**Com amigos**, no menu: quem cria a sala recebe um código de 4 letras; os outros entram com ele. Cada um corre no
+próprio celular, na hora que quiser, e a tabela mostra o melhor tempo de cada um, no geral e por carro.
+
+- **Relógio:** na sala a pausa não para o tempo, cada volta à estrada soma 10 s e o tempo vale em milésimos.
+- **Parciais:** a cada quarto da especial aparece a diferença para o líder.
+- **Campeonato:** até 8 etapas, pontos do WRC (25, 17, 15, 12, 10, 8, 6, 4, 2, 1), bônus de 5 a 1 na última etapa
+  (opcional), classificação geral, por grupo ou por carro, e tentativas livres ou uma só.
+- **Sem internet:** o tempo fica no celular e é enviado quando a conexão volta.
+
+Os dados ficam no Firebase Realtime Database, pela API REST (`js/sala.js`; as telas estão em `js/amigos.js`). O projeto
+é o de `js/sala_config.js` e as regras do banco são as de `ferramentas/regras_sala.json`: cada pessoa só grava o próprio
+tempo, e só se for melhor. O jogo não confere se o tempo foi mesmo corrido, então serve para amigos, não para um ranking
+público. Se a física ou uma especial mudar, some 1 em `VERSAO_TEMPOS` para não misturar tempos.
+
 ## Estágios
 
 - **Treino (cascalho):** uns 3,2 km de curvas emendadas, sem reta no meio, para os dois lados,

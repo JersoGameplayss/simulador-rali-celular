@@ -1,0 +1,61 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "salas": {
+      "$cod": {
+        ".read": "auth != null",
+        ".validate": "$cod.length == 4 && $cod.matches(/^[A-Z0-9]+$/)",
+        "dono": {
+          ".write": "auth != null && !data.exists() && newData.val() === auth.uid"
+        },
+        "escolha": {
+          ".write": "auth != null && newData.parent().child('dono').val() === auth.uid",
+          ".validate": "newData.isString() && newData.val().length <= 40 && newData.val().matches(/^[a-z0-9_]+$/)"
+        },
+        "camp": {
+          ".write": "auth != null && newData.parent().child('dono').val() === auth.uid",
+          ".validate": "newData.hasChildren(['id', 'etapas', 'cat', 'tent', 'bonus'])",
+          "id": { ".validate": "newData.isString() && newData.val().length == 4 && newData.val().matches(/^[A-Z0-9]+$/)" },
+          "etapas": { ".validate": "newData.isString() && newData.val().length <= 400 && newData.val().matches(/^[a-z0-9_,]+$/)" },
+          "cat": { ".validate": "newData.val() === 'geral' || newData.val() === 'grupo' || newData.val() === 'carro'" },
+          "tent": { ".validate": "newData.val() === 0 || newData.val() === 1" },
+          "bonus": { ".validate": "newData.val() === 0 || newData.val() === 1" },
+          "$outro": { ".validate": false }
+        },
+        "jogadores": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && newData.exists() && newData.parent().parent().child('dono').exists()",
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16"
+          }
+        },
+        "largadas": {
+          "$chave": {
+            "$carro": {
+              "$uid": {
+                ".write": "auth != null && auth.uid === $uid && !data.exists() && root.child('salas/' + $cod + '/dono').exists()",
+                ".validate": "newData.val() === now && $chave.length <= 60 && $carro.length <= 30"
+              }
+            }
+          }
+        },
+        "tempos": {
+          "$chave": {
+            "$carro": {
+              "$uid": {
+                ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child('salas/' + $cod + '/dono').exists() && (!data.exists() || (newData.child('t').val() < data.child('t').val() && !(root.child('salas/' + $cod + '/camp/tent').val() === 1 && $chave.contains('-' + root.child('salas/' + $cod + '/camp/id').val() + '-'))))",
+                ".validate": "newData.hasChildren(['t', 'p', 's', 'em']) && $chave.length <= 60 && $carro.length <= 30",
+                "t": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 30000 && newData.val() <= 7200000" },
+                "p": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
+                "s": { ".validate": "newData.isString() && newData.val().length <= 40" },
+                "em": { ".validate": "newData.val() === now" },
+                "$outro": { ".validate": false }
+              }
+            }
+          }
+        },
+        "$outro": { ".validate": false }
+      }
+    }
+  }
+}
