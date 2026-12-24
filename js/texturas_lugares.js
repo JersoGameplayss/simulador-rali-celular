@@ -85,22 +85,25 @@ function pinheiroBravo(ctx, x0, w, h, r) {
   }
 }
 
-// Carvalho-alvarinho: tronco curto e copa larga e cheia, verde-clara de primavera
+// Carvalho-alvarinho: tronco curto que se abre em galhos grossos e copa larga, feita de massas de folhagem com sombra
+// entre elas, verde-clara de primavera (o cartão é largo: aqui tudo vai um pouco estreito)
 function carvalho(ctx, x0, w, h, r) {
-  const cx = x0 + w / 2, bolos = [], N = 52;
-  tronco(ctx, cx, h, h * 0.42, w * 0.05, w * 0.022, '#54483c');
+  const cx = x0 + w / 2, cy = h * 0.44, bolos = [], C = [84, 108, 46];
+  tronco(ctx, cx, h, h * 0.5, w * 0.03, w * 0.017, '#54483c');
   ctx.strokeStyle = '#4b4036'; ctx.lineCap = 'round';
-  for (let k = 0; k < 7; k++) { const y = h * (0.74 - 0.3 * r()), lado = k % 2 ? 1 : -1, l = w * (0.14 + r() * 0.16); ctx.lineWidth = 3 + r() * 2; ctx.beginPath(); ctx.moveTo(cx, y); ctx.quadraticCurveTo(cx + lado * l * 0.5, y - h * 0.03, cx + lado * l, y - h * (0.08 + r() * 0.06)); ctx.stroke(); }
-  const C = [84, 108, 46];
-  for (let k = 0; k < N; k++) {
-    const t = k / (N - 1), perfil = Math.pow(Math.sin(Math.PI * (0.18 + 0.72 * t)), 0.55), u = (r() + r() - 1) * 0.92;
-    bolos.push([cx + u * w * 0.36 * perfil, h * (0.8 - 0.67 * t) + (r() - 0.5) * h * 0.05, w * (0.1 + r() * 0.07), h * (0.04 + r() * 0.028), t]);
+  for (let k = 0; k < 9; k++) { const y = h * (0.78 - 0.18 * r()), lado = k % 2 ? 1 : -1, l = w * (0.16 + r() * 0.15); ctx.lineWidth = 2 + r() * 2.2; ctx.beginPath(); ctx.moveTo(cx, y); ctx.quadraticCurveTo(cx + lado * l * 0.45, y - h * 0.05, cx + lado * l, y - h * (0.12 + r() * 0.08)); ctx.stroke(); }
+  for (let m = 0; m < 30; m++) {                               // 15 massas em volta da copa e 15 no miolo
+    const fora = m < 15, a = fora ? (m + r() * 0.7) / 15 * Math.PI * 2 : r() * Math.PI * 2, d = fora ? 0.72 + r() * 0.26 : Math.sqrt(r()) * 0.66, R = fora ? 0.75 + r() * 0.5 : 1.1;
+    const mx = cx + Math.cos(a) * d * w * 0.35, my = cy + Math.sin(a) * d * h * (Math.sin(a) > 0 ? 0.27 : 0.35);
+    for (let k = 0; k < 6; k++) {
+      const b = r() * Math.PI * 2, q = Math.sqrt(r()), x = mx + Math.cos(b) * q * w * 0.085 * R, y = my + Math.sin(b) * q * h * 0.045 * R;
+      bolos.push([x, y, w * (0.045 + r() * 0.032), h * (0.026 + r() * 0.018), Math.min(1, Math.max(0, 0.52 - 0.6 * (y - cy) / (h * 0.36) - 0.3 * (y - my) / (h * 0.05)))]);
+    }
   }
-  folhagem(ctx, r, bolos, C, [1.5, 1.42, 1.15], 210);
-  for (let q = 0; q < 2000; q++) {                             // folhas soltas por cima, que desmancham o contorno dos tufos
-    const t = r(), perfil = Math.pow(Math.sin(Math.PI * (0.16 + 0.74 * t)), 0.5), u = (r() * 2 - 1), px = cx + u * w * 0.42 * perfil, py = h * (0.84 - 0.74 * t) + (r() - 0.5) * h * 0.03;
-    const luz = (0.5 + 0.55 * t - 0.16 * u) * (0.7 + 0.6 * r());
-    ctx.fillStyle = corRGBA(C[0] * luz * 1.12, C[1] * luz * 1.08, C[2] * luz, 0.96); ctx.beginPath(); ctx.ellipse(px, py, 1.6 + r() * 2, 1 + r() * 1.4, r() * 3, 0, Math.PI * 2); ctx.fill();
+  folhagem(ctx, r, bolos, C, [1.5, 1.42, 1.15], 80);
+  for (let q = 0; q < 1800; q++) {                             // folhas soltas na borda dos tufos, que desmancham o contorno
+    const [bx, by, rx, ry, t] = bolos[Math.floor(r() * bolos.length)], a = r() * Math.PI * 2, d = 0.75 + 0.55 * r(), luz = (0.52 + 0.5 * t - 0.14 * Math.cos(a) - 0.16 * Math.sin(a)) * (0.7 + 0.6 * r());
+    ctx.fillStyle = corRGBA(C[0] * luz * 1.12, C[1] * luz * 1.08, C[2] * luz, 0.96); ctx.beginPath(); ctx.ellipse(bx + Math.cos(a) * rx * d, by + Math.sin(a) * ry * d, 1.3 + r() * 1.7, 1 + r() * 1.4, r() * 3, 0, Math.PI * 2); ctx.fill();
   }
 }
 

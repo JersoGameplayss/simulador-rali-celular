@@ -194,9 +194,9 @@ function plantasFafe(im, est) {
     const talhao = ruido2(x / 260, z / 260, 53) + 0.35 * ruido2(x / 60, z / 60, 54);
     const e = h > 7 && talhao > 0 ? (r() < 0.88 ? 0 : 1) : h > 4.5 && talhao > -0.35 ? (r() < 0.8 ? 1 : 2) : r() < 0.72 ? 2 : 1;
     const escala = h * [1.06, 1.08, 1.12][e];
-    return [e, e === 2 ? Math.min(escala, (fora + 1.2) * 2.6) : escala, est.naMata(x, z) && fora > 14 ? 0 : Math.min(h * 0.2, 2.6)];
+    return [e, e === 2 ? Math.min(escala, (fora + 1.2) * 2.1) : escala, est.naMata(x, z) && fora > 14 ? 0 : Math.min(h * 0.2, 2.6)];
   }, (x, z) => (est.naMata(x, z) ? 1 : 0));
-  return im._malhasPlantas(esp, capim, pedras, { colunas: 6, baixas: [4, 5], larg: [0.5, 0.5, 0.56, 0.5, 0.5, 0.66], recorte: [[0.55, 1], [0.8, 1], [0.7, 1], [0.92, 0.8, 0.26], [0.95, 1, 0.27], [0.9, 0.72, 0.25]], tom: [1.12, 1.05, 0.96] });
+  return im._malhasPlantas(esp, capim, pedras, { colunas: 6, baixas: [4, 5], larg: [0.5, 0.5, 0.74, 0.5, 0.5, 0.66], recorte: [[0.55, 1], [0.8, 1], [0.86, 1, 0.93], [0.92, 0.8, 0.26], [0.95, 1, 0.27], [0.9, 0.72, 0.25]], tom: [1.12, 1.05, 0.96] });
 }
 
 // ---------- Islândia ----------

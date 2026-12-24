@@ -252,16 +252,28 @@ export class Imagem {
           // mistura de duas escalas da grama, para a repetição não aparecer
           vec3 mac = texture2D( mapaMacro, vMapUv * 0.037 ).rgb;
           vec3 mac2 = texture2D( mapaMacro, vMapUv * 0.0071 + vec2( 0.31, 0.57 ) ).rgb;
-          vec4 corGrama = mix( texture2D( map, vMapUv ), texture2D( map, vMapUv * 0.37 + vec2( 0.13, 0.71 ) ), smoothstep( 0.35, 0.65, mac.b ) );
+          vec2 uv2 = vMapUv * 0.37 + vec2( 0.13, 0.71 );
+          float escala = smoothstep( 0.35, 0.65, mac.b ), dl = length( vViewPosition );
+          // lisoLonge (Islândia): a segunda leitura muda de tamanho com a distância. De perto é miúda (o grão do musgo e do
+          // gramado), no meio a ampliada e, de longe, as manchas da encosta; o peso é zero em cada troca
+          if ( lisoLonge > 0.0 ) {
+            if ( dl < 26.0 ) uv2 = vMapUv * 3.7 + vec2( 0.4, 0.2 ); else if ( dl > 110.0 ) uv2 = mat2( 0.8, -0.6, 0.6, 0.8 ) * vMapUv * 0.066 + mac2.rg * 0.6;
+            escala *= smoothstep( 26.0, 50.0, dl ) * ( 1.0 - smoothstep( 80.0, 110.0, dl ) );
+          }
+          vec4 segunda = texture2D( map, uv2 );
+          vec4 corGrama = mix( texture2D( map, vMapUv ), segunda, escala );
           float seco = smoothstep( 0.5, 0.8, mac2.b * 0.7 + mac.g * 0.3 );
           corGrama.rgb *= mix( vec3( 1.0 ), fatorSeco, seco );
           vec4 corTerra = texture2D( mapaTerra, vMapUv * 0.8 );
           float brilho = mix( 0.84, 1.12, mac.r * 0.6 + mac2.g * 0.4 );
           float mt = clamp( vMistura, 0.0, 1.0 );
-          // mistura negativa: capim liso (a textura perde o contraste; no campo da Islândia não há fresta de musgo)
-          corGrama.rgb = mix( corGrama.rgb, mediaGrama, 0.72 * clamp( -vMistura, 0.0, 1.0 ) );
-          // lisoLonge: de longe o musgo também alisa, senão a textura repetida vira trama no morro
-          if ( lisoLonge > 0.0 ) corGrama.rgb = mix( corGrama.rgb, mediaGrama, lisoLonge * smoothstep( 90.0, 420.0, length( vViewPosition ) ) );
+          if ( lisoLonge > 0.0 ) {
+            // mistura negativa: gramado, sem as frestas do musgo; de longe tudo alisa, senão a textura repetida vira trama no morro
+            float gramado = clamp( -1.4 * vMistura, 0.0, 1.0 );
+            corGrama.rgb = mix( corGrama.rgb, mediaGrama, 0.7 * gramado );
+            corGrama.rgb *= mix( vec3( 1.0 ), segunda.rgb / mediaGrama, ( 1.0 - smoothstep( 8.0, 26.0, dl ) ) * ( 0.45 + 0.15 * gramado ) );
+            corGrama.rgb = mix( corGrama.rgb, mediaGrama, lisoLonge * smoothstep( 90.0, 420.0, dl ) );
+          }
           vec4 corChao = mix( corGrama, corTerra, mt ) * brilho;
           // estrada de verdade: a cor vem da foto do satélite e a textura dá só o grão
           if ( ganhoFoto > 0.0 && ( vFoto > 0.0 || neveFoto > 0.0 ) ) {
@@ -273,6 +285,8 @@ export class Imagem {
             if ( neveFoto > 0.0 ) neve = smoothstep( -0.015, 0.015, texture2D( mapaNeve, vUvNeve ).r - clamp( ( mac.g - 0.52 ) * 2.6 + 0.5 + ( dot( grao, vec3( 0.333 ) ) - 1.0 ) * 0.07, 0.04, 0.97 ) );
             vec3 corFoto = max( daFoto * ganhoFoto, vec3( 0.075, 0.066, 0.036 ) ) * mix( vec3( dot( grao, vec3( 0.333 ) ) ), grao, 0.3 );
             if ( neve > 0.0 ) corFoto = mix( corFoto, vec3( 1.16, 1.22, 1.34 ) * ( 0.95 + 0.05 * dot( grao, vec3( 0.333 ) ) ) / max( vColor.rgb, vec3( 0.3 ) ), neve );
+            // encosta vista de longe: manchas de musgo e de escória (a foto, com 10 m por ponto, sozinha sai borrada)
+            if ( lisoLonge > 0.0 ) corFoto *= mix( vec3( 1.0 ), segunda.rgb / mediaGrama, lisoLonge * ( 0.3 + 0.7 * smoothstep( 0.38, 0.6, mac.g ) ) * smoothstep( 110.0, 260.0, dl ) * ( 1.0 - 0.6 * smoothstep( 800.0, 2400.0, dl ) ) );
             float pesoFoto = max( vFoto, neve );
             corChao.rgb = mix( corChao.rgb, corFoto, pesoFoto );
             // a neve na sombra não fica cinza: devolve a luz do céu, azulada
