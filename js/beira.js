@@ -238,6 +238,8 @@ export function montarBeira(im, est, visual) {
     const p = est.pontoCentral(s, d);
     return [p.x, y, p.z];
   };
+  const naPena = (p) => (p && est.penas ? est.penas.altura(p[0], p[2]) : 0);
+  const emCima = (p) => { const h = naPena(p); if (h > 0) p[1] += h; return p; };   // o público sobe na pedra
   const curvas = curvasFechadas(est);
 
   // placas de divisa por fora da curva, viradas para quem chega
@@ -249,7 +251,7 @@ export function montarBeira(im, est, visual) {
       const s = c.meio + (j - (n - 1) / 2) * passo, i = Math.floor(s), d = est.larg[i] / 2 + est.acost[i] + 0.9;
       if (d > est.folgaLado(i, fora) - 0.8) continue;
       const p = ponto(s, fora * d);
-      if (!p || est.pertoDeOutroTrecho(p[0], p[2], i, d, 1)) continue;
+      if (!p || naPena(p) || est.pertoDeOutroTrecho(p[0], p[2], i, d, 1)) continue;
       const q = est.pontoCentral(s - 14, 0);
       placas.push([...p, Math.atan2(q.x - p[0], q.z - p[2]), c.lado]);
     }
@@ -281,24 +283,24 @@ export function montarBeira(im, est, visual) {
       P.push(p);
     }
     for (let k = 1; k < P.length; k++) if (Math.abs(P[k][1] - P[k - 1][1]) > 1.2) return false;   // ladeira demais
-    for (let k = 1; k < P.length; k++) fitas.push([...P[k - 1], ...P[k]]);
+    for (let k = 1; k < P.length; k++) if (!naPena(P[k - 1]) && !naPena(P[k])) fitas.push([...P[k - 1], ...P[k]]);
     for (let k = 0; k < n; k++) {
-      const s = s0 + (r() - 0.5) * (comp - 1.5), fundo = 0.6 + r() * r() * 3.2, p = ponto(s, lado * (d0 + fundo));
+      const s = s0 + (r() - 0.5) * (comp - 1.5), fundo = 0.6 + r() * r() * 3.2, p = emCima(ponto(s, lado * (d0 + fundo)));
       if (!p) continue;
       const q = est.pontoCentral(s - 5 + r() * 6, 0);
       gente.push([p[0], p[1], p[2], Math.atan2(q.x - p[0], q.z - p[2]), 1.62 + r() * 0.24, pessoa()]);
     }
     if (festa) {
-      const b = ponto(s0 + (r() - 0.5) * comp, lado * (d0 + 2 + r() * 3));
+      const b = emCima(ponto(s0 + (r() - 0.5) * comp, lado * (d0 + 2 + r() * 3)));
       if (b) mastros.push([b, r() * 6.28, 2.6 + r() * 1.4]);
       // barracas mais atrás, onde o chão é quase plano, e gente espalhada morro acima
       for (let k = 0; k < 3; k++) {
         const s = s0 + (r() - 0.5) * (comp + 14), d = lado * (d0 + 8 + r() * 16), p = ponto(s, d), q = ponto(s, d + lado * 1.2), w = ponto(s + 1.5, d);
-        if (!p || !q || !w || Math.abs(d) > est.folgaLado(i0, lado) - 4 || est.pertoDeOutroTrecho(p[0], p[2], i0, d, 4)) continue;
+        if (!p || !q || !w || naPena(p) || naPena(q) || naPena(w) || Math.abs(d) > est.folgaLado(i0, lado) - 4 || est.pertoDeOutroTrecho(p[0], p[2], i0, d, 4)) continue;
         if (Math.max(Math.abs(p[1] - q[1]), Math.abs(p[1] - w[1])) < 0.3) barracas.push([p[0], Math.min(p[1], q[1], w[1]) + 0.05, p[2], r() * 6.28, Math.floor(r() * 5)]);
       }
       for (let k = 0; k < n * 0.7; k++) {
-        const s = s0 + (r() - 0.5) * (comp + 40), d = lado * (d0 + 4 + r() * 22), p = ponto(s, d);
+        const s = s0 + (r() - 0.5) * (comp + 40), d = lado * (d0 + 4 + r() * 22), p = emCima(ponto(s, d));
         if (!p || Math.abs(d) > est.folgaLado(i0, lado) - 2 || est.pertoDeOutroTrecho(p[0], p[2], i0, d, 3)) continue;
         const q = est.pontoCentral(s, 0);
         gente.push([p[0], p[1], p[2], Math.atan2(q.x - p[0], q.z - p[2]), 1.6 + r() * 0.24, pessoa()]);
@@ -322,6 +324,21 @@ export function montarBeira(im, est, visual) {
     if (ocupado.some(([a, b]) => s > a - 110 && s < b + 110)) continue;
     const i = Math.floor(s), alt = (l) => est._secao(i, l, 22), lados = alt(1) > alt(-1) ? [1, -1] : [-1, 1];
     for (const l of lados) if (alt(l) > -1.5 && grupo(s, l, 3 + Math.floor(r() * 8))) break;
+  }
+  // tribuna: gente no alto dos paredões perto da estrada, de frente para ela
+  if (est.penas) for (let s = est.inicio + 60; s < est.fim - 40; s += 14) for (const lado of [1, -1]) {
+    const i = Math.floor(s); let melhor = null;
+    for (let d = est.larg[i] / 2 + 4; d < Math.min(30, est.folgaLado(i, lado) - 1); d += 1.5) {
+      const p = ponto(s, lado * d), h = naPena(p);
+      if (h > 1.7 && (!melhor || p[1] + h - d * 0.12 > melhor.v)) melhor = { v: p[1] + h - d * 0.12, d };
+    }
+    if (!melhor || ruido2(s / 130, lado * 3, 83) < -0.3) continue;
+    for (let k = 0, n = 3 + Math.floor(r() * r() * 14); k < n; k++) {
+      const q = ponto(s + (r() - 0.5) * 13, lado * (melhor.d + (r() - 0.4) * 6)), h = naPena(q);
+      if (h < 1.1 || est.pertoDeOutroTrecho(q[0], q[2], i, melhor.d, 3)) continue;
+      const c = est.pontoCentral(s, 0);
+      gente.push([q[0], q[1] + h, q[2], Math.atan2(c.x - q[0], c.z - q[2]), 1.6 + r() * 0.24, pessoa()]);
+    }
   }
   // cada pessoa é um retângulo com a figura desenhada; todas as de um pedaço numa malha só
   const pedacos = (lista, onde, lado = 250) => {
@@ -358,7 +375,7 @@ export function montarBeira(im, est, visual) {
       const cai = est._secao(i, lado, d + 9) - est._secao(i, lado, d) < -2.2 && est.kap[i] * lado < 1 / 300;
       let p = null;
       if (cai && ruido2(s / 90, lado * 5, 71) > -0.35 && d < est.folgaLado(i, lado) - 1 && !ocupado.some(([a, b, l]) => l === lado && s > a && s < b)) p = ponto(s, lado * d);
-      if (p && est.pertoDeOutroTrecho(p[0], p[2], i, d, 2)) p = null;
+      if (p && (naPena(p) || est.pertoDeOutroTrecho(p[0], p[2], i, d, 2))) p = null;
       if (p && ant && Math.hypot(p[0] - ant[0], p[2] - ant[2]) < 6 && r() > 0.05) muros.push([...ant, ...p]);
       ant = p;
     }
@@ -378,7 +395,7 @@ export function montarBeira(im, est, visual) {
         p = ponto(s, lado * d);
         if (p) {
           const lx = p[0] - est.tz[i] * lado * 14, lz = p[2] + est.tx[i] * lado * 14;
-          if ((est.relevo.mata && est.naMata(lx, lz)) || est.pertoDeOutroTrecho(p[0], p[2], i, d, 2) || im._pertoDeCasa(est, p[0], p[2], 1)) p = null;
+          if (naPena(p) || (est.relevo.mata && est.naMata(lx, lz)) || est.pertoDeOutroTrecho(p[0], p[2], i, d, 2) || im._pertoDeCasa(est, p[0], p[2], 1)) p = null;
         }
       }
       if (p && ant && Math.abs(p[1] - ant[1]) < 3 && Math.hypot(p[0] - ant[0], p[2] - ant[2]) < 9) panos.push([...ant, ...p]);

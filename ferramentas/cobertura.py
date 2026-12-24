@@ -7,7 +7,7 @@ Acrescenta a dados/estagios/<id>.json (que já tem de existir):
 - `arvores`: cada árvore a até 125 m da estrada, com a altura, tirada do mapa de altura de
   copa de 1,2 m (CHM v2, Meta e World Resources Institute, CC BY 4.0): os topos de copa;
 - `rochas`: pedras e lajes nos lugares em que o satélite mostra rocha à vista, só nos
-  estágios que têm `rocha` na tabela abaixo. A mancha é real (10 m); cada pedra é sorteada nela;
+  estágios que têm `rocha` na tabela abaixo (as de El Cóndor são do penas.py). A mancha é real (10 m); cada pedra é sorteada nela;
 - `relevo.mata`: onde a copa fecha;
 - `satelite`: a foto do Sentinel-2 (10 m, dados Copernicus Sentinel) que dá a cor do chão,
   gravada em dados/estagios/<id>.jpg, já nos eixos do jogo.
@@ -23,7 +23,7 @@ from estagio_real import ESTAGIOS, GEO, AQUI, Proj
 CENA = 'sentinel-s2-l2a-cogs/'
 # cena sem nuvem na época do rali (ou no verão) e fuso UTM; rocha: fartura de pedra; cinza: brilho mínimo da rocha
 SATELITE = {
-    'condor': dict(cena='20/J/LL/2024/4/S2A_20JLL_20240416_0_L2A/', epsg=32720, rocha=1.35),
+    'condor': dict(cena='20/J/LL/2024/4/S2A_20JLL_20240416_0_L2A/', epsg=32720),
     'ouninpohja': dict(cena='35/V/LJ/2024/6/S2B_35VLJ_20240625_0_L2A/', epsg=32635),
     'loutraki': dict(cena='34/S/FH/2024/7/S2B_34SFH_20240716_0_L2A/', epsg=32634, rocha=0.22),
     'elatia': dict(cena='34/S/FH/2024/7/S2B_34SFH_20240716_0_L2A/', epsg=32634, rocha=0.22),

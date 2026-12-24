@@ -11,6 +11,7 @@ import { criarCabine, lerLuzAssada } from './cabine.js';
 import { Garagem } from './garagem.js';
 import * as TX from './texturas.js';
 import { montarBeira } from './beira.js';
+import { ALCANCE_PENAS } from './penas.js';
 
 const HORIZONTE = 0xc9d8e6;
 const DIR_SOL = new THREE.Vector3(0.4, 1, 0.3);
@@ -248,6 +249,7 @@ export class Imagem {
       arvore: new THREE.MeshLambertMaterial({ map: T.arvores, alphaTest: 0.42 }),
       capim: new THREE.MeshLambertMaterial({ map: T.capim, alphaTest: 0.4 }),
       pedra: new THREE.MeshLambertMaterial({ map: T.rocha, vertexColors: true }),
+      pena: this._materialPena(),
       tora: new THREE.MeshLambertMaterial({ map: T.rocha }),   // a textura entra com o tema de Gales
       sombraPe: new THREE.MeshBasicMaterial({ map: T.poeira, color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false,
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
@@ -322,7 +324,7 @@ export class Imagem {
     this.uFoto.mediaGrama.value.set(...corMedia(T.grama)); this.uFoto.mediaTerra.value.set(...corMedia(T.terra));
     this.mat.cascalho.map = T.cascalho; this.mat.cascalho.normalMap = T.cascalho.normal;
     this.mat.cascalho.color.setRGB(...(V.cascalho || [1, 1, 1]));
-    this.mat.arvore.map = T.arvores; this.mat.capim.map = T.capim; this.mat.pedra.map = T.rocha;
+    this.mat.arvore.map = T.arvores; this.mat.capim.map = T.capim; this.mat.pedra.map = T.rocha; this.uPena.rocha.value = T.rocha;
     if (T.tora) this.mat.tora.map = T.tora;
     this.renderer.setClearColor(V.horizonte);
     this.scene.fog.color.set(V.horizonte); this.scene.fog.near = V.neblina[0]; this.scene.fog.far = V.neblina[1];
@@ -419,6 +421,7 @@ export class Imagem {
     if (est.real) for (const m of montarBeira(this, est, this.temaAtual)) g.add(m);
     this._comAlcance = [];
     g.traverse((o) => { if (o.userData.alcance) this._comAlcance.push(o); });
+    this._penas = est.penas ? { est, prontas: new Map(), chao: new Map() } : null;
     g.add(this._portico(est, est.inicio, 0x1d4ed8, 'LARGADA'));
     g.add(this._portico(est, est.fim, 0xc81e1e, 'CHEGADA'));
     this.scene.add(g);
@@ -836,9 +839,10 @@ export class Imagem {
         const { enc, W } = est.taludeLado(i, lado);
         const add = (lista, d, margem, ...resto) => {
           const ss = s + r() * 2;
-          if (doMapa.includes(lista) || (est.rochas && lista === pedras && resto[0] > 0.3)) return false;
+          if (doMapa.includes(lista) || ((est.rochas || est.penas) && lista === pedras && resto[0] > 0.3)) return false;
           if (est.treino && margem >= 2) d += 7;   // treino: árvore longe da beira
           if (d > limite) return;
+          if (est.penas) { const q = est.pontoCentral(ss, lado * d); if (est.penas.altura(q.x, q.z) > 0) return false; }   // na rocha não nasce
           const y = hVis(ss, lado * d);
           if (y === null) return;
           const p = est.pontoCentral(ss, lado * d);
@@ -926,7 +930,7 @@ export class Imagem {
         const b = hw + ac + Math.max(vl, enc > 0 ? W : Math.min(W, 3));   // onde a mata pode começar
         const add = (lista, d, margem, ...resto) => {
           const ss = s + r() * 2;
-          if (doMapa.includes(lista) || (est.rochas && lista === pedras && resto[0] > 0.3)) return false;
+          if (doMapa.includes(lista) || ((est.rochas || est.penas) && lista === pedras && resto[0] > 0.3)) return false;
           if (d > limite) return false;
           const y = hVis(ss, lado * d);
           if (y === null) return false;
@@ -1113,6 +1117,102 @@ export class Imagem {
     return malhas;
   }
 
+  // Paredão de granito: faces planas (a normal sai da própria face), textura projetada de cima ou
+  // de lado conforme a inclinação, líquen escuro nas manchas, capim nas bancadas e o pé na sombra
+  _materialPena() {
+    this.uPena = { rocha: { value: this.tex.rocha } };
+    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.mapaRocha = this.uPena.rocha; sh.uniforms.mapaMacro = { value: this.tex.macro };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float alt;\nvarying float vAlt;\nvarying vec3 vP;\nvarying vec3 vLisa;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlt = alt;\nvP = position;\nvLisa = normal;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D mapaRocha;\nuniform sampler2D mapaMacro;\nvarying float vAlt;\nvarying vec3 vP;\nvarying vec3 vLisa;\nvec3 normalPena;'
+          + '\nfloat fraturas( vec2 q ) { float a = texture2D( mapaMacro, q ).r, b = texture2D( mapaMacro, q * 2.3 + 0.41 ).g;'
+          + ' return min( smoothstep( 0.0, 0.035, abs( a - 0.5 ) ), smoothstep( 0.0, 0.05, abs( b - 0.5 ) ) ); }')
+        .replace('#include <map_fragment>', `
+          // normal da face pela posição vista da câmera: longe da origem falta precisão à do mundo
+          vec3 nf = normalize( ( vec4( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ), 0.0 ) * viewMatrix ).xyz );
+          vec3 an = abs( normalize( vLisa ) ), af = abs( nf );   // lisa: do lado para o topo sem emenda; da face: qual lado
+          vec2 uvL = af.x > 1.35 * af.z ? vP.zy : vP.xy;
+          float topo = smoothstep( 0.5, 0.8, an.y );
+          vec3 t1 = mix( texture2D( mapaRocha, uvL * 0.33 ).rgb, texture2D( mapaRocha, vP.xz * 0.33 ).rgb, topo );
+          vec3 t2 = mix( texture2D( mapaRocha, uvL * 0.071 + 0.37 ).rgb, texture2D( mapaRocha, vP.xz * 0.071 + 0.37 ).rgb, topo );
+          vec3 mac = texture2D( mapaMacro, vP.xz * 0.021 + vP.y * 0.013 ).rgb;
+          float g1 = dot( t1, vec3( 0.333 ) ), g2 = dot( t2, vec3( 0.333 ) );
+          vec3 pedra = vec3( 0.36, 0.345, 0.30 ) * ( 0.35 + 1.5 * g1 ) * ( 0.45 + 1.35 * g2 );
+          pedra *= mix( vec3( 0.62, 0.64, 0.6 ), vec3( 1.12, 1.08, 1.0 ), smoothstep( 0.3, 0.65, mac.r ) );
+          // fraturas: linhas finas e tortas onde duas manchas se cruzam
+          // o lado e o topo são lidos em separado: misturar as coordenadas riscava as faces inclinadas
+          float fenda = mix( fraturas( uvL * vec2( 0.05, 0.11 ) ), fraturas( vP.xz * 0.06 ), topo );
+          float perto = 1.0 - smoothstep( 25.0, 90.0, length( vViewPosition ) );
+          pedra *= mix( 1.0, 0.45 + 0.55 * fenda, 0.35 + 0.65 * perto );
+          // relevo miúdo: a diferença da textura entre pontos vizinhos inclina a normal
+          bool deCima = an.y > 0.62;
+          vec2 uvB = ( deCima ? vP.xz : uvL ) * 0.13;
+          float b0 = texture2D( mapaRocha, uvB ).g + 0.35 * texture2D( mapaRocha, uvB * 3.1 ).g;
+          float bu = texture2D( mapaRocha, uvB + vec2( 0.012, 0.0 ) ).g + 0.35 * texture2D( mapaRocha, uvB * 3.1 + vec2( 0.037, 0.0 ) ).g;
+          float bv = texture2D( mapaRocha, uvB + vec2( 0.0, 0.012 ) ).g + 0.35 * texture2D( mapaRocha, uvB * 3.1 + vec2( 0.0, 0.037 ) ).g;
+          vec3 eU = deCima ? vec3( 1.0, 0.0, 0.0 ) : af.x > 1.35 * af.z ? vec3( 0.0, 0.0, 1.0 ) : vec3( 1.0, 0.0, 0.0 );
+          vec3 eV = deCima ? vec3( 0.0, 0.0, 1.0 ) : vec3( 0.0, 1.0, 0.0 );
+          normalPena = nf * sign( dot( nf, cameraPosition - vP ) ) - 3.2 * perto * ( ( bu - b0 ) * eU + ( bv - b0 ) * eV );
+          float capim = smoothstep( 0.86, 0.95, abs( nf.y ) ) * smoothstep( 0.52, 0.6, mac.g * 0.7 + g1 * 0.5 );
+          pedra = mix( pedra, vec3( 0.23, 0.17, 0.07 ) * ( 0.5 + g1 ), capim );
+          diffuseColor.rgb *= pedra * mix( 0.5, 1.0, smoothstep( -0.2, 1.3, vAlt ) );`)
+        // o grão e as fraturas também mexem na luz, senão a face grande fica lisa como papelão
+        .replace('#include <normal_fragment_maps>', `
+          normal = normalize( ( viewMatrix * vec4( normalPena, 0.0 ) ).xyz );`);
+    };
+    m.customProgramCacheKey = () => 'pena';
+    return m;
+  }
+
+  // Monta os paredões em volta da câmera, até `quantos` pedaços por quadro (Infinity: todos), e
+  // solta os que ficaram para trás
+  _penasPerto(cam, quantos) {
+    const { est, prontas, chao } = this._penas, P = est.penas;
+    if (!prontas.size) quantos = Infinity;
+    const R = est.relevo, dica = { i: 0 };
+    // altura do terreno numa malha de 4 m, guardada: os vértices da rocha ficam entre os pontos dela
+    const base = (a, b) => {
+      const k = (b + 32768) * 65536 + a + 32768;
+      let y = chao.get(k);
+      if (y !== undefined) return y;
+      const x = a * 4, z = b * 4, L = est._localizar(x, z, dica), d = L.d, fx = (x - R.x0) / R.passo, fz = (z - R.z0) / R.passo;
+      if (Math.abs(d) < Math.min(124, est.folgaLado(L.i, Math.sign(d) || 1))) y = est.alturaSD(L.i, L.u, d, false);
+      else {
+        const i = Math.max(0, Math.min(R.nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(R.nz - 2, Math.floor(fz))), u = fx - i, v = fz - j, q = j * R.nx + i;
+        y = ((R.dm[q] * (1 - u) + R.dm[q + 1] * u) * (1 - v) + (R.dm[q + R.nx] * (1 - u) + R.dm[q + R.nx + 1] * u) * v) / 10 - 0.5;
+      }
+      chao.set(k, y);
+      return y;
+    };
+    // junto da estrada o corte do morro é mais fino que a malha de 4 m
+    const exato = (x, z) => { const L = est._localizar(x, z, dica); return est.alturaSD(L.i, L.u, L.d, false); };
+    const terreno = (x, z) => {
+      const a = Math.floor(x / 4), b = Math.floor(z / 4), u = x / 4 - a, v = z / 4 - b;
+      return (base(a, b) * (1 - u) + base(a + 1, b) * u) * (1 - v) + (base(a, b + 1) * (1 - u) + base(a + 1, b + 1) * u) * v;
+    };
+    for (let q = 0; q < P.niveis.length; q++) {
+      const N = P.niveis[q], lado = N.passo * 64, alc = ALCANCE_PENAS[q];
+      const longe = (tx, tz) => Math.hypot(Math.max(0, Math.abs(cam.x - N.x0 - (tx + 0.5) * lado) - lado / 2), Math.max(0, Math.abs(cam.z - N.z0 - (tz + 0.5) * lado) - lado / 2));
+      const T = Math.ceil(alc / lado), cx = Math.floor((cam.x - N.x0) / lado), cz = Math.floor((cam.z - N.z0) / lado);
+      for (let tz = Math.max(0, cz - T); tz <= cz + T; tz++) for (let tx = Math.max(0, cx - T); tx <= cx + T; tx++) {
+        const chave = tz * 256 + tx, id = q * 65536 + chave;
+        if (tx > 255 || prontas.has(id) || !N.pedacos.has(chave) || quantos <= 0 || longe(tx, tz) > alc) continue;
+        quantos--;
+        const D = P.malha(q, chave, q === 0 ? exato : terreno), g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(D.pos, 3)); g.setAttribute('alt', new THREE.BufferAttribute(D.alt, 1));
+        g.setIndex(new THREE.BufferAttribute(D.tri, 1)); g.computeVertexNormals(); g.computeBoundingSphere();
+        const m = new THREE.Mesh(g, this.mat.pena);
+        this.estagioGrupo.add(m); prontas.set(id, { m, q, tx, tz });
+      }
+      for (const [id, p] of prontas) if (p.q === q && longe(p.tx, p.tz) > alc * 1.2) { this.estagioGrupo.remove(p.m); p.m.geometry.dispose(); prontas.delete(id); }
+    }
+    if (chao.size > 60000) chao.clear();
+  }
+
   // Matacão: esfera deformada, com a luz lisa e a base escura de terra
   _geoMatacao(g) {
     const geo = new THREE.IcosahedronGeometry(1, g === 0 ? 0 : 1), cores = [];
@@ -1188,7 +1288,7 @@ export class Imagem {
         const b = hw + ac + 0.8 + Math.min(corte, 3);
         const add = (lista, d, margem, ...resto) => {
           const ss = s + r() * 2;
-          if (doMapa.includes(lista) || (est.rochas && lista === pedras && resto[0] > 0.3)) return false;
+          if (doMapa.includes(lista) || ((est.rochas || est.penas) && lista === pedras && resto[0] > 0.3)) return false;
           if (d > limite) return;
           const y = this._alturaEm(est, ss, lado * d);
           if (y === null) return;
@@ -1726,6 +1826,7 @@ export class Imagem {
         if (m.userData.simples) m.geometry = longe < 15 ? m.userData.inteira : m.userData.simples;
       }
     }
+    if (this._penas) this._penasPerto(cam.position, 1);
     if (this.modoCamera === 2) this._desenharEspelho(carro, dt);
     this.renderer.render(this.scene, cam);
   }

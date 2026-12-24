@@ -102,7 +102,7 @@ test('relevo a laser: a inclinação medida da pista é a mesma nos dois sentido
   }
 });
 
-test('árvores e pedras do mapa: ficam perto da estrada, fora da pista, e o Cóndor é cheio de pedra', async () => {
+test('árvores e pedras do mapa: ficam perto da estrada e fora da pista', async () => {
   const sup = await ler('dados/superficies.json');
   for (const id of Object.keys(ESPERADO)) {
     const D = await ler(`dados/estagios/${id}.json`);
@@ -119,7 +119,38 @@ test('árvores e pedras do mapa: ficam perto da estrada, fora da pista, e o Cón
       }
     }
   }
-  assert.ok((await ler('dados/estagios/condor.json')).rochas.n > 15000);
+});
+
+test('El Cóndor: as formações de granito beiram a estrada, deixam a pista livre e param o carro', async () => {
+  const sup = await ler('dados/superficies.json'), D = await ler('dados/estagios/condor.json');
+  for (const invertido of [false, true]) {
+    const est = new Estagio(0, sup, { real: D, invertido });
+    let comRocha = 0, total = 0;
+    const batidas = [];
+    for (let s = est.inicio; s < est.fim; s += 5) {
+      const meia = est.larg[s] / 2;
+      for (let d = -meia; d <= meia; d += 0.5) { const p = est.pontoCentral(s, d); assert.ok(est.penas.altura(p.x, p.z) < 0.1, `rocha na pista em ${s}`); }
+      let perto = 0;
+      for (const lado of [-1, 1]) for (let d = meia + 1; d < 15; d++) {
+        const p = est.pontoCentral(s, lado * d);
+        if (est.penas.altura(p.x, p.z) > 1) { if (d < 8 && !perto) batidas.push([s, lado]); perto = 1; }
+      }
+      comRocha += perto; total++;
+    }
+    assert.ok(comRocha / total > 0.25, `rocha à beira em ${comRocha} de ${total} pontos`);
+    for (let k = 0; k < 6; k++) {
+      const [s, lado] = batidas[Math.floor((k + 0.5) / 6 * batidas.length)], { carro } = await novoCarro();
+      carro.colocar(est, s - 6, 0);
+      const a = Math.atan2(est.tz[s], est.tx[s]) + lado * 0.6;
+      carro.vel.x = Math.cos(a) * 25; carro.vel.z = Math.sin(a) * 25; carro.entrada.freio = 0.5;
+      for (let q = 0; q < 3000; q++) {
+        carro.passo(0.001, est);
+        assert.ok(Number.isFinite(carro.pos.x) && carro.velocidade < 32, `batida em ${s}: ${carro.velocidade} m/s`);
+        const y = est.altura(carro.pos.x, carro.pos.z, { i: s });
+        assert.ok(carro.pos.y > y - 0.6 && carro.pos.y < y + 9, `batida em ${s}: carro a ${carro.pos.y - y} m do chão`);
+      }
+    }
+  }
 });
 
 test('Gales e Finlândia: a valeta medida pelo laser está lá, e a mata do mapa em volta da estrada', async () => {

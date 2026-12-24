@@ -93,12 +93,16 @@ O que cobre o chão também é do lugar, posto por `ferramentas/cobertura.py`:
 
 - **Árvores:** cada uma a até 125 m da estrada, na posição e com a altura do mapa de altura de copa
   de 1,2 m (Meta e World Resources Institute). A espécie é escolhida pela região e pela altura.
-- **Pedras** (Cóndor, Pikes Peak e, menos, Grécia): as manchas de rocha são as que o satélite mostra
+- **Granito de El Cóndor** (`ferramentas/penas.py`, `js/penas.js`): as formações da beira da estrada são
+  as de verdade, com o lugar e o contorno achados em foto aérea (grade de 1 m perto da estrada, até 300 m
+  dela). A altura é estimada pela sombra, pela largura e pela aspereza, e a superfície é inventada.
+  O carro bate nelas.
+- **Pedras soltas** (Pikes Peak e, menos, Grécia): as manchas de rocha são as que o satélite mostra
   (10 m). O tamanho e o lugar de cada pedra dentro da mancha são sorteados.
 - **Cor do chão:** foto do Sentinel-2 (10 m) por cima do relevo, com a textura dando só o grão.
 
 Na beira das estradas de verdade ficam as casas do mapa (posição e tamanho reais, desenho
-genérico), cercas onde não é mata, placas nas curvas fechadas e público atrás da fita. Em El Cóndor o público é maior, em figuras 2D,
+genérico), cercas onde não é mata, placas nas curvas fechadas e público atrás da fita. Em El Cóndor o público é maior, em figuras 2D, também em cima das pedras,
 com bandeiras, barracas e muretas de pedra na beira do barranco. As cercas, as placas, as muretas e o público são inventados e nada disso entra na física (`js/beira.js`).
 
 As estradas são as estradas reais, ponto a ponto: o traçado vem
@@ -122,6 +126,8 @@ Fontes e licenças:
 - Mata em volta de Ouninpohja, Whaanga, Motu e Pikes Peak: ESA WorldCover, via Overture Maps, CC BY 4.0.
 - Árvores: mapa de altura de copa v2, Meta e World Resources Institute, CC BY 4.0.
 - Cor do chão e rocha à vista: contém dados Copernicus Sentinel-2 modificados (2023 e 2024).
+- Granito de El Cóndor: contornos traçados sobre Esri World Imagery (Esri, Maxar, Earthstar Geographics e
+  a comunidade GIS). A foto não faz parte do jogo.
 - Construções: Overture Maps (tema buildings), ODbL 1.0.
 
 Para montar de novo ou acrescentar outra estrada (Python com requests, numpy,
@@ -131,6 +137,7 @@ scipy, pyarrow, shapely, tifffile, imagecodecs e pyproj):
 python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja condor whaanga motu pikes
 python ferramentas/estagio_real.py --casas loutraki      # só refaz as construções
 python ferramentas/cobertura.py loutraki                  # árvores, pedras e foto do chão (depois do outro)
+python ferramentas/penas.py condor                        # granito da beira da estrada (por último)
 ```
 
 Na primeira vez baixa as estradas da área (uns 4 MB) e os quadrados do relevo

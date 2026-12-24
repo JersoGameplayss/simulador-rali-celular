@@ -10,6 +10,7 @@
 // raio escolhido, emendadas uma na outra sem reta no meio.
 
 import { clamp, smoothstep } from './fisica/vetor.js';
+import { Penas } from './penas.js';
 
 // Gerador pseudoaleatório determinístico (mulberry32)
 export function rng(semente) {
@@ -404,6 +405,7 @@ export class Estagio {
     if (this.laser) this.fatorIrreg = 1;
     this.arvores = desempacotar(D.arvores, inv);        // cada árvore e pedra no lugar em que está
     this.rochas = desempacotar(D.rochas, inv);
+    this.penas = D.penas ? new Penas(D.penas) : null;   // paredões de granito, com colisão
     this.satelite = D.satelite || null;                 // foto do chão: canto e tamanho em m
     this.casas = D.casas || [];                         // [x, z, rumo, comprimento, largura, altura]
     this.linhaArvores = D.linha_arvores ?? Infinity;    // altura (sobre a largada) onde a mata acaba
@@ -791,7 +793,8 @@ export class Estagio {
 
   altura(x, z, dica) {
     const L = this._localizar(x, z, dica);
-    return this.alturaSD(L.i, L.u, L.d, true);
+    const y = this.alturaSD(L.i, L.u, L.d, true);
+    return this.penas && Math.abs(L.d) > this.larg[L.i] / 2 ? y + this.penas.altura(x, z) : y;
   }
 
   // Preenche out = { y, nx, ny, nz, sup, grip }
@@ -799,6 +802,7 @@ export class Estagio {
     const L = this._localizar(x, z, dica);
     const i = L.i, u = L.u, d = L.d;
     out.y = this.alturaSD(i, u, d, true);
+    if (this.penas && Math.abs(d) > this.larg[i] / 2) out.y += this.penas.altura(x, z);
     const e = 0.05;
     const hx1 = this.altura(x + e, z, dica);
     const hz1 = this.altura(x, z + e, dica);
