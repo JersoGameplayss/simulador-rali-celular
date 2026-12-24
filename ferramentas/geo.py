@@ -8,10 +8,10 @@ Dados abertos para ferramentas/estagio_real.py: baixa e lê as estradas e o rele
   © Airbus Defence and Space GmbH 2014-2018, programa COPERNICUS (UE e ESA).
 
 - Relevo a laser de 1 m (chão nu, sem árvores): Nova Zelândia, LINZ e conselhos regionais,
-  CC BY 4.0; Estados Unidos, USGS 3DEP, domínio público.
-- Perfil da pista na Finlândia: ArcticDEM v4.1 (2 m), Polar Geospatial Center, CC BY 4.0.
+  CC BY 4.0; Estados Unidos, USGS 3DEP, domínio público;
+  País de Gales, Welsh Government (DataMapWales), OGL v3.0; Finlândia (2 m), Maanmittauslaitos, CC BY 4.0.
 
-Precisa de: requests, numpy, pyarrow, shapely, tifffile, imagecodecs (e pyproj, para o ArcticDEM e o laser).
+Precisa de: requests, numpy, pyarrow, shapely, tifffile, imagecodecs (e pyproj, para o laser).
 """
 import io, os, re, math, json, concurrent.futures as cf
 import numpy as np
