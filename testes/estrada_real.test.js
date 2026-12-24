@@ -102,6 +102,26 @@ test('relevo a laser: a inclinação medida da pista é a mesma nos dois sentido
   }
 });
 
+test('árvores e pedras do mapa: ficam perto da estrada, fora da pista, e o Cóndor é cheio de pedra', async () => {
+  const sup = await ler('dados/superficies.json');
+  for (const id of Object.keys(ESPERADO)) {
+    const D = await ler(`dados/estagios/${id}.json`);
+    for (const invertido of [false, true]) {
+      const est = new Estagio(0, sup, { real: D, invertido });
+      assert.ok(est.satelite.w > 5000 && est.arvores.n > 1000);
+      for (const P of [est.arvores, est.rochas].filter(Boolean)) {
+        const dica = { i: 0 };
+        for (let q = 0; q < P.n; q += 13) {
+          const { i, d } = est._localizar(P.x[q], P.z[q], dica);
+          assert.ok(Math.abs(d) > est.larg[i] / 2 && Math.abs(d) < 160, `${id}: ponto ${q} a ${d} m do eixo`);
+          assert.ok(P.v[q] > 0 && P.v[q] < 52);
+        }
+      }
+    }
+  }
+  assert.ok((await ler('dados/estagios/condor.json')).rochas.n > 15000);
+});
+
 test('Gales: valeta dos dois lados onde o terreno não cai, e a mata do mapa em volta da estrada', async () => {
   const sup = await ler('dados/superficies.json');
   for (const id of ['cwmbiga', 'bidno']) {
@@ -118,7 +138,7 @@ test('Gales: valeta dos dois lados onde o terreno não cai, e a mata do mapa em 
       }
     }
     assert.ok(comVala / total > 0.5, `valeta em ${comVala} de ${total}`);
-    assert.ok(mata / total > 0.85, `mata em ${mata} de ${total}`);
+    assert.ok(mata / total > 0.25, `mata em ${mata} de ${total}`);   // o mapa de copa mostra os talhões cortados
   }
 });
 

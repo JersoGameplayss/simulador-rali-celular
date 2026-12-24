@@ -89,6 +89,14 @@ Nas três estradas com laser, a altura e a inclinação da pista, as valetas e o
 medidos, sem árvores. O traçado do mapa foi encaixado no leito da estrada que o laser mostra. A
 largada e a chegada foram escolhidas aqui: as do rali, em Whaanga e Motu, não estão no mapa.
 
+O que cobre o chão também é do lugar, posto por `ferramentas/cobertura.py`:
+
+- **Árvores:** cada uma a até 125 m da estrada, na posição e com a altura do mapa de altura de copa
+  de 1,2 m (Meta e World Resources Institute). A espécie é escolhida pela região e pela altura.
+- **Pedras** (Cóndor, Pikes Peak e, menos, Grécia): as manchas de rocha são as que o satélite mostra
+  (10 m). O tamanho e o lugar de cada pedra dentro da mancha são sorteados.
+- **Cor do chão:** foto do Sentinel-2 (10 m) por cima do relevo, com a textura dando só o grão.
+
 Na beira das estradas de verdade ficam as casas do mapa (posição e tamanho reais, desenho
 genérico), cercas onde não é mata, placas nas curvas fechadas e público atrás da fita. As cercas,
 as placas e o público são inventados e nada disso entra na física (`js/beira.js`).
@@ -114,6 +122,8 @@ Fontes e licenças:
 - Relevo a laser de Whaanga e Motu: LINZ (Toitū Te Whenua) e os conselhos regionais da Nova
   Zelândia, CC BY 4.0. De Pikes Peak: USGS 3DEP, domínio público.
 - Mata em volta de Ouninpohja, Whaanga, Motu e Pikes Peak: ESA WorldCover, via Overture Maps, CC BY 4.0.
+- Árvores: mapa de altura de copa v2, Meta e World Resources Institute, CC BY 4.0.
+- Cor do chão e rocha à vista: contém dados Copernicus Sentinel-2 modificados (2023 e 2024).
 - Construções: Overture Maps (tema buildings), ODbL 1.0.
 
 Para montar de novo ou acrescentar outra estrada (Python com requests, numpy,
@@ -122,6 +132,7 @@ scipy, pyarrow, shapely, tifffile, imagecodecs e pyproj):
 ```
 python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja condor whaanga motu pikes
 python ferramentas/estagio_real.py --casas loutraki      # só refaz as construções
+python ferramentas/cobertura.py loutraki                  # árvores, pedras e foto do chão (depois do outro)
 ```
 
 Na primeira vez baixa as estradas da área (uns 4 MB) e os quadrados do relevo

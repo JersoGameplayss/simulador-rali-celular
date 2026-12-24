@@ -402,6 +402,9 @@ export class Estagio {
     // seções, então quase nada precisa ser inventado
     this.laser = !!D.laser;
     if (this.laser) this.fatorIrreg = 1;
+    this.arvores = desempacotar(D.arvores, inv);        // cada árvore e pedra no lugar em que está
+    this.rochas = desempacotar(D.rochas, inv);
+    this.satelite = D.satelite || null;                 // foto do chão: canto e tamanho em m
     this.casas = D.casas || [];                         // [x, z, rumo, comprimento, largura, altura]
     this.linhaArvores = D.linha_arvores ?? Infinity;    // altura (sobre a largada) onde a mata acaba
     this.nivelMar = D.nivel_mar; this.altitudeLargada = D.altitude_largada;
@@ -830,6 +833,20 @@ export class Estagio {
     const L = this._localizar(x, z, dica);
     return { s: L.s, d: L.d };
   }
+}
+
+// Pontos gravados por ferramentas/cobertura.py: x e z em quartos de metro e um valor (altura
+// da árvore ou tamanho da pedra), 5 bytes cada, na ordem da estrada
+function desempacotar(P, inv) {
+  if (!P) return null;
+  const b = atob(P.d), n = P.n, x = new Float32Array(n), z = new Float32Array(n), v = new Float32Array(n);
+  for (let k = 0; k < n; k++) {
+    const q = 5 * k, j = inv ? n - 1 - k : k;
+    x[j] = P.x0 + (b.charCodeAt(q) | (b.charCodeAt(q + 1) << 8)) / 4;
+    z[j] = P.z0 + (b.charCodeAt(q + 2) | (b.charCodeAt(q + 3) << 8)) / 4;
+    v[j] = b.charCodeAt(q + 4) * P.v;
+  }
+  return { n, x, z, v };
 }
 
 Estagio.prototype._loc = { i: 0, u: 0, s: 0, d: 0 };

@@ -387,3 +387,73 @@ def grafo(segs, proj):
             nos.setdefault(c0, p0); nos.setdefault(c1, p1)
             adj.setdefault(c0, []).append((k, c1)); adj.setdefault(c1, []).append((k, c0))
     return nos, arestas, adj
+
+
+# ---------- o que cobre o chão: árvores (1 m) e satélite (10 m) ----------
+COPA = 'https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/'
+SENTINEL = 'https://sentinel-cogs.s3.us-west-2.amazonaws.com/'
+
+
+def _janela(pagina, arq, l0, l1, c0, c1):
+    """Recorte [l0:l1, c0:c1] de uma página de GeoTIFF em blocos, lendo só os blocos dele."""
+    tl, tc = pagina.tilelength, pagina.tilewidth; nl, nc = pagina.shape[:2]
+    out = np.zeros((l1 - l0, c1 - c0) + pagina.shape[2:], pagina.dtype); por = -(-nc // tc)
+    for bl in range(max(0, l0) // tl, (min(nl, l1) - 1) // tl + 1):
+        for bc in range(max(0, c0) // tc, (min(nc, c1) - 1) // tc + 1):
+            k = bl * por + bc; n = pagina.databytecounts[k]
+            if n == 0: continue
+            arq.seek(pagina.dataoffsets[k]); d = np.asarray(pagina.decode(arq.read(n), k)[0])
+            d = d.reshape((d.shape[-3], d.shape[-2]) + pagina.shape[2:]) if d.ndim > 2 else d
+            a0, a1 = max(l0, bl * tl), min(l1, bl * tl + d.shape[0]); b0, b1 = max(c0, bc * tc), min(c1, bc * tc + d.shape[1])
+            if a1 > a0 and b1 > b0: out[a0 - l0:a1 - l0, b0 - c0:b1 - c0] = d[a0 - bl * tl:a1 - bl * tl, b0 - bc * tc:b1 - bc * tc]
+    return out
+
+
+def baixar_copa(area, caixa, pasta):
+    """Altura das árvores a cada 1,2 m (Meta e WRI, CHM v2) na caixa (lon0, lat0, lon1, lat1).
+    Devolve (alturas em m, x0, y0, passo) em Web Mercator, a linha 0 no norte."""
+    import requests, tifffile
+    arq = os.path.join(pasta, f'copa_{area}.npz')
+    if os.path.exists(arq): z = np.load(arq); return z['h'], float(z['x0']), float(z['y0']), float(z['passo'])
+    R = 20037508.342789244; mx = lambda lo: lo / 180 * R; my = lambda la: math.asinh(math.tan(math.radians(la))) / math.pi * R
+    a, b, c, d = mx(caixa[0]), my(caixa[1]), mx(caixa[2]), my(caixa[3]); lado = 2 * R / 2 ** 10; passo = None; pedacos = []
+    s = requests.Session()
+    for ty in range(int((R - d) // lado), int((R - b) // lado) + 1):
+        for tx in range(int((a + R) // lado), int((c + R) // lado) + 1):
+            q = ''.join(str(((tx >> i) & 1) + 2 * ((ty >> i) & 1)) for i in range(9, -1, -1))
+            f = HttpFile(COPA + q + '.tif', s, bloco=1 << 18); p = tifffile.TiffFile(f).pages[0]; passo = lado / p.shape[0]
+            x0, y0 = tx * lado - R, R - ty * lado
+            c0, c1 = max(0, int((a - x0) / passo)), min(p.shape[1], int((c - x0) / passo) + 1)
+            l0, l1 = max(0, int((y0 - d) / passo)), min(p.shape[0], int((y0 - b) / passo) + 1)
+            if c1 > c0 and l1 > l0: pedacos.append((x0 + c0 * passo, y0 - l0 * passo, _janela(p, f, l0, l1, c0, c1).astype(np.float32)))
+    X0 = min(p[0] for p in pedacos); Y0 = max(p[1] for p in pedacos)
+    nc = max(round((p[0] - X0) / passo) + p[2].shape[1] for p in pedacos); nl = max(round((Y0 - p[1]) / passo) + p[2].shape[0] for p in pedacos)
+    H = np.zeros((nl, nc), np.float32)
+    for x, y, h in pedacos:
+        j, i = round((x - X0) / passo), round((Y0 - y) / passo); H[i:i + h.shape[0], j:j + h.shape[1]] = h
+    np.savez_compressed(arq, h=H, x0=X0, y0=Y0, passo=passo); print(f'copa {area}: {H.shape}, máx {H.max():.1f} m')
+    return H, X0, Y0, passo
+
+
+def baixar_satelite(area, cena, epsg, caixa, pasta, bandas=('blue', 'green', 'red', 'nir', 'swir16')):
+    """Refletância do Sentinel-2 (10 m; o infravermelho médio tem 20 m) na caixa. Devolve
+    ({banda: matriz}, x0, y0, 10) em UTM."""
+    import requests, tifffile
+    from pyproj import Transformer
+    arq = os.path.join(pasta, f'sat_{area}.npz')
+    if os.path.exists(arq): z = np.load(arq); return {b: z[b] for b in bandas}, float(z['x0']), float(z['y0']), 10.0
+    s = requests.Session(); nome = cena.rstrip('/').split('/')[-1]; J = s.get(SENTINEL + cena + nome + '.json').json()
+    P = Transformer.from_crs(4326, epsg, always_xy=True); px, py = P.transform([caixa[0], caixa[2], caixa[0], caixa[2]], [caixa[1], caixa[3], caixa[3], caixa[1]])
+    antigo = dict(blue='B02', green='B03', red='B04', nir='B08', swir16='B11'); out = {}
+    for b in bandas:
+        T = J['assets'].get(b) or J['assets'][antigo[b]]; g = T['proj:transform']; X0, Y0, res = g[2], g[5], g[0]
+        f = HttpFile(SENTINEL + cena + T['href'].split('/')[-1], s, bloco=1 << 18); p = tifffile.TiffFile(f).pages[0]
+        c0, l0 = int((min(px) - X0) // 20 * (20 / res)), int((Y0 - max(py)) // 20 * (20 / res))
+        n = int((max(px) - min(px)) // 20 + 2) * int(20 / res); m = int((max(py) - min(py)) // 20 + 2) * int(20 / res)
+        v = _janela(p, f, l0, l0 + m, c0, c0 + n).astype(np.float32)
+        if res > 10: v = np.repeat(np.repeat(v, 2, 0), 2, 1)
+        desl = 0 if J['properties'].get('earthsearch:boa_offset_applied', True) else 1000
+        out[b] = np.clip((v - desl) / 1e4, 0, 1)
+        x0, y0 = X0 + c0 * res, Y0 - l0 * res
+    np.savez_compressed(arq, x0=x0, y0=y0, **out); print(f'satélite {area}: {out["red"].shape}')
+    return out, x0, y0, 10.0

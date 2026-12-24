@@ -194,7 +194,8 @@ import { desenharMapa } from './mapa.js';
       $('nome-pista').textContent = est.nome;
       $('porta-pista').textContent = `${est.nome}, ${fmtKm(total)} de ${est.laser || est.tema === 'gales' || est.id === 'condor' ? 'cascalho' : 'terra'}`;
       $('info-estagio').textContent = est.descricao.split(':')[0] + '.';
-      $('fonte-estagio').textContent = 'Mapa: © OpenStreetMap, Copernicus' + (est.visual === 'finlandia' ? ', ArcticDEM, ESA' : est.visual === 'zelandia' ? ', LINZ (CC BY 4.0), Overture, ESA' : est.visual === 'pikes' ? ', USGS, Overture, ESA' : ', Overture');
+      $('fonte-estagio').textContent = 'Mapa: © OpenStreetMap, Copernicus, Meta/WRI, Overture' +
+        (est.visual === 'finlandia' ? ', ArcticDEM' : est.visual === 'zelandia' ? ', LINZ (CC BY 4.0)' : est.visual === 'pikes' ? ', USGS' : '');
     } else if (est.treino) {
       $('nome-pista').textContent = est.nome;
       $('porta-pista').textContent = `${est.nome}, ${fmtKm(total)} de cascalho`;

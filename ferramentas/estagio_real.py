@@ -102,7 +102,7 @@ ESTAGIOS = {
         caixa=(-64.95, -31.70, -64.60, -31.50), tiles=[(-32, -65)], largura=5.6,
         pontos=[(-31.6113, -64.7682), (-31.5513, -64.6803)],
         inicio_no=0, recuo=-75, comprimento=16400, nome_invertido='Copina–El Cóndor',
-        vegetacao={'pinheiros': 0, 'oliveiras': 0, 'arbustos': 0.45, 'ciprestes': 0, 'pedras': 2.5, 'cercas': 0.6},
+        vegetacao={'pinheiros': 0, 'oliveiras': 0, 'arbustos': 0.12, 'ciprestes': 0, 'pedras': 2.5, 'cercas': 0.6, 'tufos': 2},
         descricao='Desce das Altas Cumbres pela estrada velha: pedra dos dois lados, curvas emendadas e precipício.',
         descricao_invertida='Sobe as Altas Cumbres pela estrada velha: pedra dos dois lados, curvas emendadas e precipício.'),
 }
