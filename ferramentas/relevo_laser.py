@@ -161,7 +161,7 @@ def fazer(ident):
     D['fonte'] = D['fonte'].replace(' Relevo ao redor: laser do LINZ (CC BY 4.0).', '').replace(' Árvores: mapa de altura de copa v2, Meta e World Resources Institute (CC BY 4.0).', '')
     if fonte not in D['fonte']: D['fonte'] += fonte
     cor = ' Cor do chão: contém dados Copernicus Sentinel-2.'
-    while D['fonte'].count(cor) > 1: D['fonte'] = D['fonte'].replace(cor, '', 1)
+    while D['fonte'].count(cor) > 1: D['fonte'] = ''.join(D['fonte'].rsplit(cor, 1))    # fica a primeira: rodar de novo não muda o arquivo
     with open(caminho, 'w', encoding='utf-8') as g: json.dump(D, g, ensure_ascii=False, separators=(',', ':'))
     print(f"{ident}: grade de {P:.0f} m com {100 * agua.mean():.0f}% de mar, {sem.sum()} pontos sem laser, diferença para a grade que havia: média {dif.mean():+.1f} m "
           f"(desvio {dif.std():.1f} m); {len(blocos)} quadros de {FINO:.0f} m ({sum(map(len, dados)) // 1024} KB); mar {D.get('mar')}; {na} árvores (as de mais de 2,4 m: mediana {alt:.1f} m), mata em {100 * fm:.0f}% da grade; json {os.path.getsize(caminho) // 1024} KB")

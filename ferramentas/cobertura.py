@@ -21,7 +21,8 @@ from geo import baixar_copa, baixar_satelite
 from estagio_real import ESTAGIOS, GEO, AQUI, Proj
 
 CENA = 'sentinel-s2-l2a-cogs/'
-# cena sem nuvem na época do rali (ou no verão) e fuso UTM; rocha: fartura de pedra; cinza: brilho mínimo da rocha
+# cena sem nuvem na época do rali (ou no verão) e fuso UTM; rocha: fartura de pedra; cinza: brilho mínimo da rocha;
+# pasto e mata: quanto a cor do capim e a da mata mudam do que o satélite vê de cima para o que se vê da estrada
 SATELITE = {
     'condor': dict(cena='20/J/LL/2024/4/S2A_20JLL_20240416_0_L2A/', epsg=32720),
     'ouninpohja': dict(cena='35/V/LJ/2024/6/S2B_35VLJ_20240625_0_L2A/', epsg=32635),
@@ -29,7 +30,7 @@ SATELITE = {
     'elatia': dict(cena='34/S/FH/2024/7/S2B_34SFH_20240716_0_L2A/', epsg=32634, rocha=0.22),
     'cwmbiga': dict(cena='30/U/VD/2023/6/S2B_30UVD_20230601_0_L2A/', epsg=32630),
     'bidno': dict(cena='30/U/VD/2023/6/S2B_30UVD_20230601_0_L2A/', epsg=32630),
-    'whaanga': dict(cena='60/H/UD/2024/3/S2A_60HUD_20240318_0_L2A/', epsg=32760),
+    'whaanga': dict(cena='60/H/UD/2024/3/S2A_60HUD_20240318_0_L2A/', epsg=32760, pasto=[0.8, 1.1, 0.7], mata=[0.88, 0.92, 0.95]),
     'motu': dict(cena='60/H/WC/2024/2/S2A_60HWC_20240204_0_L2A/', epsg=32760),
     'pikes': dict(cena='13/S/DD/2024/7/S2B_13SDD_20240729_0_L2A/', epsg=32613, rocha=0.55),
 }
@@ -84,7 +85,15 @@ def fazer(ident):
     nl, nc = int((z1 - z[0]) / 10), int((x1 - x[0]) / 10)
     xi, zi = np.meshgrid(x[0] + 5 + 10 * np.arange(nc), z[0] + 5 + 10 * np.arange(nl)); la, lo = ll(xi, zi); e, n = T.transform(lo, la)
     P = {b: map_coordinates(v, [(sy - n) / 10 - 0.5, (e - sx) / 10 - 0.5], order=1, mode='nearest') for b, v in B.items()}
-    cor = np.stack([P['red'], P['green'], P['blue']], -1); cinza = cor.mean(-1, keepdims=True)
+    cor = np.stack([P['red'], P['green'], P['blue']], -1)
+    if S.get('pasto'):
+        # O satélite olha o pasto de cima e vê a palha e a terra entre as folhas; da estrada, quase rente
+        # ao chão, só as folhas aparecem. Onde é planta clara (capim) a cor vai para o verde dos vídeos
+        # gravados no trecho; onde é planta escura (mata), um pouco para a sombra do lado das copas.
+        suave = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
+        planta = suave(0.45, 0.75, (P['nir'] - P['red']) / (P['nir'] + P['red'] + 1e-3)); claro = suave(0.034, 0.052, P['green'])
+        cor = cor * (1 + (np.array(S['pasto']) - 1) * (planta * claro)[..., None] + (np.array(S.get('mata', [1, 1, 1])) - 1) * (planta * (1 - claro))[..., None])
+    cinza = cor.mean(-1, keepdims=True)
     cor = np.clip((cinza + (cor - cinza) * 1.02) * 2.6 * np.array([1.06, 0.98, 0.94]), 0, 1)
     srgb = np.where(cor <= 0.0031308, cor * 12.92, 1.055 * cor ** (1 / 2.4) - 0.055)
     jpg = os.path.join(AQUI, '..', 'dados', 'estagios', f'{ident}.jpg'); Image.fromarray((srgb * 255 + 0.5).astype(np.uint8)).save(jpg, quality=78)

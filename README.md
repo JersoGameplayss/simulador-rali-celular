@@ -110,7 +110,12 @@ O que cobre o chão também é do lugar, posto por `ferramentas/cobertura.py`:
   fechada, kānuka, feto arbóreo, árvore-repolho, linho), não é a de cada árvore. O mar tem a cor da foto do
   Sentinel-2 e a linha da costa do laser; a espuma, a ondulação e o reflexo do céu são desenhados. O barro
   ocre no pé dos barrancos e a rocha escura nas falésias seguem o que a foto aérea mostra, mas o lugar de
-  cada mancha é sorteado. O horizonte do lado do mar é só mar.
+  cada mancha é sorteado. O horizonte do lado do mar é só mar. As cores foram conferidas com quadros de
+  vídeos gravados no trecho (ralis de 2010, 2017, 2018 e 2022 e o campeonato neozelandês): o capim, que o
+  satélite vê de cima e mostra cáqui, foi puxado para o verde que se vê da estrada (só onde o
+  infravermelho diz que é capim); a estrada tem duas trilhas de barro batido bege, com brita cinza miúda
+  solta no meio e nas beiras; o céu tem cúmulos de base reta. Quanto puxar o verde foi acertado a olho
+  pelos quadros, não medido.
 - **Pedras soltas** (Pikes Peak e, menos, Grécia): as manchas de rocha são as que o satélite mostra
   (10 m). O tamanho e o lugar de cada pedra dentro da mancha são sorteados.
 - **Cor do chão:** foto do Sentinel-2 (10 m) por cima do relevo, com a textura dando só o grão.
@@ -143,7 +148,8 @@ Fontes e licenças:
 - Cor do chão e rocha à vista: contém dados Copernicus Sentinel-2 modificados (2023 e 2024).
 - Granito de El Cóndor: contornos traçados sobre Esri World Imagery (Esri, Maxar, Earthstar Geographics e
   a comunidade GIS). A foto não faz parte do jogo. Em Whaanga a mesma foto serviu só de referência para
-  conferir as cores e a posição das árvores.
+  conferir as cores e a posição das árvores, e quadros de vídeos do trecho no YouTube, para as cores do
+  capim, da estrada e do céu. Nada desses vídeos faz parte do jogo.
 - Construções: Overture Maps (tema buildings), ODbL 1.0.
 
 Para montar de novo ou acrescentar outra estrada (Python com requests, numpy,

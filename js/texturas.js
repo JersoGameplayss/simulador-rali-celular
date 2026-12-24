@@ -307,9 +307,12 @@ export function texCascalho(tam = 512, opc = {}) {
   // cores das pedras: quase todas acinzentadas/beges, pouca pedra branca
   const cores = opc.cores || [[170, 158, 138], [132, 120, 102], [104, 96, 84], [150, 140, 124], [156, 134, 106], [120, 112, 104], [186, 178, 162], [140, 126, 110]];
   // trilhas (as rodas tiram as pedras e afundam), crista solta no meio e cordão de
-  // pedras nas bordas; o desenho das trilhas ondula um pouco ao longo da estrada
+  // pedras nas bordas; o desenho das trilhas ondula um pouco ao longo da estrada.
+  // trilhaLarg: meia largura da trilha (fração da estrada); trilhaCor: quanto o chão batido
+  // da trilha difere do resto (mais escuro e cinza no cascalho solto, mais claro no barro batido)
+  const TL = opc.trilhaLarg || 0.065, TC = opc.trilhaCor || [-12, -10, -5];
   const ondulaDe = (x, y) => (sulco(x, y) - 0.5) * 0.035;
-  const trilhaDe = (u, o) => Math.exp(-(((u - 0.29 - o) / 0.065) ** 2)) + Math.exp(-(((u - 0.71 - o) / 0.065) ** 2));
+  const trilhaDe = (u, o) => Math.exp(-(((u - 0.29 - o) / TL) ** 2)) + Math.exp(-(((u - 0.71 - o) / TL) ** 2));
   const bordaDe = (u) => suave(0.13, 0.015, Math.min(u, 1 - u));
   const soltoDe = (u, v) => { const o = ondulaDe(u * w, v * h); return Math.max(0, Math.min(1, 1 - trilhaDe(u, o) * 1.1 + bordaDe(u) * 0.4)); };
   const A = new Float32Array(w * h), T = new Float32Array(w * h);
@@ -330,9 +333,9 @@ export function texCascalho(tam = 512, opc = {}) {
       // fundo: finos de terra (com grão de areia), um pouco mais escuros e
       // acinzentados nas trilhas, com marcas de pneu ao longo da estrada
       const e = estria(x, y) - 0.5, ar = (areia(x, y) - 0.5) * 18;
-      let R = F[0] + k * 255 - trilha * (12 + e * 30) + ar;
-      let G = F[1] + k * 230 - trilha * (10 + e * 26) + ar * 0.9;
-      let B = F[2] + k * 200 - trilha * (5 + e * 18) + ar * 0.7;
+      let R = F[0] + k * 255 + trilha * (TC[0] - e * 30) + ar;
+      let G = F[1] + k * 230 + trilha * (TC[1] - e * 26) + ar * 0.9;
+      let B = F[2] + k * 200 + trilha * (TC[2] - e * 18) + ar * 0.7;
       let H = 0.5 - 0.08 * trilha + 0.05 * crista + 0.08 * borda + (b2 - 0.5) * 0.03 + e * 0.02 * trilha + ar * 0.0008;
       const hp = A[i];
       if (hp > 0) {
@@ -604,9 +607,33 @@ export function texCapim(w = 256, h = 128, opc = {}) {
 }
 
 // ---------- céu ----------
-export function texNuvem(w = 256, h = 128, semente = 5) {
+export function texNuvem(w = 256, h = 128, semente = 5, cumulo = false) {
   const [c, ctx] = tela(w, h);
   const r = rngDe(semente);
+  if (cumulo) {
+    // cúmulo: torres arredondadas, mais altas no meio, em cima de uma base reta e cinzenta
+    const base = h * 0.76;
+    for (let i = 0; i < 80; i++) {
+      const u = 0.13 + r() * 0.74, alto = Math.max(0, 1 - Math.abs(u - 0.5) * 2.3) * (0.3 + 0.7 * r());
+      const rad = h * (0.09 + r() * 0.12), x = w * u, y = base - rad * 0.75 - alto * h * 0.4 * r();
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, 'rgba(255,255,255,0.85)'); g.addColorStop(0.55, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+    }
+    // a sombra da própria nuvem escurece de cima para baixo até a base
+    ctx.globalCompositeOperation = 'source-atop';
+    const sombra = ctx.createLinearGradient(0, h * 0.34, 0, base);
+    sombra.addColorStop(0, 'rgba(146,158,176,0)'); sombra.addColorStop(1, 'rgba(146,158,176,0.66)');
+    ctx.fillStyle = sombra; ctx.fillRect(0, 0, w, h);
+    // base reta: a nuvem acaba logo abaixo da linha
+    ctx.globalCompositeOperation = 'destination-in';
+    const corte = ctx.createLinearGradient(0, base - h * 0.05, 0, base + h * 0.06);
+    corte.addColorStop(0, 'rgba(0,0,0,1)'); corte.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = corte; ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+    return textura(c, false);
+  }
   for (let i = 0; i < 40; i++) {
     const x = w * (0.15 + r() * 0.7), y = h * (0.35 + r() * 0.35), rad = h * (0.12 + r() * 0.22);
     const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
@@ -1276,16 +1303,18 @@ function linho(ctx, x0, w, h, r) {
 }
 
 // Atlas: 0 copa de mata fechada, 1 kānuka, 2 feto arbóreo, 3 árvore-repolho, 4 linho.
-// O pasto do fim do verão é mais palha que o do interior; o barranco é de barro ocre do
-// vulcão velho, e a estrada, de brita cinza com pó claro.
+// Cores conferidas com quadros de vídeos gravados no trecho (rali de 2022 e campeonato da
+// Nova Zelândia): capim verde de primavera, barranco de barro ocre do vulcão velho e
+// estrada de barro batido bege nas duas trilhas, com brita cinza miúda solta no meio e nas beiras.
 export function texturasWhaanga() {
   return {
-    grama: texGrama(512, { semente: 911, fundo: [110, 122, 62], secar: [36, 16, 4], terra: [124, 108, 70],
-      folhas: [[0.42, [70, 102, 36], [30, 38, 18], 0.7], [0.8, [120, 144, 60], [36, 28, 20], 0.6], [1, [176, 166, 104], [30, 24, 16], 0.5]] }),
-    terra: texTerra(512, { semente: 919, fundo: [154, 126, 88], pedras: 46,
+    grama: texGrama(512, { semente: 911, fundo: [84, 114, 50], secar: [26, 12, 2], terra: [112, 100, 64],
+      folhas: [[0.45, [56, 98, 34], [26, 36, 16], 0.7], [0.86, [104, 144, 58], [30, 28, 18], 0.6], [1, [156, 158, 92], [30, 24, 16], 0.45]] }),
+    terra: texTerra(512, { semente: 919, fundo: [148, 123, 92], pedras: 46,
       cores: [[172, 146, 108], [132, 104, 74], [186, 162, 126], [158, 120, 82], [124, 116, 104]] }),
-    cascalho: texCascalho(512, { semente: 823, fundo: [168, 158, 138], pedras: [3, 5.4, 9], quantas: [0.9, 0.72, 0.36],
-      cores: [[180, 176, 166], [150, 148, 142], [126, 124, 120], [170, 160, 142], [194, 188, 176], [140, 134, 122], [206, 200, 188], [158, 146, 124]] }),
+    cascalho: texCascalho(512, { semente: 823, fundo: [160, 150, 131], pedras: [2.1, 3.4, 5.6], quantas: [0.95, 0.8, 0.34],
+      trilhaLarg: 0.105, trilhaCor: [9, 4, -5],
+      cores: [[158, 156, 150], [132, 130, 126], [108, 106, 102], [168, 160, 146], [184, 178, 166], [138, 132, 120], [116, 112, 104], [156, 144, 124]] }),
     arvores: atlas(384, 512, [
       (c, x, w, h) => copaNativa(c, x, w, h, rngDe(929), [52, 76, 38]),
       (c, x, w, h) => kanuka(c, x, w, h, rngDe(937)),
@@ -1293,7 +1322,7 @@ export function texturasWhaanga() {
       (c, x, w, h) => repolho(c, x, w, h, rngDe(941)),
       (c, x, w, h) => linho(c, x, w, h, rngDe(857)),
     ]),
-    capim: texCapim(256, 128, { semente: 947, seca: 0.42, secaBase: [156, 142, 84], secaPonta: [212, 198, 134], verde: [82, 110, 42], verdePonta: [146, 166, 78] }),
+    capim: texCapim(256, 128, { semente: 947, seca: 0.24, secaBase: [150, 140, 84], secaPonta: [206, 196, 134], verde: [68, 110, 40], verdePonta: [132, 168, 74] }),
     rocha: texRocha(256, { semente: 953, base: 104, liquen: 0.5, veio: 0.5 }),
   };
 }

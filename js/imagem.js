@@ -34,11 +34,12 @@ const VISUAL = {
   zelandia: { horizonte: 0xcddbe4, zenite: 0x4a87c6, neblina: [90, 450], real: [300, 7000], ceu: 0xe6eef4, chao: 0x5a5a3e, hemi: 1.35, sol: 0xfff3dc,
     solI: 1.7, foto: 1.4, longe: 0x64783f, poeira: 0xc9bda2, poeiraOp: 0.42, montanhas: [[150, 170, 182], [112, 136, 130], [84, 108, 72]], seco: [1.2, 1.06, 0.82],
     longeTinta: [0.44, 0.54, 0.44] },
-  // Whaanga Coast: a mesma estação, na costa oeste: o mar de Tasman de um lado, sem serra
-  // desenhada no horizonte (o Karioi e os morros são os do relevo), ar limpo até bem longe
-  whaanga: { horizonte: 0xcddbe4, zenite: 0x4a87c6, neblina: [90, 450], real: [400, 8200], ceu: 0xe6eef4, chao: 0x5a5a3e, hemi: 1.35, sol: 0xfff3dc,
-    solI: 1.7, foto: 1.4, longe: 0x64783f, poeira: 0xc9bda2, poeiraOp: 0.42, montanhas: false, seco: [1.13, 1.05, 0.84],
-    longeTinta: [0.44, 0.54, 0.44], costa: true },
+  // Whaanga Coast: a costa oeste na época do rali (primavera): capim verde, o mar de Tasman de
+  // um lado, sem serra desenhada no horizonte (o Karioi e os morros são os do relevo), ar limpo
+  // até bem longe e o céu de sol entre nuvens grandes que os vídeos do trecho mostram
+  whaanga: { horizonte: 0xd3dde4, zenite: 0x5389c2, neblina: [90, 450], real: [400, 8200], ceu: 0xe8eef3, chao: 0x56603c, hemi: 1.4, sol: 0xfff4e0,
+    solI: 1.65, foto: 1.4, longe: 0x64783f, poeira: 0xc9bda2, poeiraOp: 0.42, montanhas: false, seco: [1.06, 1.03, 0.9],
+    longeTinta: [0.44, 0.54, 0.44], costa: true, nuvens: { cor: 0xffffff, op: 0.96, quantas: 10, cumulo: true } },
   // Pikes Peak: ar fino da montanha, céu fundo, sol duro
   pikes: { horizonte: 0xc7d9ea, zenite: 0x2a66b4, neblina: [95, 470], real: [500, 9000], ceu: 0xdfe9f6, chao: 0x6e5a4a, hemi: 1.1, sol: 0xfff4e2,
     solI: 2.1, foto: 1.05, rocha: [1.3, 1.1, 0.97], longe: 0x7a7258, poeira: 0xd2b498, poeiraOp: 0.6, montanhas: [[156, 176, 200], [122, 136, 146], [92, 98, 84]], seco: [1.08, 0.98, 0.86],
@@ -325,7 +326,7 @@ export class Imagem {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: TX.texNuvem(256, 128, semente), color: N.cor, transparent: true,
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: TX.texNuvem(256, 128, semente, N.cumulo), color: N.cor, transparent: true,
         opacity: N.op, depthWrite: false, fog: false, side: THREE.DoubleSide }));
       m.renderOrder = -1;
       m.frustumCulled = false;
@@ -577,12 +578,16 @@ export class Imagem {
             if (pikes) { m = 0.95; t = 0.95; }                                                    // granito
             else if (costa) {
               // barro ocre do vulcão velho, com veios de rocha escura e capim que desce do alto
-              // (o corte fresco é o pé do barranco; mais acima o capim já tomou conta)
+              // (o corte fresco é o pé do barranco; mais acima o capim já tomou conta). Em
+              // boa parte da estrada o capim e a samambaia já cobriram o pé também: o barro
+              // aparece em manchas de uns 10 a 30 m, como nos vídeos do trecho
               const pedra = smoothstep(0.15, 0.55, ruido2(x / 17, z / 17, 61));
               const topo = Math.max(smoothstep(0.5, 1, ee / (W + 0.4)), smoothstep(0.9, 3.4, ee + 1.5 * ruido2(x / 23, z / 23, 62)));
-              m = clamp(0.9 + 0.2 * n1 - 0.95 * topo * (0.8 + 0.4 * n2), 0, 1);
-              c = [1.04 - 0.24 * pedra, 0.98 - 0.18 * pedra, 0.9 - 0.1 * pedra];
-              semFoto[semFoto.length - 1] = 0.85 * (1 - topo);
+              const coberto = smoothstep(-0.3, 0.05, 0.65 * ruido2(x / 14, z / 14, 63) + 0.5 * ruido2(x / 75, z / 75, 64));
+              const b = clamp((1 - topo * (0.9 + 0.3 * n2)) * (1 - 0.9 * coberto), 0, 1);     // 0 capim, 1 barro à vista
+              m = clamp(0.04 + 0.06 * n1 + (0.86 + 0.2 * n1) * b, 0, 1);
+              c = [1 + (0.02 - 0.2 * pedra) * b, 1 - (0.02 + 0.16 * pedra) * b, 1 - (0.05 + 0.1 * pedra) * b];
+              semFoto[semFoto.length - 1] = 0.85 * b;
             } else { m = 0.68 + 0.5 * n1 + 0.2 * n2; t = 0.98; }                                  // barro com capim
           } else if (enc < -0.25 && ee < W && pikes) m = 0.8 + 0.2 * n1;                          // aterro: pedra solta
           else if (pikes) m = (y > est.linhaArvores ? 0.34 : 0.42) + 0.4 * n1 + 0.15 * n2;
