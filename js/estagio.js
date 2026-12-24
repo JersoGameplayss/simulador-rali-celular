@@ -400,8 +400,8 @@ export class Estagio {
     this.local = D.local; this.fonte = D.fonte;
     this.descricao = inv && D.descricao_invertida ? D.descricao_invertida : D.descricao;
     this.vegetacao = D.vegetacao || {};
-    // relevo medido a laser (1 m): o barranco, a valeta e a inclinação da pista já vêm nas
-    // seções, então quase nada precisa ser inventado
+    // relevo de perto detalhado (medido a laser ou, em Fafe, modelado pelas fotos): o barranco, a valeta
+    // e a inclinação da pista já vêm nas seções, então quase nada precisa ser inventado
     this.laser = !!D.laser;
     if (this.laser) this.fatorIrreg = 1;
     this.arvores = desempacotar(D.arvores, inv);        // cada árvore e pedra no lugar em que está
@@ -417,6 +417,10 @@ export class Estagio {
       this.neve = { x0: N.x0, z0: N.z0, passo: N.passo, nc: N.nc, nl: N.nl, g };
     }
     this.casas = D.casas || [];                         // [x, z, rumo, comprimento, largura, altura]
+    // do mapa: muros de pedra, eólicas [x, z, y], lagos e lugares marcados [x, z]
+    this.muros = D.muros || []; this.eolicas = D.eolicas || []; this.lagos = D.lagos || []; this.marcos = D.marcos || {};
+    this.chao = D.chao ? { ...D.chao, inv } : null;     // o que cobre o chão perto da estrada (ver `cobre`)
+    this.rugas = this.visual === 'islandia' ? 1 : 0;    // campo de lava: o chão coberto de musgo é todo de calombos
     this.linhaArvores = D.linha_arvores ?? Infinity;    // altura (sobre a largada) onde a mata acaba
     this.nivelMar = D.nivel_mar; this.altitudeLargada = D.altitude_largada;
     const n = D.px.length;
@@ -428,8 +432,11 @@ export class Estagio {
     for (const [a, b] of this.pontes) for (let i = a - 14; i <= b + 14; i++) {
       larg[i] += (LARG_PONTE - larg[i]) * (1 - smoothstep(2, 14, Math.max(a - i, i - b)));
     }
-    // o mapa só diz se é terra ou asfalto; no estágio fica tudo de terra
+    // o mapa diz se é terra ou asfalto; no estágio fica tudo de terra, menos os trechos em que o
+    // rali passa mesmo pelo asfalto: [começo, fim] em m do traçado
     const sup = Uint8Array.from(ordem(D.sup), (c) => (+c === 2 ? SUP_SOLTO : SUP_CASCALHO));
+    this.asfalto = (D.asfalto || []).map(([a, b]) => (inv ? [n - 1 - b, n - 1 - a] : [a, b])).sort((a, b) => a[0] - b[0]);
+    for (const [a, b] of this.asfalto) sup.fill(SUP_ASFALTO, Math.max(0, a), Math.min(n, b + 1));
     // direção (diferença central) e curvatura (variação do rumo, média de ±3 m)
     const tx = new Float64Array(n), tz = new Float64Array(n), psi = new Float64Array(n);
     for (let i = 0; i < n; i++) {
@@ -517,6 +524,7 @@ export class Estagio {
       comprimentoAlvo: D.chegada - D.largada,
     });
     this.cristas = (D.cristas || []).map((c) => (inv ? n - 1 - c : c)).sort((a, b) => a - b);
+    this.saltos = (D.saltos || []).map((c) => (inv ? n - 1 - c : c)).sort((a, b) => a - b);
     this.inicio = inv ? n - 1 - D.chegada : D.largada;
     this.fim = inv ? n - 1 - D.largada : D.chegada;
     // valeta de drenagem (0 a 1): some onde o terreno já cai para longe da pista
@@ -590,6 +598,7 @@ export class Estagio {
       if (f > 0) y += f * ((e2 < 0 ? yS - this.vala.fundo * Math.sin(Math.PI * ee / L) : Math.min(yS + this.corte * e2, Math.max(yS - this.aterro * e2, nat))) - y);
     }
     if (comRuido) y += 0.06 * ruido2(s / 1.5, d / 1.5, 13) * Math.min(1, ee);
+    if (this.rugas && ee > 0.5) y += this._lava(i, u, s, d, ee);
     if (!this.laser) y += 0.5 * ruido2(s / 25, d / 25, 17) * Math.min(1, ee / 8) * (1 - smoothstep(30, 90, ee));
     // o arroio debaixo da ponte: o relevo do mapa, de 30 m, não o mostra
     if (this.pontes.length) {
@@ -597,6 +606,31 @@ export class Estagio {
       if (q > 0) y -= (3.2 + clamp(y - yEdge, 0, 2.5)) * smoothstep(0, 4, q) * smoothstep(0, 2.6, ee) * (1 - smoothstep(7, 19, ee));
     }
     return y;
+  }
+
+  // Calombos do campo de lava, maiores para dentro dele; o relevo de 2 m só mostra os grandes
+  _lava(i, u, s, d, ee) {
+    const m = this.cobre(s, d)[0];
+    if (m < 0.05) return 0;
+    const x = this.px[i] - this.tz[i] * d + this.tx[i] * u, z = this.pz[i] + this.tx[i] * d + this.tz[i] * u;
+    return m * smoothstep(0.5, 7, ee) * (1 - smoothstep(45, 100, ee)) * (0.68 * ruido2(x / 9.5, z / 9.5, 31) + 0.4 * (1 - smoothstep(9, 18, ee)) * ruido2(x / 4.1, z / 4.1, 32) + 0.1);
+  }
+
+  /** O que cobre o chão em s, a d m do eixo: as duas medidas de 0 a 1 gravadas por ferramentas/cobertura.py
+   *  (Islândia: musgo em cima da lava e capim; Fafe: mato e pasto). O que falta para 1 é chão nu. */
+  cobre(s, d) {
+    const C = this.chao, out = this._cobre;
+    if (!C) { out[0] = out[1] = 0; return out; }
+    const lado = (d > 0) !== C.inv ? 'dir' : 'esq', q = clamp((C.inv ? this.n - 1 - s : s) / C.passo, 0, C.n - 1.001), k = Math.floor(q), t = q - k;
+    const e = clamp(Math.abs(d) - this.larg[clamp(Math.round(s), 0, this.n - 1)] / 2, C.dist[0], C.dist[C.dist.length - 1]), m = C.dist.length;
+    let j = 0;
+    while (j < m - 2 && e > C.dist[j + 1]) j++;
+    const f = (e - C.dist[j]) / (C.dist[j + 1] - C.dist[j]);
+    for (let c = 0; c < 2; c++) {
+      const txt = C[c ? lado + '_b' : lado + '_a'], v = (kk, jj) => txt.charCodeAt(kk * m + jj) - 48;
+      out[c] = ((v(k, j) * (1 - f) + v(k, j + 1) * f) * (1 - t) + (v(k + 1, j) * (1 - f) + v(k + 1, j + 1) * f) * t) / 9;
+    }
+    return out;
   }
 
   /** Altura do relevo de 20 m no ponto (x, z), pelos mesmos triângulos que o desenham; NaN fora dos quadros finos. */
@@ -955,3 +989,4 @@ function desempacotar(P, inv) {
 }
 
 Estagio.prototype._loc = { i: 0, u: 0, s: 0, d: 0 };
+Estagio.prototype._cobre = [0, 0];

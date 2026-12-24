@@ -51,6 +51,10 @@ A cena da garagem está em `js/garagem.js` e o mapa em `js/mapa.js`.
   - **Só curvas 3:** raio de 39 a 50 m.
   - **Só curvas 4:** raio de 61 a 78 m.
   - **Alternando 3 e 4:** uma de cada; na metade repete uma, para a 3 passar para o outro lado.
+- **Portugal (cascalho): Fafe**, 11,1 km de serra, de 462 a 740 m: as eólicas, a Casa do Penedo, o asfalto do
+  Confurco e o salto da Pedra Sentada, do Rali de Portugal.
+- **Islândia (cascalho): Djúpavatn**, 23,4 km da estrada 428, do Rali de Reykjavík, de 27 a 230 m: escória escura entre a
+  lava com musgo e o paredão de Sveifluháls, o lago Djúpavatn e a descida até perto do mar.
 - **Nova Zelândia (cascalho), com relevo a laser de 1 m:**
   - **Whaanga Coast**, 17,4 km pela Whaanga Road e vizinhas, ao sul de Raglan, de 9 a 240 m,
     entre o monte Karioi e o mar de Tasman.
@@ -89,6 +93,17 @@ divulgado; no menor é a melhor combinação, sem confirmação.
 Nas seis estradas com laser (Whaanga, Motu, Pikes Peak, Ouninpohja, Cwmbiga e Bidno), a altura e a inclinação da pista, as valetas e os barrancos são os
 medidos, sem árvores. O traçado do mapa foi encaixado no leito da estrada que o laser mostra. A
 largada e a chegada foram escolhidas aqui: as do rali, em Whaanga e Motu, não estão no mapa.
+
+Em **Djúpavatn** o relevo é o do ArcticDEM, uma malha de 2 m medida por satélite. Ela mostra a encosta, a lava e as
+crateras, mas não a pista, e o mapa erra o lugar da estrada em 4,8 m na média. O traçado foi levado para o meio da estrada
+que aparece em seis fotos do Sentinel-2, alinhadas entre si; medido numa foto aérea, o erro médio ficou em 1,9 m. O
+perfil é o da malha, alisado, e mais ainda onde a estrada corta encosta íngreme, porque lá uns metros de lado viram
+altura: as cristas e as descidas são as de verdade, a ondulação miúda não.
+
+**Fafe** não tem laser aberto. Os morros, as subidas e a crista dos três saltos são os do relevo de 30 m do Copernicus; o
+que ele não mostra (os barrancos, a pista afundada, a rampa e o arredondado de cada salto, o chão miúdo) é modelado por
+fotos e vídeos do trecho (`ferramentas/modelado.py`). O traçado do mapa cai em cima da estrada da foto aérea, com uns 2 m
+de diferença. O asfalto da largada, da aldeia e do Confurco está onde o mapa diz.
 
 O que cobre o chão também é do lugar, posto por `ferramentas/cobertura.py`:
 
@@ -133,6 +148,15 @@ O que cobre o chão também é do lugar, posto por `ferramentas/cobertura.py`:
   estrada (terra batida clara de granito), do barranco, da tundra e do céu seguem a foto aérea e
   miniaturas de vídeos do trecho (as subidas de 1987 e 1988, ainda na terra, e gravações atuais) e foram
   acertadas a olho.
+- **Fafe** (`js/lugares.js`): as árvores são as do mapa de altura de copa; a espécie (eucalipto, pinheiro-bravo, carvalho)
+  é escolhida pela altura e por talhões sorteados. Os penedos de granito são os que o satélite mostra. As casas, os muros
+  de pedra e as 52 eólicas estão no lugar do mapa; as eólicas têm o rotor de 87 m do parque, e os 78 m de torre são
+  suposição. A Casa do Penedo foi desenhada por fotos, no lugar certo. O público, as faixas, o guarda-corpo e o pórtico
+  do salto ficam onde ficam no rali, mas o desenho é inventado, e as faixas só têm nome de lugar. A giesta em flor, a
+  urze, os fetos e o capim são sorteados nas manchas de mato e de pasto que o satélite separa.
+- **Djúpavatn** (`js/lugares.js`, `js/agua.js`): musgo, capim e escória nua vêm da foto do Sentinel-2 de 14 de julho de
+  2025. Os lagos são os do mapa, no nível medido pelo ArcticDEM. A cor da estrada muda por trecho (cinza, castanha,
+  alaranjada), como na foto aérea. Os blocos de lava, as poças e os postes amarelos da beira são sorteados.
 - **Pedras soltas** (Grécia): as manchas de rocha são as que o satélite mostra
   (10 m). O tamanho e o lugar de cada pedra dentro da mancha são sorteados.
 - **Cor do chão:** foto do Sentinel-2 (10 m) por cima do relevo, com a textura dando só o grão.
@@ -145,7 +169,7 @@ genérico), cercas onde não é mata, placas nas curvas fechadas e público atr�
 com bandeiras, barracas e muretas de pedra na beira do barranco. As cercas, as placas, as muretas e o público são inventados e nada disso entra na física (`js/beira.js`).
 
 As estradas são as estradas reais, ponto a ponto: o traçado vem
-do OpenStreetMap e a altitude do laser ou, em El Cóndor, Loutraki e Elatia, do relevo Copernicus (30 m). As curvas e o perfil
+do OpenStreetMap e a altitude do laser, do ArcticDEM ou, em El Cóndor, Loutraki, Elatia e Fafe, do relevo Copernicus (30 m). As curvas e o perfil
 foram só suavizados (o mapa é uma linha de pontos e o relevo tem um ponto a cada
 30 m). O terreno dos dois lados e os morros e o mar ao redor vêm do mesmo relevo.
 
@@ -165,25 +189,27 @@ Fontes e licenças:
   Waikato 2021, modelos de chão e de superfície de 1 m). De Pikes Peak: USGS 3DEP, domínio público
   (modelos de 1 m da estrada e do relevo ao redor e a nuvem de pontos El Paso 2018, usada só para
   acertar a altura das árvores).
-- Mata em volta de Ouninpohja, Motu e Pikes Peak: ESA WorldCover, via Overture Maps, CC BY 4.0.
+- Relevo de Djúpavatn: ArcticDEM v4.1, mosaico de 2 m, CC BY 4.0. "DEMs provided by the Polar Geospatial Center under
+  NSF-OPP awards 1043681, 1559691, 1542736, 1810976, and 2129685" ([doi:10.7910/DVN/3VDC4W](https://doi.org/10.7910/DVN/3VDC4W)).
+- Mata em volta de Ouninpohja, Motu, Pikes Peak e Fafe: ESA WorldCover, via Overture Maps, CC BY 4.0.
 - Árvores (menos as de Whaanga): mapa de altura de copa v2, Meta e World Resources Institute, CC BY 4.0.
 - Cor do chão, rocha à vista e neve: contém dados Copernicus Sentinel-2 modificados (2023 a 2025).
 - Granito de El Cóndor: contornos traçados sobre Esri World Imagery (Esri, Maxar, Earthstar Geographics e
   a comunidade GIS). A foto não faz parte do jogo. Em Whaanga a mesma foto serviu só de referência para
   conferir as cores e a posição das árvores, e quadros de vídeos do trecho no YouTube, para as cores do
   capim, da estrada e do céu. Em Pikes Peak, a foto aérea e miniaturas de vídeos do trecho serviram do
-  mesmo jeito, só de referência. Nada desses vídeos faz parte do jogo.
-- Construções: Overture Maps (tema buildings), ODbL 1.0.
+  mesmo jeito, só de referência, e em Fafe e Djúpavatn também. Nada desses vídeos faz parte do jogo.
+- Construções, eólicas, muros e lagos: Overture Maps (temas buildings e base), com dados do OpenStreetMap, ODbL 1.0.
 
 Para montar de novo ou acrescentar outra estrada (Python com requests, numpy,
 scipy, pyarrow, shapely, tifffile, imagecodecs e pyproj):
 
 ```
-python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja condor whaanga motu pikes
+python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja condor whaanga motu pikes fafe djupavatn
 python ferramentas/estagio_real.py --casas loutraki      # só refaz as construções
 python ferramentas/cobertura.py loutraki                  # árvores, pedras e foto do chão (depois do outro)
 python ferramentas/penas.py condor                        # granito da beira da estrada (por último)
-python ferramentas/relevo_laser.py whaanga pikes          # relevo ao redor do laser (em Whaanga, também árvores e mar; depois do cobertura.py)
+python ferramentas/relevo_laser.py whaanga pikes fafe djupavatn   # relevo ao redor mais fino (em Whaanga, também árvores e mar; depois do cobertura.py)
 ```
 
 Na primeira vez baixa as estradas da área (uns 4 MB) e os quadrados do relevo

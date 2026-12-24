@@ -108,7 +108,7 @@ import { desenharMapa } from './mapa.js';
   const fmtKm = (m) => (m / 1000).toFixed(1).replace('.', ',') + ' km';
   let timerEstagio = 0;
   // estradas de verdade, na ordem do "Próximo estágio"
-  const REAIS = ['whaanga', 'motu', 'pikes', 'ouninpohja', 'condor', 'loutraki', 'elatia', 'cwmbiga', 'bidno'];
+  const REAIS = ['fafe', 'djupavatn', 'whaanga', 'motu', 'pikes', 'ouninpohja', 'condor', 'loutraki', 'elatia', 'cwmbiga', 'bidno'];
   const ehTreino = () => !!TREINOS[aj.regiao];
   const ehReal = () => aj.regiao === 'grecia' && aj.estrada !== 'gerado';
   // as escolhas do menu: as estradas de verdade, os dois tipos de sorteio e os treinos
@@ -195,7 +195,7 @@ import { desenharMapa } from './mapa.js';
       $('porta-pista').textContent = `${est.nome}, ${fmtKm(total)} de ${est.laser || est.tema === 'gales' || est.id === 'condor' ? 'cascalho' : 'terra'}`;
       $('info-estagio').textContent = est.descricao.split(':')[0] + '.';
       $('fonte-estagio').textContent = 'Mapa: © OpenStreetMap, Copernicus, Meta/WRI, Overture' +
-        (est.visual === 'finlandia' ? ', Maanmittauslaitos (CC BY 4.0)' : est.tema === 'gales' ? ', Welsh Government (OGL)' : est.visual === 'zelandia' || est.visual === 'whaanga' ? ', LINZ (CC BY 4.0)' : est.visual === 'pikes' ? ', USGS' : '');
+        (est.visual === 'finlandia' ? ', Maanmittauslaitos (CC BY 4.0)' : est.tema === 'gales' ? ', Welsh Government (OGL)' : est.visual === 'zelandia' || est.visual === 'whaanga' ? ', LINZ (CC BY 4.0)' : est.visual === 'pikes' ? ', USGS' : est.visual === 'islandia' ? ', ArcticDEM/PGC (CC BY 4.0)' : '');
     } else if (est.treino) {
       $('nome-pista').textContent = est.nome;
       $('porta-pista').textContent = `${est.nome}, ${fmtKm(total)} de cascalho`;

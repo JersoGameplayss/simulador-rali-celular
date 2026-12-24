@@ -37,8 +37,10 @@ export function gerarNotas(est) {
   }
   const notas = curvas.map((c) => ({ ...c, ...severidade(c.R, c.ang), tipoNota: 'curva' }));
   for (const s of est.cristas || []) if (s > est.inicio && s < est.fim) notas.push({ s0: s - 10, s1: s + 10, tipoNota: 'crest' });
+  for (const s of est.saltos || []) notas.push({ s0: s - 12, s1: s + 20, tipoNota: 'jump' });
   if (est.sSalto > 0) notas.push({ s0: est.sSalto - 12, s1: est.sSalto + 20, tipoNota: 'jump' });
   if (est.sT > est.inicio && est.sT < est.fim) notas.push({ s0: est.sT, s1: est.sT + 1, tipoNota: 'superficie' });
+  for (const [a, b] of est.asfalto || []) for (const [s, asfalto] of [[a, true], [b, false]]) if (s > est.inicio + 5 && s < est.fim) notas.push({ s0: s, s1: s + 1, tipoNota: 'superficie', asfalto });
   notas.push({ s0: est.fim, s1: est.fim + 1, tipoNota: 'chegada' });
   notas.sort((a, b) => a.s0 - b.s0);
 
@@ -62,7 +64,7 @@ const NUM_FALA = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
 function textoNota(n) {
   if (n.tipoNota === 'crest') return 'CREST';
   if (n.tipoNota === 'jump') return 'JUMP!';
-  if (n.tipoNota === 'superficie') return 'GRAVEL';
+  if (n.tipoNota === 'superficie') return n.asfalto ? 'TARMAC' : 'GRAVEL';
   if (n.tipoNota === 'chegada') return 'FINISH';
   const L = n.lado === 'left' ? 'L' : 'R';
   if (n.tipo === 'hairpin') return `HAIRPIN ${L}`;
@@ -74,7 +76,7 @@ function falaNota(n) {
   let t;
   if (n.tipoNota === 'crest') t = 'over crest';
   else if (n.tipoNota === 'jump') t = 'caution, jump';
-  else if (n.tipoNota === 'superficie') t = 'onto gravel';
+  else if (n.tipoNota === 'superficie') t = n.asfalto ? 'onto tarmac' : 'onto gravel';
   else if (n.tipoNota === 'chegada') t = 'flying finish';
   else if (n.tipo === 'hairpin') t = `hairpin ${n.lado}`;
   else if (n.tipo === 'square') t = `square ${n.lado}`;

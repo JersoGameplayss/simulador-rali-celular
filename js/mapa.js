@@ -18,7 +18,7 @@ function imagemRelevo(est) {
   for (const v of dm) { if (v < lo) lo = v; if (v > hi) hi = v; }
   const H = (i, j) => dm[limitar(j, 0, nz - 1) * nx + limitar(i, 0, nx - 1)] / 10;
   // Gales é verde até o alto; na Grécia a serra seca vai para o ocre
-  const faixas = est.visual === 'pikes' ? [[36, 58, 50], [70, 82, 62], [122, 108, 82], [172, 156, 138]] : est.tema === 'gales' || est.visual === 'zelandia' || est.visual === 'whaanga' ? [[34, 54, 46], [54, 78, 54], [86, 102, 66], [126, 128, 92]] : [[30, 50, 46], [62, 72, 54], [104, 96, 70], [150, 134, 104]];
+  const faixas = est.visual === 'islandia' ? [[58, 66, 56], [86, 92, 74], [94, 80, 66], [118, 98, 80]] : est.visual === 'pikes' ? [[36, 58, 50], [70, 82, 62], [122, 108, 82], [172, 156, 138]] : est.tema === 'gales' || est.visual === 'zelandia' || est.visual === 'whaanga' || est.visual === 'fafe' ? [[34, 54, 46], [54, 78, 54], [86, 102, 66], [126, 128, 92]] : [[30, 50, 46], [62, 72, 54], [104, 96, 70], [150, 134, 104]];
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const h = H(i, j), k = (j * nx + i) * 4;
     let c;
@@ -93,6 +93,8 @@ export function desenharMapa(cv, est, area, conta = '') {
     g = camada.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     g.drawImage(r.cv, X(R.x0 - R.passo / 2), Z(R.z0 - R.passo / 2), R.nx * R.passo * esc, R.nz * R.passo * esc);
+    g.fillStyle = 'rgb(24,52,84)';
+    for (const { p } of est.lagos || []) { g.beginPath(); for (let k = 0; k < p.length; k += 2) g.lineTo(X(p[k]), Z(p[k + 1])); g.fill(); }
     g.lineWidth = 0.6; g.strokeStyle = 'rgba(255,244,214,0.13)'; curvas(g, est, X, Z, 50);
     g.lineWidth = 0.9; g.strokeStyle = 'rgba(255,244,214,0.20)'; curvas(g, est, X, Z, 250);
     g.globalCompositeOperation = 'destination-in';
@@ -131,6 +133,7 @@ export function desenharMapa(cv, est, area, conta = '') {
   g.lineWidth = 3.5;
   if (meio > est.inicio) { g.strokeStyle = ASFALTO; linha(est.inicio, meio); }
   if (meio < est.fim) { g.strokeStyle = TERRA; linha(meio, est.fim); }
+  g.strokeStyle = ASFALTO; for (const [a, b] of est.asfalto || []) if (b > est.inicio && a < est.fim) linha(Math.max(a, est.inicio), Math.min(b, est.fim));
   const fonte = (peso, px) => { g.font = `${peso} ${px}px Saira, system-ui, sans-serif`; };
   // rótulo do lado para onde a estrada não vai, se couber
   const ponta = (i, cor, txt, sobe = 0) => {

@@ -11,9 +11,10 @@ Fontes (as duas abertas, com atribuição):
     Zelândia, CC BY 4.0; USGS 3DEP, domínio público
   - relevo a laser do País de Gales (1 m): Welsh Government, DataMapWales, OGL v3.0
   - relevo a laser da Finlândia (2 m): Maanmittauslaitos, pelo espelho do Paituli (CSC), CC BY 4.0
+  - relevo da Islândia (2 m, por satélite): ArcticDEM v4.1, Polar Geospatial Center, CC BY 4.0
 
 Uso (precisa de requests, numpy, scipy, pyarrow, shapely, tifffile, imagecodecs, pyproj):
-  python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja condor whaanga motu pikes
+  python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja condor whaanga motu pikes fafe djupavatn
   python ferramentas/estagio_real.py --casas bidno    (só põe as construções num estágio pronto)
 Na primeira vez baixa as estradas da área (uns 4 MB por área) e os quadrados do relevo
 (30 a 40 MB cada) para ferramentas/geo_dados/ (ou para a pasta da variável GEO).
@@ -30,7 +31,7 @@ from scipy.ndimage import gaussian_filter1d, median_filter, minimum_filter1d, ma
 AQUI = os.path.dirname(os.path.abspath(__file__))
 GEO = os.environ.get('GEO', os.path.join(AQUI, 'geo_dados'))
 sys.path.insert(0, AQUI)
-from geo import DEM, Proj, carregar, grafo, baixar_vias, baixar_mata, baixar_casas, Laser  # noqa: E402
+from geo import DEM, Proj, carregar, grafo, baixar_vias, baixar_mata, baixar_casas, baixar_objetos, Laser, Lagos  # noqa: E402
 
 TERRA = {'unpaved', 'gravel', 'dirt', 'compacted', 'fine_gravel', 'ground'}
 
@@ -149,6 +150,38 @@ ESTAGIOS.update({
         vegetacao={'mata': 1, 'capim': 0.6, 'pedras': 2.5},
         descricao='A subida das nuvens com a estrada ainda de terra: do pinhal ao topo, a 4.300 m, sem guard-rail.',
         descricao_invertida='A montanha das nuvens de cima para baixo, com a estrada ainda de terra: do topo, a 4.300 m, até o pinhal.'),
+    # O trecho mais conhecido do Rali de Portugal (11,18 km na ficha; aqui 11,1). Não há laser aberto da região: o
+    # relevo é o do satélite, com a beira da pista modelada (modelado.py). `saltos`: a crista de cada um está no
+    # satélite, no lugar que o mapa e a foto aérea mostram; as rampas saem dele, o arredondado vem dos vídeos.
+    'fafe': dict(
+        nome='Fafe', local='Fafe, Portugal', area='fafe', centro=(41.48, -8.085),
+        caixa=(-8.16, 41.43, -8.02, 41.53), tiles=[(41, -9)], visual='fafe', largura=5.9, mata_satelite=True, asfalto=True, objetos=True,
+        marcos={'casa_do_penedo': (41.48816, -8.06779)},
+        modelo=dict(copa=[(41.4590, -8.1160, 900, 0.75)],
+                    saltos=[dict(lugar=(41.48473, -8.06596), alto=1.7, raio=40, antes=27, depois=30, barranco=0.7),
+                            dict(lugar=(41.48852, -8.06698), alto=0.8, raio=72, antes=40, depois=40, barranco=0.9),
+                            dict(lugar=(41.50381, -8.08832), alto=2.0, raio=38, antes=55, depois=55, barranco=1.7)]),
+        pontos=[(41.45787, -8.12133), (41.45825, -8.11991), (41.47111, -8.086), (41.46946, -8.08405), (41.48262, -8.06642), (41.48468, -8.06605),
+                (41.4894, -8.06789), (41.49738, -8.07733), (41.50319, -8.08685), (41.50721, -8.09055), (41.50925, -8.09042)],
+        inicio_no=1, fim_no=9, nome_invertido='Fafe (invertido)',
+        vegetacao={'mata': 1, 'fetos': 1, 'capim': 1, 'pedras': 1.4, 'moitas': 1},
+        descricao='O trecho mais famoso do Rali de Portugal: serra acima até as eólicas, o asfalto do Confurco e o salto da Pedra Sentada.',
+        descricao_invertida='Fafe de trás para frente: o salto pela descida, o asfalto do Confurco, a Casa do Penedo e a serra até o vale.'),
+    # A estrada 428 inteira, do Rali de Reykjavík. A malha de 2 m do ArcticDEM mostra a encosta e a lava, mas não a
+    # pista: o traçado é o do mapa (eixo_mapa), acertado pela foto de satélite, porque em alguns trechos ele erra
+    # mais de 10 m, e o perfil é alisado por cima do ruído da malha (alisar, em m; na encosta íngreme, alisar_encosta).
+    # 66,3 m é a altura do elipsoide sobre o mar ali: a mediana da diferença para o Copernicus na estrada, e o mar dá zero.
+    'djupavatn': dict(
+        nome='Djúpavatn', local='Reykjanes, Islândia', area='djupavatn', centro=(63.91, -22.08),
+        caixa=(-22.40, 63.81, -21.86, 64.04), tiles=[(63, -23), (63, -22)], visual='islandia', largura=5.6,
+        laser=('artico', ['v4.1'], None, 66.3), eixo_mapa=True, alisar=7.0, alisar_encosta=16.0, lagos=True, so_nome='Vigdísarvallavegur',
+        eixo_foto=dict(epsg=32627, cenas=[f'27/V/VL/{c}_L2A/' for c in ('2025/7/S2A_27VVL_20250714_1', '2023/8/S2B_27VVL_20230820_0', '2023/8/S2A_27VVL_20230822_0',
+                                                                       '2024/7/S2A_27VVL_20240720_0', '2023/7/S2B_27VVL_20230718_0', '2023/7/S2B_27VVL_20230711_0')]),
+        pontos=[(63.97147, -21.95177), (63.84918, -22.20946)],
+        inicio_no=0, recuo=-75, comprimento=23500, nome_invertido='Djúpavatn (invertido)',
+        vegetacao={'musgo': 1, 'capim': 1, 'pedras': 2.5},
+        descricao='Estrada de escória vulcânica no meio da lava: o paredão de Sveifluháls, o lago Djúpavatn e a descida para o mar.',
+        descricao_invertida='Do mar para dentro da lava: a subida de Núpshlíðarháls, o lago Djúpavatn e o paredão de Sveifluháls.'),
 })
 
 def peso(e, so_terra=False, so_nome=None):
@@ -300,10 +333,62 @@ def achar_eixo(laser, proj, X, Y, meia, ate):
     for i in range(len(est) - 1, 0, -1): j[i - 1] = volta[i, j[i]]
     return gaussian_filter1d(np.interp(np.arange(len(X)), est, c[j]), 4, mode='nearest')
 
-def perfil_laser(laser, proj, X, Y, meia):
+def eixo_na_foto(cfg, proj, X, Y):
+    """Onde o mapa erra uns metros e o relevo não mostra a pista, leva o traçado para o meio da que aparece nas fotos
+    do Sentinel-2 (pixel de 10 m). A primeira cena é a que pinta o chão do jogo, e assim a estrada desenhada cai em
+    cima da que se vê nela; as outras, que podem estar até 15 m fora do lugar, são casadas com ela em fração de pixel,
+    e a média de várias mostra o que uma só não mostra. Primeiro procura a faixa mais clara e com menos verde que as beiras;
+    depois, com o eixo já perto, acha em cada trecho de uns 500 m a combinação de cores que mais separa a pista das
+    beiras (na lava ela é mais parda, no capim mais clara) e acerta o resto. Sempre por um caminho sem saltos
+    (programação dinâmica). Medido na foto aérea de Djúpavatn, o erro médio caiu
+    de 4,8 m (o do mapa) para 1,9 m."""
+    from scipy.ndimage import map_coordinates, spline_filter, gaussian_filter, shift
+    from pyproj import Transformer
+    from geo import baixar_satelite
+    F = cfg['eixo_foto']; T = Transformer.from_crs(4326, F['epsg'], always_xy=True); bandas = ('blue', 'green', 'red', 'nir'); o = np.arange(-30, 30.1, 1.0)
+    la, lo = proj.ll(X, Y); caixa = (float(lo.min()) - .004, float(la.min()) - .002, float(lo.max()) + .004, float(la.max()) + .002)
+    ref, cenas = None, []
+    fino = lambda q: np.nan_to_num(gaussian_filter(np.log(q + .02), 1) - gaussian_filter(np.log(q + .02), 5))
+    for cena in F['cenas']:
+        B, x0, y0, _ = baixar_satelite('eixo4_' + cena.split('/')[-2], 'sentinel-s2-l2a-cogs/' + cena, F['epsg'], caixa, GEO, bandas=bandas)
+        M = np.stack([B[b] for b in bandas])
+        if ref is None: ref, ox, oy = fino(M[2]), x0, y0
+        else:
+            d = np.zeros(2)
+            for _ in range(4):       # mínimos quadrados sobre o gradiente: o deslocamento que anula a diferença
+                a = fino(shift(M[2], d, order=3, mode='nearest')); gy, gx = np.gradient(a); bom = (np.abs(ref) < .5) & (np.abs(a) < .5) & (np.abs(ref - a) < .15)
+                bom[:12] = bom[-12:] = False; bom[:, :12] = bom[:, -12:] = False
+                d -= np.linalg.lstsq(np.stack([gy[bom], gx[bom]], 1), (ref - a)[bom], rcond=None)[0]
+            M = np.stack([shift(q, d, order=3, mode='nearest') for q in M]); print(f"  {cena.split('/')[-2]}: casada com a primeira, {10 * d[1]:+.1f} m leste, {-10 * d[0]:+.1f} m norte")
+        cenas.append([spline_filter(q, order=3) for q in M])
+    for ate, junta, cores in ((16, 30, False), (8, 16, True), (5, 16, True)):        # procura larga e depois fina; `junta`: quantos metros de estrada entram em cada medida
+        psi = np.unwrap(np.arctan2(np.gradient(Y), np.gradient(X))); est = np.arange(0, len(X), 3)
+        la, lo = proj.ll(X[est, None] + o * np.sin(psi[est])[:, None], Y[est, None] - o * np.cos(psi[est])[:, None]); e, n = T.transform(lo, la); ij = [(oy - n) / 10 - .5, (e - ox) / 10 - .5]
+        V = [np.stack([map_coordinates(q, ij, order=3, prefilter=False) for q in f], -1) for f in cenas]
+        L = np.log(np.maximum(np.mean([v / np.median(v, axis=(0, 1)) for v in V], 0), .05)); lado = (np.abs(o) >= 10) & (np.abs(o) <= 17)
+        L = L - gaussian_filter1d(L[:, 6:-6].mean(1, keepdims=True), 20, axis=0, mode='nearest')
+        fundo = L[:, lado] - L[:, lado].mean(1, keepdims=True); S = gaussian_filter1d(np.einsum('sob,soc->sbc', fundo, fundo) / lado.sum(), 60, axis=0) + np.eye(4) * 2e-4
+        unit = lambda w: w / np.sqrt(np.einsum('sb,sbc,sc->s', w, S, w))[:, None]
+        if cores: W = unit(np.linalg.solve(S, gaussian_filter1d(L[:, np.abs(o) <= 2.5].mean(1) - L[:, lado].mean(1), 60, axis=0)[..., None])[..., 0])
+        else: W = unit(np.tile([0, 0, 1.0, -1.0], (len(est), 1))) + 0.5 * unit(np.tile([1.0, 1.0, 1.0, 0], (len(est), 1)))
+        P = np.einsum('sob,sb->so', L, W); c = np.arange(-ate, ate + .1, 1.0); R = np.zeros((len(est), len(c)))
+        for j, cj in enumerate(c):                 # a pista de 6 m vista pelo pixel de 10 m: um calombo de uns 5 m de desvio-padrão
+            q = np.abs(o - cj) <= 15; t = np.exp(-(o[q] - cj) ** 2 / (2 * 5.2 ** 2)); t -= t.mean(); R[:, j] = (P[:, q] * t).sum(1) / (t * t).sum()
+        R = gaussian_filter1d(R, junta / 3, axis=0, mode='nearest'); custo = 0.02 * np.abs(c) - np.clip(R, -1, 5); passo = np.abs(c[:, None] - c[None, :]); pen = 0.35 * passo + 0.5 * passo ** 2
+        acc = custo[0]; volta = np.zeros(custo.shape, int)
+        for i in range(1, len(est)): t = acc[None, :] + pen; volta[i] = t.argmin(1); acc = t.min(1) + custo[i]
+        j = np.empty(len(est), int); j[-1] = acc.argmin()
+        for i in range(len(est) - 1, 0, -1): j[i - 1] = volta[i, j[i]]
+        k = np.clip(j, 1, len(c) - 2); q = np.arange(len(est)); a, b, z = R[q, k - 1], R[q, k], R[q, k + 1]; f = np.where(2 * b - a - z > 1e-3, (z - a) / (2 * (2 * b - a - z) + 1e-9), 0)      # vértice da parábola
+        d = np.interp(np.arange(len(X)), est, gaussian_filter1d(c[k] + np.clip(f, -.8, .8), junta / 3 * .8, mode='nearest')); print(f'  eixo pela foto: desvio médio {np.abs(d).mean():.1f} m, máx {np.abs(d).max():.1f} m')
+        X, Y = limitar_curvatura(*suavizar_rumo(X + d * np.sin(psi), Y - d * np.cos(psi)))
+    return X, Y
+
+def perfil_laser(laser, proj, X, Y, meia, alisar=2.5, encosta=None):
     """Altura no eixo e inclinação lateral (positiva = lado direito mais baixo), medidas em toda a
     largura da pista. Onde a estrada passa numa ponte ou bueiro o laser mostra o fundo: buraco
-    com menos de 24 m de comprimento é tapado."""
+    com menos de 24 m de comprimento é tapado. `encosta`: com o traçado tirado da foto (erra uns 2 m de lado), na
+    encosta íngreme o erro vira calombo que não existe, e lá o perfil é alisado por mais metros."""
     psi = np.unwrap(np.arctan2(np.gradient(Y), np.gradient(X))); u = np.linspace(-(meia - 0.4), meia - 0.4, 2 * int(round((meia - 0.4) / 0.4)) + 1)
     la, lo = proj.ll(X[:, None] + u * np.sin(psi)[:, None], Y[:, None] - u * np.cos(psi)[:, None])
     H = laser.alt(la, lo); bom = ~np.isnan(H).any(1)
@@ -316,8 +401,10 @@ def perfil_laser(laser, proj, X, Y, meia):
     ruim = np.abs(np.gradient(gaussian_filter1d(z, 4))) > 0.18
     print(f'  laser: rampa acima de 18% em {ruim.sum()} m', np.unique(np.nonzero(ruim)[0] // 20 * 20)[:40])
     z = tirar_degraus(z, 0.18, 0.5)
-    z = limitar_vertical(gaussian_filter1d(z, 2.5, mode='nearest'), crista=1 / 35, vale=1 / 30)
-    return z, np.clip(gaussian_filter1d(incl, 5, mode='nearest'), -0.13, 0.13)
+    liso = gaussian_filter1d(z, alisar, mode='nearest')
+    if encosta: liso += np.clip((gaussian_filter1d(np.abs(incl), 15) - 0.06) / 0.14, 0, 1) * (gaussian_filter1d(z, encosta, mode='nearest') - liso)
+    z = limitar_vertical(liso, crista=1 / 35, vale=1 / 30)
+    return z, np.clip(gaussian_filter1d(incl, 2 * alisar, mode='nearest'), -0.13, 0.13)
 
 def casas_perto(cfg, proj, x0, y0, px, pz, larg):
     """Construções do mapa a até 160 m da estrada, em coordenadas do jogo: [x, z, rumo, comprimento,
@@ -331,6 +418,24 @@ def casas_perto(cfg, proj, x0, y0, px, pz, larg):
         if d > 160 or d < larg[i] / 2 + 1.5 + math.hypot(c, l) / 2: continue
         out.append([round(x, 1), round(z, 1), round(math.radians(-rumo), 2), round(c, 1), round(l, 1), round(h, 1)])
     return out
+
+def objetos_perto(cfg, proj, x0, y0, z0, px, pz, larg, chao):
+    """Muros a até 125 m da estrada ([x, z, x, z...] cada um, sem o que cairia na pista) e eólicas a até 4 km ([x, z, y do pé])."""
+    from scipy.spatial import cKDTree
+    arq = os.path.join(GEO, f"objetos_{cfg['area']}.json")
+    if not os.path.exists(arq): baixar_objetos(cfg['area'], cfg['caixa'], GEO)
+    arv = cKDTree(np.stack([px, pz], 1)); muros, eolicas = [], []
+    for tipo, c in json.load(open(arq)):
+        c = np.array(c); e, n = proj.xy(c[:, 1], c[:, 0]); x, z = e - x0, y0 - n
+        if tipo == 'eolica':
+            if arv.query([x[0], z[0]])[0] < 4000: eolicas.append([round(float(x[0]), 1), round(float(z[0]), 1), round(float(chao(*proj.ll(e, n))[0]) - z0, 1)])
+            continue
+        d = np.r_[0, np.cumsum(np.hypot(np.diff(x), np.diff(z)))]
+        if d[-1] < 4: continue
+        s = np.linspace(0, d[-1], max(2, int(d[-1] / 4) + 1)); x, z = np.interp(s, d, x), np.interp(s, d, z); q, i = arv.query(np.stack([x, z], 1)); bom = (q < 125) & (q > larg[i] / 2 + 1.2)
+        for g in np.split(np.arange(len(x)), np.flatnonzero(np.diff(bom.astype(int))) + 1):
+            if bom[g[0]] and len(g) > 1: muros.append([round(float(v), 1) for k in g for v in (x[k], z[k])])
+    return muros, eolicas
 
 def so_casas(ident):
     """Acrescenta as construções a um estágio já montado, sem mexer no resto."""
@@ -375,13 +480,14 @@ def main(ident):
         if i0 > i1: t_, i0, i1 = t_[::-1], i1, i0
         xs_ = np.r_[xs_[:i0], t_[:, 0], xs_[i1 + 1:]]; ys_ = np.r_[ys_[:i0], t_[:, 1], ys_[i1 + 1:]]; cls_ = cls_[:i0] + [cls_[i0]] * len(t_) + cls_[i1 + 1:]
     dcorte = np.r_[0, np.cumsum(np.hypot(np.diff(xs_), np.diff(ys_)))]
-    X, Y = suavizar_linha(np.stack([xs_, ys_], 1), 0.8 if 'laser' in cfg else 1.6)
+    X, Y = suavizar_linha(np.stack([xs_, ys_], 1), 0.8 if 'laser' in cfg or 'modelo' in cfg else 1.6)
     X, Y = limitar_curvatura(X, Y)
     X0, Y0 = X.copy(), Y.copy()
-    if not laser:
+    if not laser or cfg.get('eixo_mapa'):
         X, Y = suavizar_rumo(X, Y)
         X, Y = limitar_curvatura(X, Y)
-    if laser:
+    if 'eixo_foto' in cfg: X, Y = eixo_na_foto(cfg, proj, X, Y)
+    if laser and not cfg.get('eixo_mapa'):
         for volta, ate in enumerate((5, 2, 1, 1) if laser.passo > 1 else (8, 6, 4, 4)):
             desv = achar_eixo(laser, proj, X, Y, cfg['largura'] / 2, ate)
             for k_ in cfg.get('fixar', []):
@@ -392,6 +498,9 @@ def main(ident):
             X, Y = suavizar_rumo(X + desv * np.sin(psi_), Y - desv * np.cos(psi_), sigma=2.5)
             X, Y = limitar_curvatura(X, Y, kmax=1 / 7.5)
             print(f'  eixo pelo laser, volta {volta + 1}: desvio médio {np.abs(desv).mean():.2f} m, máx {np.abs(desv).max():.2f} m')
+    if 'modelo' in cfg:
+        from modelado import Modelado
+        laser = Modelado(cfg['area'], cfg, proj, dem, GEO, X, Y)
     from scipy.spatial import cKDTree as _KD
     desvio, _ = _KD(np.stack([X0, Y0], 1)).query(np.stack([X, Y], 1))
     print(f"  suavização do rumo: desvio médio {desvio.mean():.2f} m, máx {desvio.max():.2f} m")
@@ -408,8 +517,11 @@ def main(ident):
     # altura: DEM na linha suavizada, filtrado
     la, lo = proj.ll(X, Y)
     zraw = dem.alt(la, lo)
-    if laser:
-        z, banco = perfil_laser(laser, proj, X, Y, cfg['largura'] / 2)
+    if 'modelo' in cfg:
+        duro = np.array([1.0 if (v and v not in TERRA and v != 'None') or c == 'tertiary' else 0.0 for c, v in zip(classe, supo)])
+        z, banco = laser.perfil(X, Y, curvatura(X, -Y)[1], gaussian_filter1d(duro, 12, mode='nearest'))
+    elif laser:
+        z, banco = perfil_laser(laser, proj, X, Y, cfg['largura'] / 2, cfg.get('alisar', 2.5), cfg.get('alisar_encosta'))
     elif 'rampa_max' in cfg:
         # floresta plantada: o relevo do satélite inclui a copa das árvores, e na beira de um
         # talhão cortado ele dá um degrau de 10 a 15 m que a estrada não tem
@@ -433,6 +545,7 @@ def main(ident):
     PASSO_SEC = 4
     est = np.arange(0, n, PASSO_SEC)
     secD = np.zeros((len(est), len(OFS))); secE = np.zeros((len(est), len(OFS)))
+    lagos = Lagos(cfg['area'], cfg['caixa'], GEO, proj, laser) if cfg.get('lagos') else None
     # direita no jogo = (-tz, tx) em (x, z); em (leste, norte) = (-tz, -tx)
     for col, o in enumerate(OFS):
         for lado, dest in ((1, secD), (-1, secE)):
@@ -442,12 +555,14 @@ def main(ident):
             if laser:
                 lz = laser.alt(la2, lo2)
                 nat = np.where(np.isnan(lz), nat + np.median(zc - zraw), lz)
+            if lagos: nat = lagos.ajustar(la2, lo2, nat)
             dest[:, col] = nat - zc[est]
             if 'rampa_max' in cfg:
                 # a estrada foi alisada por cima dos degraus da copa: perto dela o terreno se
                 # mede a partir do relevo no eixo, senão ela ficaria num corredor de barrancos
                 p = np.clip((o - 25) / 75, 0, 1)
                 dest[:, col] = nat - (zraw[est] * (1 - p) + zc[est] * p)
+    if 'modelo' in cfg: secD, secE = laser.beira(secD, est, 1, OFS), laser.beira(secE, est, -1, OFS)
     # suaviza as seções ao longo do estágio (o DEM tem 30 m)
     sg = 0.6 if laser else 1.5
     secD = gaussian_filter1d(secD, sg, axis=0, mode='nearest'); secE = gaussian_filter1d(secE, sg, axis=0, mode='nearest')
@@ -483,7 +598,8 @@ def main(ident):
     dem2 = DEM(sorted(tiles_ok | set(cfg['tiles'])), GEO)
     H = dem2.alt(la3, lo3)
     H = np.where(np.isnan(H), 0, H)
-    if laser: H = np.where(H > 0.5, H + np.median(zc - zraw), H)   # mesma referência de altura do laser
+    if 'modelo' in cfg: H = laser.longe(la3, lo3, H)
+    elif laser: H = np.where(H > 0.5, H + np.median(zc - zraw), H)   # mesma referência de altura do laser
     grade = np.clip(np.round((H - y0) * 10), -32000, 32000).astype('<i2')
     nivel_mar = -y0
     largada = int(PRE)
@@ -517,7 +633,9 @@ def main(ident):
                  + ({'nz': ' Relevo da estrada: laser de 1 m, LINZ e conselhos regionais (CC BY 4.0).',
                      'us': ' Relevo da estrada: laser de 1 m, USGS 3DEP.',
                      'gales': ' Relevo da estrada: laser de 1 m, Welsh Government, DataMapWales (OGL v3.0).',
-                     'fi': ' Relevo da estrada: modelo de 2 m a laser, Maanmittauslaitos (CC BY 4.0).'}[cfg['laser'][0]] + ' Mata: ESA WorldCover (CC BY 4.0).' if laser else ''),
+                     'fi': ' Relevo da estrada: modelo de 2 m a laser, Maanmittauslaitos (CC BY 4.0).',
+                     'artico': ' Relevo da estrada: ArcticDEM v4.1 de 2 m, Polar Geospatial Center, com verba da NSF (CC BY 4.0).',
+                     'modelo': ' Beira da estrada, saltos e chão miúdo: modelados por fotos e vídeos.'}[cfg['laser'][0] if 'laser' in cfg else 'modelo'] + (' Mata: ESA WorldCover (CC BY 4.0).' if cfg.get('mata_satelite') else '') if laser else ''),
         'nome_invertido': cfg['nome_invertido'], 'tema': cfg.get('tema', 'grecia'), 'vegetacao': cfg['vegetacao'],
         'origem_latlon': [round(float(la[largada]), 6), round(float(lo[largada]), 6)],
         'altitude_largada': round(y0), 'largada': largada, 'chegada': chegada, 'nivel_mar': round(nivel_mar, 1),
@@ -529,11 +647,20 @@ def main(ident):
         'relevo': {'x0': round(gx0, 1), 'z0': round(gz0, 1), 'passo': PG, 'nx': nx_, 'nz': nz_,
                    'dm': base64.b64encode(grade.tobytes()).decode('ascii')},
     }
+    if cfg.get('asfalto'):      # trechos em que o asfalto fica asfalto: [começo, fim] em m do traçado
+        v = np.array([1 if (q and q not in TERRA and q != 'None') or c == 'tertiary' else 0 for c, q in zip(classe, supo)]); v[largada:largada + 40] = 0
+        c = np.flatnonzero(np.diff(np.r_[0, v, 0])); saida['asfalto'] = [[int(p), int(q)] for p, q in zip(c[::2], c[1::2]) if q - p > 30]
+    if 'modelo' in cfg:
+        saida['saltos'] = laser.saltos; saida['cristas'] = [c for c in cristas if min(abs(c - j) for j in laser.saltos) > 60]
+    if 'marcos' in cfg: saida['marcos'] = {k: [round(float(E_ - X[int(PRE)]), 1), round(float(Y[int(PRE)] - N_), 1)] for k, (E_, N_) in ((k, proj.xy(*v)) for k, v in cfg['marcos'].items())}
     if 'visual' in cfg: saida['visual'] = cfg['visual']
     if 'pontes' in cfg: saida['pontes'] = cfg['pontes']
     if laser: saida['laser'] = 1; saida['banco'] = r2(banco, 3)
     if 'linha_arvores' in cfg: saida['linha_arvores'] = cfg['linha_arvores'] - y0
+    if lagos:
+        rua = KD(np.stack([px[::10], pz[::10]], 1)); saida['lagos'] = lagos.saida(X[int(PRE)], Y[int(PRE)], y0, lambda x, z: rua.query(np.stack([x, z], 1))[0].min() < 1500)
     saida['casas'] = casas_perto(cfg, proj, X[int(PRE)], Y[int(PRE)], px, pz, larg)
+    if cfg.get('objetos'): saida['muros'], saida['eolicas'] = objetos_perto(cfg, proj, X[int(PRE)], Y[int(PRE)], y0, px, pz, larg, laser.alt)
     if cfg.get('tema') == 'gales' or cfg.get('mata_satelite'):
         bits = np.packbits(mascara_mata(cfg, proj, E, N).ravel(), bitorder='little')
         saida['relevo']['mata'] = base64.b64encode(bits.tobytes()).decode('ascii')

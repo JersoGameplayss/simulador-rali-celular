@@ -1652,11 +1652,13 @@ export function texCasa(tam = 256) {
 
 // Oito pessoas de pé, de frente, com roupa de frio e boné ou gorro (uma coluna para cada)
 export const PESSOAS = 12;   // as 4 últimas torcem: braços para cima, bandeira aberta e camisa listrada
-export function texPublico(w = 64, h = 160) {
+export function texPublico(w = 64, h = 160, pais = 'ar') {
   const [c, ctx] = tela(w * PESSOAS, h);
   ctx.clearRect(0, 0, w * PESSOAS, h);
   const r = rngDe(1013);
-  const roupas = ['#8f2f2b', '#2d4a73', '#3e5a3c', '#22262d', '#3a3d42', '#b9bcc0', '#a5562c', '#546a80', '#7fb2dc', '#c8cdd2', '#7fb2dc', '#9c3a30'];
+  const pt = pais === 'pt';        // Portugal em maio: mais claro, com vermelho e verde na torcida
+  const roupas = pt ? ['#b02a2c', '#2f5288', '#e2e2de', '#24272d', '#c9cccf', '#d9a02e', '#8a9096', '#4f7f9c', '#b5262b', '#d6d9dc', '#23653d', '#b5262b']
+    : ['#8f2f2b', '#2d4a73', '#3e5a3c', '#22262d', '#3a3d42', '#b9bcc0', '#a5562c', '#546a80', '#7fb2dc', '#c8cdd2', '#7fb2dc', '#9c3a30'];
   const pernas = ['#2b3442', '#3a3a3c', '#4d4436', '#27303c', '#5b5347', '#2f3338', '#343c4c', '#403a34', '#2b3442', '#3a3a3c', '#4d4436', '#27303c'];
   const peles = ['#d9a986', '#c68f6a', '#e0b797', '#8d5f43', '#d3a27e', '#b98260', '#e2bb9d', '#a06f50', '#d3a27e', '#c68f6a', '#e0b797', '#b98260'];
   for (let k = 0; k < PESSOAS; k++) {
@@ -1696,7 +1698,11 @@ export function texPublico(w = 64, h = 160) {
       ctx.restore();
     }
     if (pose === 3) { ctx.fillStyle = peles[k]; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(cx + s * (ombro + 5), 8, 3.2, 4, 0, 0, 7); ctx.fill(); } }
-    if (pose === 4) {                // bandeira aberta na frente do corpo
+    if (pose === 4 && pt) {
+      const y = (t) => 44 + 5 * Math.sin(t * Math.PI), n = 14;
+      for (let q = 0; q < n; q++) { ctx.fillStyle = q / n < 0.4 ? '#0b5a2e' : '#b41f24'; ctx.fillRect(cx - 28 + 56 * q / n, y(q / n), 56 / n + 0.6, 37); }
+      ctx.fillStyle = '#e2b523'; ctx.beginPath(); ctx.arc(cx - 5.6, 66, 6.2, 0, 7); ctx.fill(); ctx.fillStyle = '#b41f24'; ctx.fillRect(cx - 8.2, 62.5, 5.2, 6.4); ctx.fillStyle = '#f1f1ee'; ctx.fillRect(cx - 6.9, 63.6, 2.6, 4);
+    } else if (pose === 4) {         // bandeira aberta na frente do corpo
       const y = (t) => 44 + 5 * Math.sin(t * Math.PI), n = 12;
       ['#7fb2dc', '#eef1f3', '#7fb2dc'].forEach((cf, f) => {
         ctx.fillStyle = cf; ctx.beginPath();
@@ -1753,3 +1759,6 @@ export function texDivisa(tam = 128) {
   for (let k = 0; k < 500; k++) { ctx.fillStyle = `rgba(150,130,100,${r() * 0.16})`; ctx.fillRect(r() * tam, tam * (1 - r() * r()), 1 + r() * 3, 1 + r() * 2); }
   return textura(c, false);
 }
+
+// O que js/texturas_lugares.js usa para desenhar os seus
+export { rngDe, fbm, tela, pintar, circulo, borrar, textura, suave, corRGBA, atlas, tronco, folhosa, folhagem, moitaMontanha };

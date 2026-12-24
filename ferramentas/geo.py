@@ -10,6 +10,7 @@ Dados abertos para ferramentas/estagio_real.py: baixa e lê as estradas e o rele
 - Relevo a laser de 1 m (chão nu, sem árvores): Nova Zelândia, LINZ e conselhos regionais,
   CC BY 4.0; Estados Unidos, USGS 3DEP, domínio público;
   País de Gales, Welsh Government (DataMapWales), OGL v3.0; Finlândia (2 m), Maanmittauslaitos, CC BY 4.0.
+- Islândia: ArcticDEM v4.1 (2 m, satélite), Polar Geospatial Center, CC BY 4.0.
 
 Precisa de: requests, numpy, pyarrow, shapely, tifffile, imagecodecs (e pyproj, para o laser).
 """
@@ -22,6 +23,7 @@ LINZ = 'https://nz-elevation.s3.ap-southeast-2.amazonaws.com/'
 GALES = 'https://datamap.gov.wales/geoserver/ows'
 MML = 'https://www.nic.funet.fi/index/geodata/mml/dem2m/'
 USGS = 'https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/'
+ARTICO = 'https://pgc-opendata-dems.s3.us-west-2.amazonaws.com/arcticdem/mosaics/v4.1/2m/'
 R_TERRA = 6371008.8
 
 
@@ -160,6 +162,69 @@ def baixar_mata(area, caixa, pasta, versao=None, satelite=False):
     print(f'{area}: {len(geos)} contornos de mata (Overture {versao})')
 
 
+def baixar_agua(area, caixa, pasta, versao=None):
+    """Grava <pasta>/agua_<area>.json com os contornos de lagos e lagoas do OpenStreetMap: [nome, WKB em hexadecimal]."""
+    from shapely import wkb
+    tb, versao = _ler_caixa('theme=base/type=water', ['subtype', 'names', 'geometry', 'bbox'], caixa, versao)
+    out = [[(r['names'] or {}).get('primary'), r['geometry'].hex()] for r in tb.to_pylist()
+           if r['subtype'] in ('lake', 'pond', 'water', 'reservoir') and wkb.loads(r['geometry']).geom_type in ('Polygon', 'MultiPolygon')]
+    os.makedirs(pasta, exist_ok=True)
+    with open(os.path.join(pasta, f'agua_{area}.json'), 'w') as f: json.dump(out, f)
+    print(f'{area}: {len(out)} lagos e lagoas (Overture {versao})')
+
+
+def baixar_objetos(area, caixa, pasta, versao=None):
+    """Grava <pasta>/objetos_<area>.json com os muros (linhas) e as eólicas (pontos) do OpenStreetMap: [tipo, [[lon, lat], ...]]."""
+    from shapely import wkb
+    tb, versao = _ler_caixa('theme=base/type=infrastructure', ['subtype', 'class', 'geometry', 'bbox'], caixa, versao); out = []
+    for r in tb.to_pylist():
+        tipo = {('barrier', 'wall'): 'muro', ('power', 'generator'): 'eolica'}.get((r['subtype'], r['class'])); g = wkb.loads(r['geometry'])
+        if tipo == 'eolica': out.append([tipo, [[g.centroid.x, g.centroid.y]]])
+        elif tipo: out += [[tipo, [list(c[:2]) for c in (l.exterior if l.geom_type == 'Polygon' else l).coords]] for l in getattr(g, 'geoms', [g])]
+    os.makedirs(pasta, exist_ok=True)
+    with open(os.path.join(pasta, f'objetos_{area}.json'), 'w') as f: json.dump(out, f)
+    print(f'{area}: {len(out)} muros e eólicas (Overture {versao})')
+
+
+class Lagos:
+    """Os lagos da caixa: o relevo os mostra como chão. Aqui o fundo desce um pouco abaixo do nível da água
+    (que é o do próprio relevo) e a margem fica um pouco acima dele, para a água do jogo ter onde encostar."""
+    def __init__(self, area, caixa, pasta, proj, relevo, minimo=1500):
+        from shapely import wkb, prepare
+        from shapely.affinity import affine_transform
+        from shapely.ops import unary_union
+        arq = os.path.join(pasta, f'agua_{area}.json')
+        if not os.path.exists(arq): baixar_agua(area, caixa, pasta)
+        self.proj, self.lagos = proj, []
+        for nome, h in json.load(open(arq)):
+            g = wkb.loads(bytes.fromhex(h)); g = affine_transform(g, [proj.kx, 0, 0, proj.ky, -proj.lon0 * proj.kx, -proj.lat0 * proj.ky])
+            for p in (g.geoms if g.geom_type == 'MultiPolygon' else [g]):
+                if p.area < minimo: continue
+                x0, y0, x1, y1 = p.bounds; gx, gy = np.meshgrid(np.linspace(x0, x1, 25), np.linspace(y0, y1, 25)); d = p.buffer(-0.1 * math.sqrt(p.area)); prepare(d)
+                from shapely import contains_xy
+                m = contains_xy(d, gx, gy); la, lo = proj.ll(gx[m], gy[m]); nivel = float(np.nanmedian(relevo.alt(la, lo)))
+                self.lagos.append(dict(nome=nome, forma=p, nivel=nivel))
+
+    def ajustar(self, la, lo, z):
+        """Alturas z com o fundo dos lagos e as margens no lugar."""
+        from shapely import contains_xy, prepare, distance, points
+        x, y = self.proj.xy(la, lo); z = np.array(z, float)
+        for g in self.lagos:
+            p = g['forma']; x0, y0, x1, y1 = p.bounds; m = (x > x0 - 30) & (x < x1 + 30) & (y > y0 - 30) & (y < y1 + 30)
+            if not m.any(): continue
+            prepare(p); q = points(x[m], y[m]); dentro = contains_xy(p, x[m], y[m]); d = distance(p.exterior, q); v = z[m]
+            v = np.where(dentro, g['nivel'] - 0.25 - np.minimum(d * 0.12, 2.2), np.where(d < 30, np.maximum(v, g['nivel'] + 0.12 + d * 0.02), v)); z[m] = v
+        return z
+
+    def saida(self, x0, y0, z0, perto):
+        """[{nome, nivel, p: [x, z, x, z...]}] no jogo, com 6 m de sobra para dentro da margem. perto(x, z) diz se o lago interessa."""
+        out = []
+        for g in self.lagos:
+            c = np.array(g['forma'].buffer(6).simplify(1.5).exterior.coords)[:-1]; x, z = c[:, 0] - x0, y0 - c[:, 1]
+            if perto(x, z): out.append({'nome': g['nome'], 'nivel': round(g['nivel'] - z0, 2), 'p': [round(float(v), 1) for q in zip(x, z) for v in q]})
+        return out
+
+
 def nome_dem(lat0, lon0):
     ns, ew = ('N' if lat0 >= 0 else 'S'), ('E' if lon0 >= 0 else 'W')
     return f'Copernicus_DSM_COG_10_{ns}{abs(lat0):02d}_00_{ew}{abs(lon0):03d}_00_DEM'
@@ -212,13 +277,15 @@ class Laser:
     """Relevo a laser de 1 m (2 m na Finlândia), lendo pela rede só os blocos que os pontos pedem
     e guardando-os em <pasta>/laser. Os levantamentos valem na ordem dada: o seguinte tapa os
     buracos do anterior. pais 'nz' (quadrados do LINZ 1:10 000), 'us' (USGS, fuso UTM dado),
-    'fi' (Maanmittauslaitos, pelo espelho do Paituli/CSC) ou 'gales' (DataMapWales, quadrados de 1 km;
-    a conversão para a grade britânica erra até uns 2 m sem o arquivo OSTN15)."""
-    def __init__(self, pais, levantamentos, pasta, fuso=None):
+    'fi' (Maanmittauslaitos, pelo espelho do Paituli/CSC), 'gales' (DataMapWales, quadrados de 1 km;
+    a conversão para a grade britânica erra até uns 2 m sem o arquivo OSTN15) ou 'artico' (ArcticDEM: não
+    é laser, é estereoscopia de satélite de 2 m, que onde não há árvore mostra o próprio chão).
+    `geoide` (m) sai das alturas: o ArcticDEM as mede do elipsoide, e não do nível do mar."""
+    def __init__(self, pais, levantamentos, pasta, fuso=None, geoide=0.0):
         from pyproj import Transformer
-        self.pais, self.lev, self.fuso = pais, levantamentos, fuso
-        self.T = Transformer.from_crs(4326, {'nz': 2193, 'fi': 3067, 'gales': 27700}.get(pais) or 26900 + fuso, always_xy=True)
-        self.passo = 2.0 if pais == 'fi' else 1.0
+        self.pais, self.lev, self.fuso, self.geoide = pais, levantamentos, fuso, geoide
+        self.T = Transformer.from_crs(4326, {'nz': 2193, 'fi': 3067, 'gales': 27700, 'artico': 3413}.get(pais) or 26900 + fuso, always_xy=True)
+        self.passo = 2.0 if pais in ('fi', 'artico') else 1.0
         self.pasta = os.path.join(pasta, 'laser'); os.makedirs(self.pasta, exist_ok=True)
         if pais == 'fi': self.folhas = self._folhas_fi()
         if pais == 'gales': self.folhas = {}
@@ -256,6 +323,9 @@ class Laser:
             cx, cy = np.floor(x / 1000).astype(int), np.floor(y / 1000).astype(int)
         elif self.pais == 'fi':
             cx, cy = np.floor((x - 62000) / 6000).astype(int), np.floor((7782000 - y) / 6000).astype(int)
+        elif self.pais == 'artico':
+            # folhas de 100 km contadas do canto sudoeste da projeção, cada uma em 2 x 2 quadrados de 50 km
+            cx, cy = np.floor((x + 4e6) / 50000).astype(int), np.floor((y + 4e6) / 50000).astype(int)
         else:
             cx, cy = np.floor(x / 10000).astype(int), np.ceil(y / 10000).astype(int)
         return cx, cy
@@ -265,6 +335,8 @@ class Laser:
             return MML + self.folhas.get((cx, cy), 'sem_folha.tif')
         if self.pais == 'gales':
             f = self._folha_gales(cx, cy); return 'https://' + f if f else None
+        if self.pais == 'artico':
+            f = f'{cy // 2 + 1}_{cx // 2 + 1}'; return f'{ARTICO}{f}/{f}_{cy % 2 + 1}_{cx % 2 + 1}_2m_v4.1_dem.tif'
         if self.pais == 'us':
             return f'{USGS}{lev}/TIFF/USGS_1M_{self.fuso}_x{cx}y{cy}_{lev}.tif'
         # letra dupla da linha de folhas (sem I nem O); AZ começa em y = 5982000
@@ -332,7 +404,7 @@ class Laser:
         p = self.passo; x, y = np.ravel(x) / p - 0.5, np.ravel(y) / p - 0.5
         x0, y0 = np.floor(x), np.floor(y); fx, fy = x - x0, y - y0
         h = [self._perto((x0 + a + 0.5) * p, (y0 + b + 0.5) * p) for b in (0, 1) for a in (0, 1)]
-        z = (h[0] * (1 - fx) + h[1] * fx) * (1 - fy) + (h[2] * (1 - fx) + h[3] * fx) * fy
+        z = (h[0] * (1 - fx) + h[1] * fx) * (1 - fy) + (h[2] * (1 - fx) + h[3] * fx) * fy - self.geoide
         return z.reshape(lat.shape)
 
 

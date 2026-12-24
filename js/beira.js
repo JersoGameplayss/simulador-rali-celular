@@ -3,13 +3,19 @@
 // enfeite: nada disso entra na física. Tudo instanciado ou juntado numa malha por região.
 import * as THREE from 'three';
 import * as TX from './texturas.js';
+import { texRede, texCasaMinho } from './texturas_lugares.js';
 import { ruido2 } from './estagio.js';
 import { smoothstep } from './fisica/vetor.js';
 
-const ALC = { casa: 1800, cerca: 260, publico: 260, placa: 420, festa: 420, mureta: 300 };
+const ALC = { casa: 1800, cerca: 260, publico: 260, placa: 420, festa: 420, mureta: 300, carro: 700 };
 // Onde o público é de festa: grupos a cada `passo` m, até `maior` pessoas, com bandeiras,
-// barracas e gente espalhada no morro; `muretas`: a mureta de pedra velha na beira do barranco
-const FESTA = { condor: { passo: 130, maior: 34, muretas: true } };
+// barracas e gente espalhada no morro; `muretas`: a mureta de pedra velha na beira do barranco;
+// `multidao`: [de, até (m do traçado de ida), pessoas, distância da primeira fila e da última à beira, carros parados]
+const FESTA = {
+  condor: { passo: 130, maior: 34, muretas: true },
+  fafe: { passo: 190, maior: 20, pais: 'pt', rede: true, multidao: [[9090, 9350, 1900, 5, 46, 30], [10660, 10900, 1900, 5, 40, 40], [7520, 7670, 360, 5, 26, 14], [7090, 7200, 200, 5, 22, 8], [4440, 4560, 130, 4, 16, 6]] },
+};
+const SEM_DIVISAS = ['fafe', 'islandia'];     // estradas de terra sem placa de curva
 
 function sorteio(semente) {
   let s = (Math.abs(Math.floor(semente)) % 2147483646) + 1;
@@ -36,7 +42,7 @@ export function curvasFechadas(est) {
 }
 
 // Altura do chão em (x, z): a malha detalhada perto da estrada, a grade do relevo longe dela
-function chao(est, x, z, dica) {
+export function alturaDoChao(est, x, z, dica) {
   const L = est._localizar(x, z, dica), d = L.d, i = L.i;
   if (Math.abs(d) < Math.min(120, est.folgaLado(i, Math.sign(d) || 1))) return est.alturaSD(i, L.u, d, false);
   const R = est.relevo, fx = (x - R.x0) / R.passo, fz = (z - R.z0) / R.passo, a = Math.floor(fx), b = Math.floor(fz);
@@ -46,7 +52,7 @@ function chao(est, x, z, dica) {
 }
 
 // Junta caixas e planos com cor por vértice (e textura, se tiver)
-class Malha {
+export class Malha {
   constructor() { this.pos = []; this.nor = []; this.cor = []; this.uv = []; }
   quad(a, b, c, d, cor, uv = [0, 0, 1, 1]) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
@@ -78,6 +84,8 @@ const CASAS = {
   gales: { par: [[0.9, 0.89, 0.85], [0.5, 0.49, 0.47], [0.62, 0.6, 0.56]], tel: [[0.3, 0.32, 0.36], [0.26, 0.28, 0.31]] },
   grecia: { par: [[0.98, 0.96, 0.91], [0.95, 0.88, 0.74], [0.8, 0.74, 0.64]], tel: [[0.72, 0.4, 0.26], [0.66, 0.36, 0.25], [0.76, 0.46, 0.32]] },
   pikes: { par: [[0.56, 0.42, 0.3], [0.64, 0.55, 0.44]], tel: [[0.32, 0.36, 0.33], [0.4, 0.3, 0.25]] },
+  fafe: { par: [[1.06, 1.05, 1.02], [1.04, 1.01, 0.94], [0.7, 0.67, 0.62], [1.02, 0.94, 0.78]], tel: [[1, 1, 1], [0.92, 0.88, 0.86], [0.82, 0.8, 0.8]] },
+  islandia: { par: [[0.95, 0.95, 0.93], [0.86, 0.84, 0.78], [0.6, 0.62, 0.64]], tel: [[0.55, 0.17, 0.14], [0.24, 0.36, 0.3], [0.3, 0.32, 0.35]] },
 };
 
 function casas(est, visual, mat) {
@@ -86,12 +94,12 @@ function casas(est, visual, mat) {
   for (const [x, z, rumo, comp, larg, alt] of est.casas) {
     dica.i = 0;
     const L = est._localizar(x, z, dica);
-    if (Math.abs(L.d) < est.larg[L.i] / 2 + larg / 2 + 1.5) { r(); continue; }
+    if (Math.abs(L.d) < est.larg[L.i] / 2 + larg / 2 + 1.5 || Object.values(est.marcos).some(([a, b]) => Math.hypot(a - x, b - z) < 18)) { r(); continue; }   // (a Casa do Penedo é desenhada à parte)
     const c = Math.cos(rumo), s = Math.sin(rumo);
     const P = (a, h, b) => [x + a * c - b * s, h, z + a * s + b * c];
     let lo = Infinity, hi = -Infinity;
     for (const [a, b] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      const p = P(a * comp / 2, 0, b * larg / 2), y = chao(est, p[0], p[2], { i: dica.i });
+      const p = P(a * comp / 2, 0, b * larg / 2), y = alturaDoChao(est, p[0], p[2], { i: dica.i });
       if (y === null) continue;
       lo = Math.min(lo, y); hi = Math.max(hi, y);
     }
@@ -144,7 +152,7 @@ function casas(est, visual, mat) {
 // Cada pano vai de um ponto ao outro no chão: x ao longo do pano, y para cima (o pano
 // acompanha a ladeira inclinado, com os mourões em pé)
 const _m = new THREE.Matrix4();
-function pano(m, [x0, y0, z0, x1, y1, z1], k) {
+export function pano(m, [x0, y0, z0, x1, y1, z1], k) {
   const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1;
   _m.set(dx, 0, -dz / l, x0, y1 - y0, 1, 0, y0, dz, 0, dx / l, z0, 0, 0, 0, 1);
   m.setMatrixAt(k, _m);
@@ -183,19 +191,49 @@ function geoPlaca() {
   return M.geo();
 }
 
-// Bandeira da Argentina num mastro fino, com o pano já ondulado (dos dois lados)
-function bandeira(M, [x, y, z], giro, alt) {
-  const c = Math.cos(giro), s = Math.sin(giro), N = 4, L = 1.5, F = 0.32;
+// Bandeira (da Argentina ou de Portugal) num mastro fino, com o pano já ondulado (dos dois lados)
+function bandeira(M, [x, y, z], giro, alt, pais) {
+  const pt = pais === 'pt', c = Math.cos(giro), s = Math.sin(giro), N = pt ? 5 : 4, L = 1.5, F = 0.32;
   const P = (a, h, b) => [x + a * c + b * s, y + h, z - a * s + b * c], onda = (t) => 0.16 * Math.sin(t * 5 + x) * t;
   const mastro = [0.6, 0.58, 0.54];
   M.quad(P(-0.02, -0.3, 0), P(0.02, -0.3, 0), P(0.02, alt, 0), P(-0.02, alt, 0), mastro);
   M.quad(P(0.02, -0.3, 0), P(-0.02, -0.3, 0), P(-0.02, alt, 0), P(0.02, alt, 0), mastro);
   for (let f = 0; f < 3; f++) for (let k = 0; k < N; k++) {
-    const cor = f === 1 ? (k === 1 || k === 2 ? [0.93, 0.86, 0.66] : [0.93, 0.94, 0.95]) : [0.36, 0.6, 0.82];
+    const cor = pt ? (k < 2 ? [0.02, 0.3, 0.13] : [0.72, 0.05, 0.06]) : f === 1 ? (k === 1 || k === 2 ? [0.93, 0.86, 0.66] : [0.93, 0.94, 0.95]) : [0.36, 0.6, 0.82];
     const a = k / N, b = (k + 1) / N, h1 = alt - f * F, h0 = h1 - F, q = (t) => 0.12 * t * t;
     const v = [P(a * L, h0 - q(a), onda(a)), P(b * L, h0 - q(b), onda(b)), P(b * L, h1 - q(b), onda(b)), P(a * L, h1 - q(a), onda(a))];
     M.quad(...v, cor); M.quad(v[1], v[0], v[3], v[2], cor);
   }
+  if (pt) for (const l of [1, -1]) {              // a esfera armilar, na divisa das duas cores
+    const q = (a, h) => P(L * (0.4 + a), alt - 1.5 * F + h - 0.12 * 0.16, onda(0.4 + a) + l * 0.012), v = [q(-0.1, 0), q(0, -0.17), q(0.1, 0), q(0, 0.17)];
+    M.quad(...(l > 0 ? v : [v[1], v[0], v[3], v[2]]), [0.93, 0.74, 0.1]);
+  }
+}
+
+// Carro parado do público: um hatch de linhas simples, com a cor na instância; visto de 30 m para cima
+function geoCarro() {
+  const M = new Malha(), lata = [1, 1, 1], vidro = [0.07, 0.08, 0.1], preto = [0.035, 0.035, 0.04], plastico = [0.2, 0.2, 0.21];
+  const Q = (a, b, c, d, cor) => { M.quad(a, b, c, d, cor); };
+  // perfil: [x (frente positiva), altura, meia largura]
+  const baixo = [[-2, 0.3, 0.8], [2, 0.3, 0.8]], cinta = [[-2.02, 0.86, 0.84], [2.04, 0.68, 0.8]], capo = [0.98, 0.93, 0.8], para = [0.3, 1.4, 0.6], teto = [-1.3, 1.42, 0.6], vigia = [-1.88, 0.95, 0.78];
+  for (const l of [1, -1]) {
+    const p = ([x, y, z]) => [x, y, l * z], lado = (a, b, c, d, cor) => (l > 0 ? Q(p(a), p(b), p(c), p(d), cor) : Q(p(b), p(a), p(d), p(c), cor));
+    lado(baixo[0], baixo[1], [2.02, 0.44, 0.8], [-2, 0.46, 0.812], plastico); lado([-2, 0.46, 0.812], [2.02, 0.44, 0.8], cinta[1], cinta[0], lata); lado(cinta[0], cinta[1], capo, vigia, lata);
+    lado(vigia, capo, para, teto, vidro);
+    lado([-0.52, 0.93, 0.805], [-0.4, 0.93, 0.805], [-0.44, 1.4, 0.615], [-0.52, 1.4, 0.615], lata);        // coluna do meio
+    for (const cx of [-1.27, 1.3]) for (let k = 0; k < 4; k++) { const w = (q) => [cx + 0.31 * Math.cos(q * Math.PI / 4), 0.31 + 0.31 * Math.sin(q * Math.PI / 4), 0.83]; lado(w(2 * k), w(2 * k + 1), w(2 * k + 2), [cx, 0.31, 0.83], preto); }
+  }
+  const T = (a, b, cor) => Q([a[0], a[1], -a[2]], [b[0], b[1], -b[2]], [b[0], b[1], b[2]], [a[0], a[1], a[2]], cor);
+  T(cinta[1], capo, lata); T(capo, para, vidro); T(para, teto, lata); T(teto, vigia, vidro); T(vigia, cinta[0], lata); T(baixo[1], [2.03, 0.48, 0.8], plastico); T([2.03, 0.48, 0.8], cinta[1], [0.85, 0.85, 0.85]); T(cinta[0], [-2.01, 0.6, 0.82], [0.85, 0.85, 0.85]); T([-2.01, 0.6, 0.82], baixo[0], plastico);
+  for (const z of [0.42, -0.74]) { Q([2.045, 0.5, z + 0.32], [2.045, 0.5, z], [2.055, 0.65, z], [2.055, 0.65, z + 0.32], [0.9, 0.9, 0.85]); Q([-2.035, 0.64, z], [-2.035, 0.64, z + 0.32], [-2.035, 0.8, z + 0.32], [-2.035, 0.8, z], [0.4, 0.03, 0.03]); }
+  return M.geo();
+}
+
+// Rede plástica verde das zonas de público, num pano de 3 m entre duas estacas de madeira
+function geoRede() {
+  const M = new Malha(), N = 3, h = (t) => 1.02 - 0.36 * t * (1 - t);           // o pano cede entre as estacas
+  for (let k = 0; k < N; k++) { const a = k / N, b = (k + 1) / N; M.quad([a, 0.03, 0], [b, 0.03, 0], [b, h(b), 0], [a, h(a), 0], [1, 1, 1], [3 * a, 0, 3 * b, 1]); }
+  return M.geo();
 }
 
 // Barraca de camping: cúpula de 6 gomos, com a porta escura
@@ -209,10 +247,10 @@ function geoBarraca() {
   return M.geo();
 }
 
-// Mureta de pedra seca, um pano de 4 m: topo irregular e falhas
-function geoMureta(r) {
+// Mureta de pedra seca, um pano de 4 m: topo irregular e falhas (`alto`: vezes a altura de 0,5 m)
+export function geoMureta(r, alto = 1) {
   const M = new Malha(), N = 8, e = 0.06;           // a espessura vai em m; o comprimento é esticado pelo pano
-  const H = Array.from({ length: N + 1 }, (_, k) => (k === 0 || k === N ? 0.5 : 0.42 + 0.16 * r())), L = 0.17, c1 = [1.15, 1.13, 1.1], c2 = [1, 0.98, 0.95];
+  const H = Array.from({ length: N + 1 }, (_, k) => alto * (k === 0 || k === N ? 0.5 : 0.42 + 0.16 * r())), L = 0.17 * Math.sqrt(alto), c1 = [1.15, 1.13, 1.1], c2 = [1, 0.98, 0.95];
   for (let k = 0; k < N; k++) {
     const a = k / N, b = (k + 1) / N, u0 = a, u1 = b;
     M.quad([a, -0.4, L + e], [b, -0.4, L + e], [b, H[k + 1], L], [a, H[k], L], c1, [u0, 0, u1, 1]);
@@ -337,7 +375,14 @@ export function montarBeira(im, est, visual) {
     placa: new THREE.MeshLambertMaterial({ map: T.divisa, vertexColors: true }),
     publico: new THREE.MeshBasicMaterial({ map: T.publico, alphaTest: 0.5, side: THREE.DoubleSide, color: 0xe6e0d6 }),   // sem luz: igual dos dois lados, e mais leve
   });
-  const malhas = casas(est, visual, M.casa);
+  const festa = FESTA[est.id];
+  if (festa?.pais === 'pt') {
+    M.publicoPt ||= new THREE.MeshBasicMaterial({ map: TX.texPublico(64, 160, 'pt'), alphaTest: 0.5, side: THREE.DoubleSide, color: 0xe6e0d6 });
+    M.rede ||= new THREE.MeshLambertMaterial({ map: texRede(), transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  }
+  const matPublico = festa?.pais === 'pt' ? M.publicoPt : M.publico;
+  if (visual === 'fafe') M.casaMinho ||= new THREE.MeshLambertMaterial({ map: texCasaMinho(), vertexColors: true });
+  const malhas = casas(est, visual, visual === 'fafe' ? M.casaMinho : M.casa);
   est.pontes.forEach((p, k) => malhas.push(...ponte(im, est, p, k, M)));
   const juntoDaPonte = (s, folga) => est.pontes.some(([a, b]) => s > a - folga && s < b + folga);
   const r = sorteio(est.semente * 17 + 3);
@@ -354,7 +399,7 @@ export function montarBeira(im, est, visual) {
 
   // placas de divisa por fora da curva, viradas para quem chega
   const placas = [];
-  for (const c of curvas) {
+  if (!SEM_DIVISAS.includes(visual)) for (const c of curvas) {
     if (c.giro < 1.1) continue;
     const fora = -c.lado, n = c.giro > 1.9 ? 4 : 3, passo = Math.min(9, (c.s1 - c.s0) / n);
     for (let j = 0; j < n; j++) {
@@ -378,7 +423,7 @@ export function montarBeira(im, est, visual) {
   }));
 
   // público: atrás da fita, no lado mais alto da curva; grupos também na largada e na chegada
-  const festa = FESTA[est.id], gente = [], fitas = [], ocupado = [], mastros = [], barracas = [];
+  const gente = [], fitas = [], redes = [], carros = [], ocupado = [], mastros = [], barracas = [];
   const pessoa = () => (festa || r() < 0.2 ? Math.floor(r() * TX.PESSOAS) : Math.floor(r() * 8));
   const grupo = (s0, lado, n) => {
     const i0 = Math.floor(s0);
@@ -393,7 +438,8 @@ export function montarBeira(im, est, visual) {
       P.push(p);
     }
     for (let k = 1; k < P.length; k++) if (Math.abs(P[k][1] - P[k - 1][1]) > 1.2) return false;   // ladeira demais
-    for (let k = 1; k < P.length; k++) if (!naPena(P[k - 1]) && !naPena(P[k])) fitas.push([...P[k - 1], ...P[k]]);
+    const divisa = festa?.rede && r() < 0.6 ? redes : fitas;
+    for (let k = 1; k < P.length; k++) if (!naPena(P[k - 1]) && !naPena(P[k])) divisa.push([...P[k - 1], ...P[k]]);
     for (let k = 0; k < n; k++) {
       const s = s0 + (r() - 0.5) * (comp - 1.5), fundo = 0.6 + r() * r() * 3.2, p = emCima(ponto(s, lado * (d0 + fundo)));
       if (!p) continue;
@@ -419,16 +465,51 @@ export function montarBeira(im, est, visual) {
     ocupado.push([s0 - comp / 2 - 4, s0 + comp / 2 + 4, lado]);
     return true;
   };
+  // a multidão espalhada pelo morro, dos dois lados, mais cerrada na frente, atrás da rede; e os carros mais atrás
+  for (const [a, b, n, d0, d1, vagas] of festa?.multidao || []) {
+    const s0 = est.invertido ? est.n - 1 - b : a, s1 = est.invertido ? est.n - 1 - a : b, livre = (p, i, d, folga) => p && Math.abs(d) < est.folgaLado(i, Math.sign(d)) - 1 && !est.pertoDeOutroTrecho(p[0], p[2], i, d, folga) && !im._pertoDeCasa(est, p[0], p[2], 1);
+    const beira = (i) => est.larg[i] / 2 + est.acost[i];
+    for (let k = 0, postos = 0; k < n * 4 && postos < n; k++) {
+      const s = s0 + (s1 - s0) * (0.5 + (r() + r() - 1) * 0.5), i = Math.floor(s), lado = r() < 0.5 ? 1 : -1, d = lado * (beira(i) + d0 + (d1 - d0) * Math.pow(r(), 2));
+      if (ruido2(s / 9, d / 7, 77) < -0.05) continue;
+      const p = emCima(ponto(s, d)), q = ponto(s, d + lado); if (!livre(p, i, d, 4) || !q || Math.abs(q[1] - p[1]) > 0.95) continue;
+      const c = est.pontoCentral(s + (r() - 0.5) * 24, 0);
+      gente.push([...p, Math.atan2(c.x - p[0], c.z - p[2]), 1.58 + r() * 0.26, pessoa()]); postos++;
+      if (r() < 0.028) mastros.push([p, r() * 6.28, 2.6 + r() * 1.6]);
+    }
+    for (const lado of [1, -1]) {
+      let ant = null;
+      for (let s = s0; s <= s1; s += 3) { const i = Math.floor(s), d = lado * (beira(i) + d0 - 1), p = ponto(s, d), ok = livre(p, i, d, 3); if (ok && ant && Math.abs(p[1] - ant[1]) < 1.4) redes.push([...ant, ...p]); ant = ok ? p : null; }
+    }
+    for (let k = 0, postos = 0; k < 80 && postos < vagas; k++) {      // filas de carros lado a lado
+      const s = s0 + (s1 - s0) * (r() * 1.6 - 0.3), i = Math.floor(s), lado = r() < 0.5 ? 1 : -1, d = lado * (beira(i) + d1 + 4 + r() * 42), giro = Math.atan2(est.tx[i], est.tz[i]) + (r() - 0.5) * 0.5;
+      for (let j = 0, fila = 3 + Math.floor(r() * 5); j < fila; j++) {
+        const p = ponto(s + j * 2.7, d); if (!livre(p, i, d, 8)) break;
+        const e = 1.6, h = (x, z) => alturaDoChao(est, p[0] + x, p[2] + z, { i }), hx = (h(e, 0) - h(-e, 0)) / (2 * e), hz = (h(0, e) - h(0, -e)) / (2 * e);
+        if (!(Math.hypot(hx, hz) < 0.22)) break;
+        carros.push([p[0], p[1], p[2], giro + (r() - 0.5) * 0.12 + (r() < 0.4 ? Math.PI : 0), hx, hz, r()]); postos++;
+      }
+    }
+    ocupado.push([s0 - 8, s1 + 8, 1], [s0 - 8, s1 + 8, -1]);
+  }
   grupo(est.inicio + 16, 1, 9); grupo(est.inicio + 20, -1, 7);
   grupo(est.fim - 14, 1, 8); grupo(est.fim - 18, -1, 9);
   let ultimo = est.inicio;
   for (const c of [...curvas].sort((a, b) => a.s0 - b.s0)) {
-    if (c.s0 - ultimo < (festa ? festa.passo : c.giro > 1.9 ? 260 : 600)) continue;
+    if (c.s0 - ultimo < (festa ? festa.passo : c.giro > 1.9 ? 260 : 600) || (festa?.multidao && ocupado.some(([a, b]) => c.meio > a && c.meio < b))) continue;
     const alto = (l) => ponto(c.meio, l * (est.larg[c.meio] / 2 + 8))?.[1] ?? -1e9;
     const lados = alto(1) > alto(-1) ? [1, -1] : [-1, 1];
     for (const l of lados) if (alto(l) > est.py[c.meio] - 1.5 && grupo(c.meio + (r() - 0.5) * 8, l, 4 + Math.floor(r() * (festa ? festa.maior - 4 : 9)))) { ultimo = c.s1; break; }
   }
   if (fitas.length) malhas.push(...im._instancias(geoFita(), M.liso, fitas, ALC.publico, pano));
+  if (redes.length) malhas.push(...im._instancias(geoRede(), M.rede, redes, ALC.publico, pano, 4));
+  if (carros.length) {
+    const cores = [[0.86, 0.87, 0.88], [0.1, 0.11, 0.12], [0.42, 0.44, 0.47], [0.5, 0.06, 0.05], [0.07, 0.13, 0.3], [0.62, 0.63, 0.62], [0.2, 0.22, 0.2]], c = new THREE.Color(), n = new THREE.Vector3(), f = new THREE.Vector3(), l = new THREE.Vector3();
+    malhas.push(...im._instancias(geoCarro(), M.liso, carros, ALC.carro, (m, [x, y, z, giro, hx, hz, q], k) => {
+      n.set(-hx, 1, -hz).normalize(); f.set(Math.sin(giro), 0, Math.cos(giro)); f.addScaledVector(n, -f.dot(n)).normalize(); l.crossVectors(f, n);
+      o.matrix.makeBasis(f, n, l).scale(l.set(1 + 0.12 * q, 1 + 0.35 * ((q * 7) % 1) ** 2, 1 + 0.05 * q)).setPosition(x, y - 0.03, z); m.setMatrixAt(k, o.matrix); m.setColorAt(k, c.setRGB(...cores[Math.floor(((q * 13.7) % 1) * cores.length)]));
+    }));
+  }
   // na festa há gente também nas retas, onde o morro dá vista: onde ainda não tem ninguém por perto
   if (festa) for (let s = est.inicio + 120; s < est.fim - 90; s += 35) {
     if (ocupado.some(([a, b]) => s > a - 110 && s < b + 110)) continue;
@@ -465,12 +546,12 @@ export function montarBeira(im, est, visual) {
     malhas.push(malha);
   };
   for (const G of pedacos(gente, (p) => p)) {
-    junta(G, M.publico, festa ? ALC.festa : ALC.publico, (m, [x, y, z, giro, alt, q]) => {
+    junta(G, matPublico, festa ? ALC.festa : ALC.publico, (m, [x, y, z, giro, alt, q]) => {
       const a = 0.36 * alt * Math.cos(giro), b = 0.36 * alt * Math.sin(giro), y0 = y - 0.05, y1 = y0 + alt;
       m.quad([x - a, y0, z + b], [x + a, y0, z - b], [x + a, y1, z - b], [x - a, y1, z + b], [1, 1, 1], [q / TX.PESSOAS, 0, (q + 1) / TX.PESSOAS, 1]);
     });
   }
-  for (const G of pedacos(mastros, (p) => p[0])) junta(G, M.liso, ALC.festa, (m, [p, giro, alt]) => { bandeira(m, p, giro, alt); for (let k = 1; k < m.nor.length; k += 3) m.nor[k] = 0.8; });   // pano claro dos dois lados
+  for (const G of pedacos(mastros, (p) => p[0])) junta(G, M.liso, ALC.festa, (m, [p, giro, alt]) => { bandeira(m, p, giro, alt, festa?.pais); for (let k = 1; k < m.nor.length; k += 3) m.nor[k] = 0.8; });   // pano claro dos dois lados
   if (barracas.length) {
     const cores = [[0.72, 0.3, 0.16], [0.2, 0.36, 0.52], [0.3, 0.42, 0.24], [0.78, 0.62, 0.22], [0.5, 0.52, 0.55]], c = new THREE.Color();
     malhas.push(...im._instancias(geoBarraca(), M.liso, barracas, ALC.festa, (m, [x, y, z, giro, q], k) => {

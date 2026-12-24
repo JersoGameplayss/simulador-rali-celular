@@ -42,6 +42,13 @@ SATELITE = {
     # 3480 m, os topos de copa medem de 1,7 a 2,6 vezes o que o mapa de copa diz (mediana de 8 a 18 m contra 5 a 8 m).
     'pikes': dict(cena='13/S/DD/2025/6/S2B_13SDD_20250621_0_L2A/', epsg=32613, rocha=0.55, blocos=0.12, copa=2.2, neve=True,
                   pasto=[0.8, 1.0, 0.62], mata=[0.36, 0.52, 0.43], ndvi=(0.25, 0.55), ndvi_mata=(0.45, 0.62), claro=(0.075, 0.1)),
+    # 14 de julho de 2025, sem nuvem: o verão, quando o musgo e o capim estão no mais verde. Não há árvore para procurar.
+    # chao: o que cobre o chão perto da estrada, em duas medidas de 0 a 1 (ver `chao_perto`)
+    'djupavatn': dict(cena='27/V/VL/2025/7/S2A_27VVL_20250714_1_L2A/', epsg=32627, arvores=False, chao=('musgo', 'capim'),
+                      pasto=[1.16, 0.98, 0.74], ndvi=(0.48, 0.7), claro=(0.03, 0.05)),         # no fim do verão, na época do rali, o capim já está dourando
+    # 19 de maio de 2023, na semana depois do rali daquele ano
+    'fafe': dict(cena='29/T/NF/2023/5/S2B_29TNF_20230519_0_L2A/', epsg=32629, rocha=0.34, longe_de_casa=22, chao=('mato', 'pasto'),
+                 pasto=[0.8, 1.05, 0.56], mata=[0.72, 0.9, 0.62], ndvi=(0.3, 0.6), claro=(0.04, 0.06)),
 }
 LADO = 125.0        # m para cada lado da estrada
 
@@ -90,6 +97,34 @@ def pedras_do_laser(D, cfg, proj, rs, fartura, chao_nu):
     return np.r_[bx, qx, ex], np.r_[bz, qz, ez], np.r_[bt, t, et], len(bx)
 
 
+def coberturas(P):
+    """Quanto de cada chão há em cada pixel, de 0 a 1, pela cor no visível e no infravermelho (medida em lugares que as
+    fotos aéreas identificam). musgo: o tapete claro em cima da lava, verde no visível mas seco no infravermelho médio;
+    capim: planta viva e úmida; mato: urze, tojo e feto, mais escuros que o capim. O resto é terra, escória ou pedra."""
+    d = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
+    ndvi = (P['nir'] - P['red']) / (P['nir'] + P['red'] + 1e-3); seco = P['swir16'] / (P['nir'] + 1e-3); verde = P['green'] / (P['red'] + 1e-3)
+    capim = d(0.45, 0.65, ndvi) * (1 - d(0.82, 1.0, seco)); musgo = d(0.18, 0.33, ndvi) * d(0.86, 0.96, verde) * (1 - capim)
+    vivo = d(0.4, 0.62, ndvi); claro = d(0.05, 0.075, P['green'])
+    return {'musgo': musgo, 'capim': capim, 'mato': vivo * (1 - claro), 'pasto': vivo * claro}
+
+
+def chao_perto(D, nomes, P, xi, zi):
+    """As duas medidas de `nomes` ao longo da estrada: a cada 8 m, dos dois lados, em quatro distâncias da beira da
+    pista, um algarismo de 0 a 9 cada (o jogo interpola). Perto da pista a foto de 10 m mistura a estrada com o
+    chão: a primeira distância já fica fora dela."""
+    C = coberturas(P); dist = [9, 22, 50, 95]; px, pz, larg = (np.array(D[k]) for k in ('px', 'pz', 'larg')); k = np.arange(0, len(px), 8)
+    tx, tz = np.gradient(px), np.gradient(pz); l = np.hypot(tx, tz); tx, tz = tx / l, tz / l; out = {'passo': 8, 'dist': dist, 'n': len(k)}
+    for lado, nome in ((1, 'dir'), (-1, 'esq')):
+        for q, c in zip('ab', nomes):
+            v = []
+            for d in dist:
+                o = lado * (d + larg[k] / 2); x, z = px[k] - tz[k] * o, pz[k] + tx[k] * o
+                v.append(map_coordinates(gaussian_filter(C[c], 0.6), [(z - zi[0, 0]) / 10, (x - xi[0, 0]) / 10], order=1, mode='nearest'))
+            out[nome + '_' + q] = ''.join(str(int(t)) for t in np.clip(np.round(np.stack(v, 1).ravel() * 9), 0, 9))
+    print('  chão perto da estrada:', ', '.join(f"{c} {np.mean([int(t) for t in out['dir_' + q] + out['esq_' + q]]) / 9:.2f}" for q, c in zip('ab', nomes)))
+    return out
+
+
 def fazer(ident):
     cfg, S = ESTAGIOS[ident], SATELITE[ident]; proj = Proj(*cfg['centro'])
     caminho = os.path.join(AQUI, '..', 'dados', 'estagios', f'{ident}.json')
@@ -100,27 +135,28 @@ def fazer(ident):
     caixa = lambda x0, x1, z0, z1: (float(ll(x0, z0)[1]), float(ll(x0, z1)[0]), float(ll(x1, z0)[1]), float(ll(x0, z0)[0]))
 
     # ---- árvores ----
+    x = R['x0'] + R['passo'] * np.arange(R['nx']); z = R['z0'] + R['passo'] * np.arange(R['nz']); GX, GZ = np.meshgrid(x, z); X, A, mata = [], np.zeros(1), np.zeros(1)
     os.makedirs(GEO, exist_ok=True)
-    H, X0, Y0, passo = baixar_copa(ident, caixa(px.min() - 400, px.max() + 400, pz.min() - 400, pz.max() + 400), GEO)
-    Rm = 20037508.342789244
-    def para_mapa(x, z):
-        la, lo = ll(x, z); return (Y0 - np.arcsinh(np.tan(np.radians(la))) / math.pi * Rm) / passo - 0.5, (np.asarray(lo) / 180 * Rm - X0) / passo - 0.5
-    # do pixel para o jogo: o mapa é quase plano aqui, uma transformação linear por mínimos quadrados basta
-    gx, gz = np.meshgrid(np.linspace(px.min(), px.max(), 30), np.linspace(pz.min(), pz.max(), 30)); li, co = para_mapa(gx.ravel(), gz.ravel())
-    M, *_ = np.linalg.lstsq(np.stack([co, li, co * li, li * li, np.ones_like(li)], 1), np.stack([gx.ravel(), gz.ravel()], 1), rcond=None)
-    solo = passo * math.cos(math.radians(D['origem_latlon'][0])); G = gaussian_filter(H, 0.7)
-    X, Z, A, I = [], [], [], []
-    for d0, d1, esp in ((0, 30, 3.0), (30, 65, 4.6), (65, LADO, 7.0)):
-        t = 2 * max(1, int(round(esp / 2 / solo))) + 1
-        l, c = np.nonzero((G == maximum_filter(G, t)) & (G > 1.3)); q = np.stack([c, l, c * l, l * l, np.ones(len(c))], 1).astype(float) @ M
-        d, i = estrada.query(q, distance_upper_bound=LADO + 1); ok = (d >= d0) & (d < d1); ok[ok] &= (d[ok] > larg[i[ok]] / 2 + 1.4) & meio(i[ok])
-        h = np.maximum(G[l, c], H[l, c]) * 1.05 * S.get('copa', 1); X.append(q[ok, 0]); Z.append(q[ok, 1]); A.append(h[ok]); I.append(i[ok])
-    X, Z, A, I = map(np.concatenate, (X, Z, A, I)); D['arvores'] = empacotar(X, Z, A, 0.2, np.argsort(I, kind='stable'))
-    # mata: copa de mais de 2,5 m em pelo menos um terço da célula
-    x = R['x0'] + R['passo'] * np.arange(R['nx']); z = R['z0'] + R['passo'] * np.arange(R['nz']); GX, GZ = np.meshgrid(x, z)
-    cob = uniform_filter((H > 2.5).astype(np.float32), int(R['passo'] / solo)); li, co = para_mapa(GX, GZ)
-    mata = map_coordinates(cob, [li, co], order=1, cval=0) > 0.33
-    R['mata'] = base64.b64encode(np.packbits(mata.ravel(), bitorder='little').tobytes()).decode('ascii')
+    if S.get('arvores', True):
+        H, X0, Y0, passo = baixar_copa(ident, caixa(px.min() - 400, px.max() + 400, pz.min() - 400, pz.max() + 400), GEO)
+        Rm = 20037508.342789244
+        def para_mapa(x, z):
+            la, lo = ll(x, z); return (Y0 - np.arcsinh(np.tan(np.radians(la))) / math.pi * Rm) / passo - 0.5, (np.asarray(lo) / 180 * Rm - X0) / passo - 0.5
+        # do pixel para o jogo: o mapa é quase plano aqui, uma transformação linear por mínimos quadrados basta
+        gx, gz = np.meshgrid(np.linspace(px.min(), px.max(), 30), np.linspace(pz.min(), pz.max(), 30)); li, co = para_mapa(gx.ravel(), gz.ravel())
+        M, *_ = np.linalg.lstsq(np.stack([co, li, co * li, li * li, np.ones_like(li)], 1), np.stack([gx.ravel(), gz.ravel()], 1), rcond=None)
+        solo = passo * math.cos(math.radians(D['origem_latlon'][0])); G = gaussian_filter(H, 0.7)
+        X, Z, A, I = [], [], [], []
+        for d0, d1, esp in ((0, 30, 3.0), (30, 65, 4.6), (65, LADO, 7.0)):
+            t = 2 * max(1, int(round(esp / 2 / solo))) + 1
+            l, c = np.nonzero((G == maximum_filter(G, t)) & (G > 1.3)); q = np.stack([c, l, c * l, l * l, np.ones(len(c))], 1).astype(float) @ M
+            d, i = estrada.query(q, distance_upper_bound=LADO + 1); ok = (d >= d0) & (d < d1); ok[ok] &= (d[ok] > larg[i[ok]] / 2 + 1.4) & meio(i[ok])
+            h = np.maximum(G[l, c], H[l, c]) * 1.05 * S.get('copa', 1); X.append(q[ok, 0]); Z.append(q[ok, 1]); A.append(h[ok]); I.append(i[ok])
+        X, Z, A, I = map(np.concatenate, (X, Z, A, I)); D['arvores'] = empacotar(X, Z, A, 0.2, np.argsort(I, kind='stable'))
+        # mata: copa de mais de 2,5 m em pelo menos um terço da célula
+        cob = uniform_filter((H > 2.5).astype(np.float32), int(R['passo'] / solo)); li, co = para_mapa(GX, GZ)
+        mata = map_coordinates(cob, [li, co], order=1, cval=0) > 0.33
+        R['mata'] = base64.b64encode(np.packbits(mata.ravel(), bitorder='little').tobytes()).decode('ascii')
 
     # ---- satélite ----
     x1, z1 = x[-1], z[-1]; B, sx, sy, _ = baixar_satelite(ident, CENA + S['cena'], S['epsg'], caixa(x[0] - 50, x1 + 50, z[0] - 50, z1 + 50), GEO)
@@ -174,6 +210,7 @@ def fazer(ident):
         D['neve'] = {'x0': round(float(x[0] + 10 * c0), 1), 'z0': round(float(z[0] + 10 * l0), 1), 'passo': 10, 'nc': int(c1 - c0), 'nl': int(l1 - l0),
                      'd': base64.b64encode(bytes(sai)).decode('ascii')}
         print(f'  neve: {fr.sum() / 100:.0f} ha em {int((fr > 0).sum())} pixels, mapa de {c1 - c0}x{l1 - l0} em {len(sai) / 1024:.0f} KB')
+    if S.get('chao'): D['chao'] = chao_perto(D, S['chao'], P, xi, zi)
     cinza = cor.mean(-1, keepdims=True)
     cor = np.clip((cinza + (cor - cinza) * 1.02) * 2.6 * np.array([1.06, 0.98, 0.94]), 0, 1)
     srgb = np.where(cor <= 0.0031308, cor * 12.92, 1.055 * cor ** (1 / 2.4) - 0.055)
@@ -201,9 +238,11 @@ def fazer(ident):
         # as grandes vêm em grupo: matacões encostados uns nos outros
         g = np.repeat(np.nonzero(t > 1.3)[0], rs.integers(1, 4, (t > 1.3).sum())); a = rs.uniform(0, 2 * math.pi, len(g)); q = t[g] * rs.uniform(0.35, 0.8, len(g))
         qx = np.r_[qx, qx[g] + np.cos(a) * (t[g] * 0.8 + q * 0.5)]; qz = np.r_[qz, qz[g] + np.sin(a) * (t[g] * 0.8 + q * 0.5)]; t = np.r_[t, q]
-        d, i = estrada.query(np.stack([qx, qz], 1)); ok = (d > larg[i] / 2 + 0.9 + t * 1.15) & meio(i); qx, qz, t, i = qx[ok], qz[ok], t[ok], i[ok]; nr = len(t)
+        d, i = estrada.query(np.stack([qx, qz], 1)); ok = (d > larg[i] / 2 + 0.9 + t * 1.15) & meio(i)
+        if D.get('casas'): ok &= cKDTree(np.array(D['casas'])[:, :2]).query(np.stack([qx, qz], 1))[0] > S.get('longe_de_casa', 0)      # telhado e quintal não são rocha
+        qx, qz, t, i = qx[ok], qz[ok], t[ok], i[ok]; nr = len(t)
         D['rochas'] = empacotar(qx, qz, t, 0.025, np.argsort(i, kind='stable'))
-    fonte = ' Árvores: mapa de altura de copa v2, Meta e World Resources Institute (CC BY 4.0). Cor do chão: contém dados Copernicus Sentinel-2.'
+    fonte = (' Árvores: mapa de altura de copa v2, Meta e World Resources Institute (CC BY 4.0).' if S.get('arvores', True) else '') + ' Cor do chão: contém dados Copernicus Sentinel-2.'
     if fonte not in D['fonte']: D['fonte'] = D['fonte'].replace(' Mata: ESA WorldCover (CC BY 4.0).', '') + fonte
     with open(caminho, 'w', encoding='utf-8') as g: json.dump(D, g, ensure_ascii=False, separators=(',', ':'))
     print(f'{ident}: {len(X)} árvores (média {A.mean():.1f} m), {nr} pedras, mata em {mata.mean() * 100:.0f}% da grade, foto {nc}x{nl} {os.path.getsize(jpg) // 1024} KB, json {os.path.getsize(caminho) // 1024} KB')

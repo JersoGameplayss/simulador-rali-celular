@@ -2,7 +2,7 @@
 Relevo ao redor da estrada e árvores tirados do laser, no lugar do satélite de 30 m e do mapa
 mundial de copa:
 
-  python ferramentas/relevo_laser.py whaanga pikes     (depois do estagio_real.py e do cobertura.py)
+  python ferramentas/relevo_laser.py whaanga pikes djupavatn fafe     (depois do estagio_real.py e do cobertura.py)
 
 O Copernicus de 30 m alisa as falésias e as grotas do litoral, e a altura dele não bate com a
 do laser na beira da faixa detalhada. Aqui a grade de 60 m do estágio é refeita com o modelo
@@ -16,12 +16,16 @@ mar aberto, tirada da borda da foto do Sentinel-2, para o mar continuar além da
 Em Pikes Peak o laser é o do USGS (3DEP, quadrados de 10 km com visões reduzidas de 8 e 16 m):
 só o relevo muda. O USGS publica o chão e não a superfície com as copas, e por isso as árvores
 continuam as do cobertura.py; onde nenhum levantamento chega fica o Copernicus que já estava.
+
+Em Djúpavatn a malha é a do ArcticDEM (2 m, lido nas visões de 8 e 16 m), o mar é o do Copernicus (altura
+zero) e os lagos são os do mapa. Em Fafe não há malha melhor que a do Copernicus: a grade de 20 m sai
+do chão alisado do modelado.py, para a encosta perto da estrada não ter as facetas dos 60 m.
 """
 import base64, json, os, sys
 import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates
 import concurrent.futures as cf
-from geo import HttpFile, Laser
+from geo import DEM, HttpFile, Lagos, Laser
 from estagio_real import ESTAGIOS, GEO, AQUI, Proj
 
 # levantamentos (o seguinte tapa os buracos do anterior), sistema de coordenadas e até que
@@ -30,6 +34,8 @@ AREAS = {
     'whaanga': dict(levs=['waikato/waikato_2021'], epsg=2193, perto=900),
     'pikes': dict(pais='us', levs=['CO_ArapahoRooseveltPikeNF_D23', 'CO_EasternColorado_2018_A18', 'CO_CONMGaps_D24'], fuso=13, epsg=26913, perto=900),
 }
+AREAS['djupavatn'] = dict(pais='artico', levs=['v4.1'], geoide=66.3, epsg=3413, perto=900)
+AREAS['fafe'] = dict(pais='modelo', epsg=32629, perto=700)
 FINO, QUADRO, Q = 20.0, 16, 0.5      # passo da grade fina (m), células de 60 m por quadro, degrau de altura (m)
 
 
@@ -87,6 +93,25 @@ def mosaico_us(x0, y0, x1, y1, k, levs, fuso):
     T = [(cx, cy) for cx in range(int(x0 // 10000), int(x1 // 10000) + 1) for cy in range(int(np.ceil(y0 / 10000)), int(np.ceil(y1 / 10000)) + 1)]
     with cf.ThreadPoolExecutor(4) as ex: list(ex.map(quadrado, T))
     return M, xe, yn, p
+
+
+def mosaico_artico(x0, y0, x1, y1, k, levs, geoide):
+    """O mesmo com as folhas de 50 km do ArcticDEM (projeção polar): lê só os blocos da visão de 2**k m que a caixa pede."""
+    import requests, tifffile
+    from geo import _janela
+    p = 2 ** k; xe, yn = np.floor(x0 / p) * p, np.ceil(y1 / p) * p; nc, nl = int((x1 - xe) // p) + 1, int((yn - y0) // p) + 1
+    arq = os.path.join(GEO, 'laser_ov', f'artico_{int(xe)}_{int(yn)}_{nc}_{nl}_{k}.npy'); os.makedirs(os.path.dirname(arq), exist_ok=True)
+    if os.path.exists(arq): return np.load(arq) - geoide, xe, yn, p
+    M = np.full((nl, nc), np.nan, np.float32); L = Laser.__new__(Laser); L.pais = 'artico'; s = requests.Session()
+    for cx in range(int((x0 + 4e6) // 50000), int((x1 + 4e6) // 50000) + 1):
+        for cy in range(int((y0 + 4e6) // 50000), int((y1 + 4e6) // 50000) + 1):
+            url = L._url(levs[0], cx, cy); r = s.head(url, timeout=60)
+            if r.status_code in (403, 404): continue
+            f = HttpFile(url, s, int(r.headers['Content-Length']), bloco=1 << 18); t = tifffile.TiffFile(f); pg = t.pages[k - 1]; ox, oy = t.pages[0].tags[33922].value[3:5]
+            c0, l0 = int(round((xe - ox) / p)), int(round((oy - yn) / p)); i0, j0 = max(0, -l0), max(0, -c0); i1, j1 = min(nl, pg.shape[0] - l0), min(nc, pg.shape[1] - c0)
+            if i1 <= i0 or j1 <= j0: continue
+            a = _janela(pg, f, l0 + i0, l0 + i1, c0 + j0, c0 + j1).astype(np.float32); a[a < -500] = np.nan; v = M[i0:i1, j0:j1]; m = np.isnan(v); v[m] = a[m]
+    np.save(arq, M); return M - geoide, xe, yn, p
 
 
 def mosaico(x0, y0, x1, y1, k, levs, tipo='dem'):
@@ -162,12 +187,27 @@ def fazer(ident):
     nx, nz, P = R['nx'], R['nz'], R['passo']
     x = R['x0'] + P * np.arange(nx); z = R['z0'] + P * np.arange(nz); GX, GZ = np.meshgrid(x, z); E, N = nztm(GX, GZ)
     caixa = (E.min() - 200, N.min() - 200, E.max() + 200, N.max() + 200)
-    us = A.get('pais') == 'us'; mos = (lambda k: mosaico_us(*caixa, k, A['levs'], A['fuso'])) if us else (lambda k: mosaico(*caixa, k, A['levs']))
+    pais = A.get('pais', 'nz'); us, artico, modelo = pais == 'us', pais == 'artico', pais == 'modelo'
+    mos = (lambda k: mosaico_us(*caixa, k, A['levs'], A['fuso'])) if us else (lambda k: mosaico_artico(*caixa, k, A['levs'], A['geoide'])) if artico else \
+        (lambda k: None) if modelo else (lambda k: mosaico(*caixa, k, A['levs']))
+    ll = lambda x, z: proj.ll(np.asarray(x) + float(e0), float(n0) - np.asarray(z)); px, pz = np.array(D['px']), np.array(D['pz'])
+    if modelo:
+        from modelado import Modelado
+        chao = Modelado(cfg['area'], cfg, proj, DEM(cfg['tiles'], GEO), GEO, px + float(e0), float(n0) - pz)
+    if artico: mapa = DEM(sorted({(int(np.floor(a)), int(np.floor(b))) for a, b in zip(*(v.ravel()[::97] for v in ll(GX, GZ)))} | set(cfg['tiles'])), GEO)
+    lagos = Lagos(cfg['area'], cfg['caixa'], GEO, proj, Laser(*cfg['laser'][:2], GEO, *cfg['laser'][2:])) if cfg.get('lagos') else None
 
     # ---- grade de 60 m ----
     antes = np.frombuffer(base64.b64decode(R['dm']), '<i2').reshape(nz, nx) / 10 + y0
-    H, w = amostrar(*mos(4), E, N, 1.2)
-    if us:                                    # sem mar: onde o laser não chega fica o que havia, com a emenda suave
+    if modelo:
+        H = chao.longe(*ll(GX, GZ), antes); agua = np.zeros(H.shape, bool); sem = agua
+    else: H, w = amostrar(*mos(4), E, N, 1.2)
+    if modelo: pass
+    elif artico:                              # o mar do ArcticDEM é um plano com ruído: vale o zero do Copernicus
+        agua = np.nan_to_num(mapa.alt(*ll(GX, GZ)), nan=0.0) < 0.3; sem = (w < 0.5) & ~agua
+        H = np.where(agua, -3.0, np.where(sem, antes, np.maximum(H, 0.7)))
+        if lagos: H = lagos.ajustar(*ll(GX, GZ), H)
+    elif us:                                  # sem mar: onde o laser não chega fica o que havia, com a emenda suave
         agua = np.zeros(H.shape, bool); sem = w < 0.5
         H = np.where(w > 0.98, H, np.where(w < 0.02, antes, w * H + (1 - w) * antes))
     else:
@@ -179,7 +219,7 @@ def fazer(ident):
 
     # ---- grade de 20 m nos quadros perto da estrada ----
     from scipy.spatial import cKDTree
-    px, pz = np.array(D['px']), np.array(D['pz']); estrada = cKDTree(np.stack([px[::5], pz[::5]], 1))
+    estrada = cKDTree(np.stack([px[::5], pz[::5]], 1))
     Hf, wf = None, None; blocos, dados = [], []
     M3 = mos(3); r = int(P / FINO); lado = QUADRO * r
     for bz in range(0, (nz - 1) // QUADRO):
@@ -188,8 +228,14 @@ def fazer(ident):
             q = np.stack(np.meshgrid(np.linspace(xa, xa + L, 9), np.linspace(za, za + L, 9)), -1).reshape(-1, 2)
             if estrada.query(q)[0].min() > A['perto']: continue
             fx, fz = np.meshgrid(xa + FINO * np.arange(lado + 1), za + FINO * np.arange(lado + 1)); e, n = nztm(fx, fz)
-            h, wq = amostrar(*M3, e, n, 0.9)
-            if us:
+            if modelo: h = chao.chao(fx + float(e0), float(n0) - fz)
+            else: h, wq = amostrar(*M3, e, n, 0.9)
+            if modelo: pass
+            elif artico:
+                h = np.where(np.nan_to_num(mapa.alt(*ll(fx, fz)), nan=0.0) < 0.3, -3.0, np.maximum(h, 0.7))
+                if (h < 0).all(): continue
+                if lagos: h = lagos.ajustar(*ll(fx, fz), h)
+            elif us:
                 if wq.min() < 0.9: continue    # quadro que o laser não cobre inteiro: fica a grade de 60 m
             else:
                 h = np.where((wq < 0.5) | (h < 0.3), -3.0, np.maximum(h, 0.7))
@@ -209,7 +255,9 @@ def fazer(ident):
         from scipy.ndimage import distance_transform_edt
         longe = agua & (distance_transform_edt(agua) * P > 2500)      # a mais de 2,5 km da costa
         if longe.sum() > 50: D['mar'] = {'fundo': [round(float(c), 3) for c in np.median(im[li[longe], co[longe]], 0)]}
-    if us:
+    if modelo: na, alt, fm, fonte = 0, 0.0, 0.0, ''
+    elif artico: na, alt, fm, fonte = 0, 0.0, 0.0, ' Relevo ao redor: ArcticDEM.'
+    elif us:
         na, alt, fm = 0, 0.0, 0.0; fonte = ' Relevo ao redor: laser do USGS 3DEP.'
         if not sem.any():                     # nenhum ponto do Copernicus ficou na grade
             import re

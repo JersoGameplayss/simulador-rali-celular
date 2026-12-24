@@ -1,4 +1,4 @@
-// Estágios da Grécia, do País de Gales, da Finlândia, da Argentina, da Nova Zelândia e do Colorado. Os das estradas de verdade (dados/estagios/*.json) carregam rápido, têm o
+// Estágios da Grécia, do País de Gales, da Finlândia, da Argentina, da Nova Zelândia, do Colorado, de Portugal e da Islândia. Os das estradas de verdade (dados/estagios/*.json) carregam rápido, têm o
 // comprimento e a altitude da estrada real, terreno contínuo, e o piloto automático
 // completa os dois sentidos; os gerados são só de terra. Rode com `node --test testes/*.test.js`
 import test from 'node:test';
@@ -20,6 +20,9 @@ const ESPERADO = {
   whaanga: { km: 17.36, min: 9, max: 240, degrau: 1.4 },
   motu: { km: 14.81, min: 362, max: 641, degrau: 1.6 },
   pikes: { km: 19.62, min: 2859, max: 4289, degrau: 1.4 },
+  fafe: { km: 11.15, min: 462, max: 740, degrau: 1.2 },
+  // cristas cegas emendadas em curva: o piloto do teste, que não as vê, precisa de folga
+  djupavatn: { km: 23.4, min: 27, max: 230, degrau: 1.4, piloto: { muTerra: 0.34, vMax: 30 } },
 };
 
 for (const [id, esp] of Object.entries(ESPERADO)) {
@@ -108,7 +111,7 @@ test('árvores e pedras do mapa: ficam perto da estrada e fora da pista', async 
     const D = await ler(`dados/estagios/${id}.json`);
     for (const invertido of [false, true]) {
       const est = new Estagio(0, sup, { real: D, invertido });
-      assert.ok(est.satelite.w > 5000 && est.arvores.n > 1000);
+      assert.ok(est.satelite.w > 5000 && (id === 'djupavatn' || est.arvores.n > 1000));       // (na península da Islândia não há árvore)
       for (const P of [est.arvores, est.rochas].filter(Boolean)) {
         const dica = { i: 0 };
         for (let q = 0; q < P.n; q += 13) {
@@ -262,6 +265,61 @@ test('Pikes Peak: relevo ao redor do laser, mata alta embaixo e a neve de junho 
   }
   assert.ok(baixo === 0 && alto > 30, `${baixo} pontos de neve abaixo de 3.600 m, ${alto} acima`);
   assert.equal(new Estagio(0, sup, { real: await ler('dados/estagios/whaanga.json') }).neveEm(0, 0), 0);
+});
+
+test('Fafe: asfalto só no Confurco, na aldeia e na largada, e o carro voa nos três saltos e cai de pé', async (t) => {
+  const sup = await ler('dados/superficies.json'), D = await ler('dados/estagios/fafe.json');
+  for (const invertido of [false, true]) {
+    const est = new Estagio(0, sup, { real: D, invertido });
+    const troca = (s) => (invertido ? est.n - 1 - s : s);
+    let asfalto = 0;
+    for (let i = est.inicio; i < est.fim; i++) if (est.sup[i] === 0) { asfalto++; const s = troca(i); assert.ok(D.asfalto.some(([a, b]) => s >= a - 2 && s <= b + 2), `asfalto em ${s}`); }
+    assert.ok(asfalto > 320 && asfalto < 380, `${asfalto} m de asfalto`);
+    assert.equal(est.saltos.length, 3);
+    for (const s of est.saltos) {
+      assert.ok(!(est.cristas || []).some((c) => Math.abs(c - s) < 60), 'o salto não é também uma crista');
+      const { carro } = await novoCarro(); carro.colocar(est, s - 170, 0);
+      const i = s - 170; carro.vel.x = est.tx[i] * 22; carro.vel.z = est.tz[i] * 22;
+      const piloto = criarPiloto(est, { vMax: 100 / 3.6 });
+      let noAr = 0, maior = 0;
+      for (let k = 0; k < 14000; k++) {
+        const p = piloto(carro); carro.passo(0.001, est);
+        noAr = carro.rodas.some((r) => r.contato) ? 0 : noAr + 1; maior = Math.max(maior, noAr);
+        assert.ok(carro.ey.y > 0.5, `tombou depois do salto em ${s}`);
+        if (p.s > s + 90) break;
+      }
+      t.diagnostic(`${invertido ? 'volta' : 'ida'}, salto em ${s}: ${maior} ms no ar`);
+      assert.ok(maior > 150, `salto em ${s}: só ${maior} ms no ar`);
+    }
+  }
+});
+
+test('Djúpavatn: os lagos no nível medido, com o chão do fundo abaixo da água, o mar ao sul e o musgo do satélite', async () => {
+  const sup = await ler('dados/superficies.json'), D = await ler('dados/estagios/djupavatn.json');
+  for (const invertido of [false, true]) {
+    const est = new Estagio(0, sup, { real: D, invertido });
+    assert.equal(est.lagos.length, D.lagos.length);
+    const dentro = (x, z, p) => { let c = false; for (let k = 0, j = p.length - 2; k < p.length; j = k, k += 2) if ((p[k + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[k]) * (z - p[k + 1]) / (p[j + 1] - p[k + 1]) + p[k]) c = !c; return c; };
+    let molhados = 0, secos = 0;       // (a margem do mapa passa um pouco por cima do aterro: ali o chão tapa a água)
+    for (let i = est.inicio; i < est.fim; i += 11) {
+      const c = est.pontoCentral(i, 0); assert.ok(!est.lagos.some((L) => dentro(c.x, c.z, L.p)), `estrada dentro do lago em ${i}`);
+      for (const lado of [-1, 1]) for (let d = 6; d < Math.min(70, est.folgaLado(i, lado)); d += 4) {
+        const q = est.pontoCentral(i, lado * d), L = est.lagos.find((l) => dentro(q.x, q.z, l.p));
+        if (!L) continue;
+        assert.ok(L.nivel < est.py[i] - 0.5, `água na altura da estrada em ${i}`);
+        if (est.alturaSD(i, 0, lado * d, false) < L.nivel) molhados++; else secos++;
+      }
+    }
+    assert.ok(molhados > 100 && secos < 0.3 * molhados, `lago perto da estrada: ${molhados} pontos com água, ${secos} secos`);
+    // cobertura do chão: musgo e capim em boa parte, e sempre entre 0 e 1
+    let musgo = 0, verde = 0, n = 0;
+    for (let i = est.inicio; i < est.fim; i += 23) for (const d of [-40, -15, 15, 40]) { const [a, b] = est.cobre(i, d); assert.ok(a >= 0 && b >= 0 && a <= 1 && b <= 1); musgo += a; verde += b; n++; }
+    assert.ok(musgo / n > 0.2 && verde / n > 0.1 && (musgo + verde) / n < 0.95, `musgo ${musgo / n}, capim ${verde / n}`);
+    // o mar fica do lado do sul (z cresce para o sul), abaixo de tudo
+    const R = est.relevo; let sul = 0, norte = 0;
+    for (let gx = 0; gx < R.nx; gx++) { if (R.dm[(R.nz - 1) * R.nx + gx] / 10 <= est.nivelMar + 0.5) sul++; if (R.dm[gx] / 10 <= est.nivelMar + 0.5) norte++; }
+    assert.ok(sul > R.nx * 0.5 && norte < R.nx * 0.1, `mar: ${sul} pontos ao sul, ${norte} ao norte`);
+  }
 });
 
 test('Grécia gerada: só terra, uns 4,6 km, e o piloto automático termina sem sair da estrada', async () => {
