@@ -105,7 +105,7 @@ ESTAGIOS = {
     'condor': dict(
         nome='El Cóndor–Copina', local='Córdoba, Argentina', area='condor', centro=(-31.58, -64.72),
         caixa=(-64.95, -31.70, -64.60, -31.50), tiles=[(-32, -65)], largura=5.6, visual='condor',
-        pontes=[[11876, 11903], [12030, 12053], [12661, 12685], [13116, 13138]],   # pênseis: lugar do mapa, pontas da foto aérea
+        pontes=[[11877, 11900], [12032, 12052], [12662, 12679], [13118, 13133]],   # pênseis: lugar do mapa, pontas da foto aérea
         pontos=[(-31.6113, -64.7682), (-31.5513, -64.6803)],
         inicio_no=0, recuo=-75, comprimento=16400, nome_invertido='Copina–El Cóndor',
         vegetacao={'pinheiros': 0, 'oliveiras': 0, 'arbustos': 0.12, 'ciprestes': 0, 'pedras': 2.5, 'cercas': 0.6, 'tufos': 2},

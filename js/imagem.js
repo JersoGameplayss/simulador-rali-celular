@@ -565,6 +565,14 @@ export class Imagem {
         cor.push(v, v * (1 + 0.04 * n1), v * 0.97);
       }
     }
+    // debaixo das pontes o barranco fica na sombra do piso
+    if (est.pontes?.length) for (let a = 0; a < lista.length; a++) {
+      const dentro = est.naPonte(lista[a]);
+      if (dentro > 0) for (let j = 0; j < nPorLinha; j++) {
+        const q = a * nPorLinha + j, f = fora[q] > 0.05 ? 1 - 0.72 * smoothstep(0, 2, dentro) * (1 - smoothstep(1.2, 6.5, fora[q])) : 1;
+        for (let c = 0; c < 3; c++) cor[3 * q + c] *= f;
+      }
+    }
     if (est.real) {
       // longe da pista a cor vai para a do relevo ao redor (pinhal), para não ter emenda
       const TINTA = VISUAL[this.temaAtual].longeTinta || (est.tema === 'gales' ? TINTA_ABETO : TINTA_FLORESTA);

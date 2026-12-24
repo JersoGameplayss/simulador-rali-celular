@@ -48,7 +48,7 @@ export function ruido2(x, y, s = 0) {
 const SUP_ASFALTO = 0, SUP_CASCALHO = 1, SUP_SOLTO = 2;
 export const NOMES_SUP = ['asfalto', 'cascalho', 'cascalho_solto'];
 
-const LARG_PONTE = 3.7;   // m de piso nas pontes pênseis
+const LARG_PONTE = 3.4, ALT_GUIA = 0.25;   // m de piso nas pontes pênseis
 export const TEMAS = {
   misto: { comprimento: 4000, parteAsfalto: 0.42 },
   grecia: { comprimento: 4600, parteAsfalto: 0, irregularidade: 1.3, detritos: 0.26 },
@@ -561,7 +561,7 @@ export class Estagio {
     // o arroio debaixo da ponte: o relevo do mapa, de 30 m, não o mostra
     if (this.pontes.length) {
       const q = this.naPonte(s);
-      if (q > 0) y -= (3.2 + clamp(y - yEdge, 0, 2.5)) * smoothstep(0, 6, q) * smoothstep(0, 4.6, ee) * (1 - smoothstep(7, 19, ee));
+      if (q > 0) y -= (3.2 + clamp(y - yEdge, 0, 2.5)) * smoothstep(0, 4, q) * smoothstep(0, 2.6, ee) * (1 - smoothstep(7, 19, ee));
     }
     return y;
   }
@@ -572,12 +572,14 @@ export class Estagio {
     return 0;
   }
 
-  // Parte dura da ponte: a guia de ferro na beira do piso e as torres de pedra nas pontas
+  // Parte dura da ponte: o guarda-corpo de ferro e as torres de pedra nas pontas
   _alturaPonte(s, e) {
     for (const [a, b] of this.pontes) {
       if (s < a - 1 || s > b + 1) continue;
-      if (e > 0.12 && e < 1.35 && Math.min(Math.abs(s - a), Math.abs(s - b)) < 0.8) return 2.6;
-      if (s > a && s < b && e < 0.3) return 0.35;
+      // sem degrau seco, que a física devolveria como mola: a torre é uma pirâmide e a guia tem rampa
+      const torre = 1 - Math.max(Math.min(Math.abs(s - a), Math.abs(s - b)) / 0.85, Math.abs(e - 0.87) / 0.8);
+      if (torre > 0) return 3.3 * Math.min(1, 2.2 * torre);
+      if (s > a && s < b) return ALT_GUIA * smoothstep(0, 0.18, e) * (1 - smoothstep(0.3, 0.5, e));   // guia de madeira; o guarda-corpo fino não segura um carro
     }
     return 0;
   }

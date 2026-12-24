@@ -97,8 +97,11 @@ O que cobre o chão também é do lugar, posto por `ferramentas/cobertura.py`:
   as de verdade, com o lugar e o contorno achados em foto aérea (grade de 1 m perto da estrada, até 300 m
   dela). A altura é estimada pela sombra, pela largura e pela aspereza, e a superfície é inventada.
   O carro bate nelas.
-- **Pontes de El Cóndor:** as quatro pontes pênseis perto de Copina estão no lugar e com o comprimento do mapa e da
-  foto aérea, com piso de 3,7 m. O desenho segue fotos do rali; a fundura do arroio é inventada. As torres de pedra param o carro.
+- **Pontes de El Cóndor:** as quatro pontes pênseis perto de Copina estão no lugar e com o vão do mapa e da
+  foto aérea (15 a 23 m), com piso de 3,4 m. O desenho segue fotos de turismo e do rali: torres de pedra lavrada em obelisco,
+  cabo de aço, guarda-corpo de ferro em X, vigas com treliça, guias de madeira e capim-dos-pampas nas pontas. Não deu para
+  saber qual foto é de qual ponte, fora a segunda a partir de Copina (a de zarcão); a pintura das outras é escolhida.
+  A fundura do arroio é inventada. As torres param o carro e quem sai de lado cai no arroio (o guarda-corpo é só desenho).
 - **Pedras soltas** (Pikes Peak e, menos, Grécia): as manchas de rocha são as que o satélite mostra
   (10 m). O tamanho e o lugar de cada pedra dentro da mancha são sorteados.
 - **Cor do chão:** foto do Sentinel-2 (10 m) por cima do relevo, com a textura dando só o grão.

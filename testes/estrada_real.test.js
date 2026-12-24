@@ -15,7 +15,7 @@ const ESPERADO = {
   cwmbiga: { km: 10.99, min: 306, max: 499, tema: 'gales', degrau: 1.4, piloto: { muTerra: 0.39 } },
   bidno: { km: 4.41, min: 314, max: 444, tema: 'gales' },
   ouninpohja: { km: 12.94, min: 120, max: 183, tema: 'gales' },
-  condor: { km: 15.97, min: 1442, max: 2151 },
+  condor: { degrau: 1.3, km: 15.97, min: 1442, max: 2151 },
   // relevo a laser: os barrancos medidos são mais em pé que os inventados
   whaanga: { km: 17.36, min: 9, max: 240, degrau: 1.4 },
   motu: { km: 14.81, min: 362, max: 641, degrau: 1.6 },
@@ -160,7 +160,7 @@ test('El Cóndor: as pontes são estreitas, têm o arroio embaixo e a torre de p
     assert.equal(est.pontes.length, 4);
     for (const [a, b] of est.pontes) {
       const s = Math.round((a + b) / 2), meia = est.larg[s] / 2;
-      assert.ok(meia > 1.7 && meia < 2, `piso de ${2 * meia} m`);
+      assert.ok(meia > 1.6 && meia < 1.9, `piso de ${2 * meia} m`);
       assert.ok(est.larg[a - 16] > 5, 'a estrada volta à largura de antes');
       for (const lado of [1, -1]) {
         const p = est.pontoCentral(s, lado * (meia + 6));
@@ -173,6 +173,10 @@ test('El Cóndor: as pontes são estreitas, têm o arroio embaixo e a torre de p
           assert.ok(Number.isFinite(carro.pos.x) && carro.velocidade < 26, `torre em ${a}: ${carro.velocidade} m/s`);
         }
         assert.ok(p && carro.velocidade < 13, `a torre em ${a} não segurou: ${carro.velocidade} m/s`);
+        // sair de lado no meio do vão: passa a guia e cai no arroio, sem ganhar velocidade do nada
+        const c2 = (await novoCarro()).carro, rumo = Math.atan2(est.tz[a + 3], est.tx[a + 3]) + lado * 0.25;
+        c2.colocar(est, a + 3, 0); c2.vel.x = Math.cos(rumo) * 22; c2.vel.z = Math.sin(rumo) * 22;
+        for (let q = 0; q < 2500; q++) { c2.passo(0.001, est); assert.ok(Number.isFinite(c2.pos.x) && c2.velocidade < 24 && c2.vel.y < 8, `queda em ${a}: ${c2.velocidade} m/s, ${c2.vel.y} m/s para cima`); }
       }
     }
   }

@@ -1197,17 +1197,59 @@ export function texGranito(tam = 512) {
   return textura(c, true, false);
 }
 
-/** Tábuas do piso das pontes: atravessadas, com duas trilhas de chapa ao longo e terra por cima. */
+/** Piso das pontes: pranchas atravessadas com terra por cima; a faixa da esquerda (u < 0,1) é madeira limpa, para as guias. */
 export function texTabuas(tam = 256) {
-  const [c, ctx] = tela(tam, tam), r = rngDe(1217), n1 = fbm(tam, tam, r, 6, 4), fibra = fbm(tam, tam, r, 6, 4, 0.12), N = 14;
+  const [c, ctx] = tela(tam, tam), r = rngDe(1217), n1 = fbm(tam, tam, r, 6, 4), fibra = fbm(tam, tam, r, 6, 4, 0.12), fio = fbm(tam, tam, r, 48, 2, 12), N = 14;
   const tons = Array.from({ length: N }, () => 0.8 + r() * 0.35);
   pintar(ctx, tam, tam, (x, y) => {
-    const q = y / tam * N, f = q - Math.floor(q), u = x / tam, trilha = Math.max(suave(0.1, 0.02, Math.abs(u - 0.27)), suave(0.1, 0.02, Math.abs(u - 0.73)));
-    const terra = Math.max(0, Math.min(1, (n1(x, y) - 0.42) * 3 + trilha * 0.25));
+    const u = (x / tam - 0.12) / 0.88;
+    if (u < 0) { const v = 0.7 + 0.5 * fio(x, y) + 0.2 * (n1(x, y) - 0.5); return [150 * v, 136 * v, 116 * v]; }
+    const q = y / tam * N, f = q - Math.floor(q), trilha = Math.max(suave(0.12, 0.02, Math.abs(u - 0.27)), suave(0.12, 0.02, Math.abs(u - 0.73)));
+    // a terra junta no meio e some nas trilhas e nas beiras
+    const terra = Math.max(0, Math.min(1, (n1(x, y) - 0.5) * 3 + 0.55 * suave(0.02, 0.2, Math.min(u, 1 - u)) - trilha * 0.3));
     const v = tons[Math.floor(q) % N] * (0.72 + 0.5 * fibra(x, y)) * (f < 0.09 ? 0.4 : 1) * (1 - 0.12 * trilha);
-    return [[124, 164], [106, 128], [88, 98]].map(([m, t]) => m * v * (1 - terra) + t * (0.8 + 0.35 * fibra(x, y)) * terra);
+    return [[128, 186], [112, 156], [96, 128]].map(([m, t]) => m * v * (1 - terra) + t * (0.8 + 0.35 * fibra(x, y)) * terra);
   });
   return textura(c);
+}
+
+/** Pedra lavrada das torres das pontes: fiadas de blocos desencontrados, junta funda, manchas de líquen. 2 m por repetição. */
+export function texCantaria(tam = 256) {
+  const [c, ctx] = tela(tam, tam), r = rngDe(1231), n1 = fbm(tam, tam, r, 4, 4), n2 = fbm(tam, tam, r, 32, 3), F = 6, alt = tam / F;
+  const juntas = Array.from({ length: F }, () => { const L = []; for (let x = r() * 30; x < tam;) { L.push(x); x += 34 + r() * 44; } return L; });
+  const tons = juntas.map((L) => L.map(() => [0.78 + r() * 0.4, (r() - 0.5) * 0.08]));
+  pintar(ctx, tam, tam, (x, y) => {
+    const f = Math.floor(y / alt) % F, L = juntas[f];
+    let k = L.length - 1; for (let j = 0; j < L.length; j++) if (x >= L[j]) k = j;
+    const dx = Math.min(Math.abs(x - L[k]), Math.abs(x - (L[(k + 1) % L.length] + (k === L.length - 1 ? tam : 0))), k === L.length - 1 && x < L[0] ? L[0] - x : 1e9), dy = Math.min(y - f * alt, (f + 1) * alt - y);
+    const junta = suave(0, 2.6, Math.min(dx, dy)), [v, q] = tons[f][k], sujo = Math.max(0, (n1(x, y) - 0.52) * 3);
+    const g = (150 + (n2(x, y) - 0.5) * 64) * v * (0.5 + 0.5 * junta) * (1 - 0.35 * sujo);
+    return [g * (1.05 + q) + 14 * sujo, g * 1.0 + 12 * sujo, g * (0.9 - q)];
+  });
+  const t = textura(c); t.anisotropy = 4;
+  return t;
+}
+
+/** Capim-dos-pampas (Cortaderia): moita de folhas compridas e os penachos claros em cima. */
+export function texCortadeira(w = 128, h = 256) {
+  const [c, ctx] = tela(w, h), r = rngDe(1249);
+  ctx.clearRect(0, 0, w, h); ctx.lineCap = 'round';
+  for (let k = 0; k < 150; k++) {                          // folhas em fonte
+    const a = (r() - 0.5) * 2.1, l = h * (0.3 + r() * 0.3), x1 = w / 2 + Math.sin(a) * l * 0.75, y1 = h - Math.cos(a) * l, v = 0.6 + r() * 0.6, seca = r() < 0.4;
+    ctx.strokeStyle = seca ? corRGBA(176 * v, 152 * v, 96 * v) : corRGBA(104 * v, 118 * v, 62 * v); ctx.lineWidth = 1 + r() * 1.3;
+    ctx.beginPath(); ctx.moveTo(w / 2 + (r() - 0.5) * 12, h); ctx.quadraticCurveTo(w / 2 + Math.sin(a) * l * 0.25, h - l * 0.8, x1, y1 + Math.abs(a) * 22); ctx.stroke();
+  }
+  for (let k = 0; k < 11; k++) {                           // hastes e penachos
+    const a = (r() - 0.5) * 0.7, l = h * (0.72 + r() * 0.24), x1 = w / 2 + Math.sin(a) * l, y1 = h - Math.cos(a) * l, pl = 34 + r() * 22;
+    ctx.strokeStyle = corRGBA(170, 150, 100); ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(w / 2 + (r() - 0.5) * 8, h); ctx.lineTo(x1, y1 + pl * 0.6); ctx.stroke();
+    for (let q = 0; q < 70; q++) {
+      const t = r(), larg = 5.5 * Math.sin(Math.PI * Math.min(1, t * 1.15)) + 0.6, v = 0.82 + r() * 0.25;
+      ctx.fillStyle = corRGBA(236 * v, 220 * v, 190 * v, 0.9);
+      ctx.beginPath(); ctx.ellipse(x1 + Math.sin(a) * (1 - t) * pl * -1 + (r() - 0.5) * 2 * larg, y1 + pl * (1 - t) * Math.cos(a), 1.6, 2.6, a, 0, 7); ctx.fill();
+    }
+  }
+  const t = textura(c, false); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
 }
 
 // Altas Cumbres de Córdoba: estrada de terra batida rosada, com pedrisco miúdo, capim de

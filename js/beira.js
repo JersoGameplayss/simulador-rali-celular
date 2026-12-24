@@ -221,76 +221,123 @@ function geoMureta(r) {
   return M.geo();
 }
 
-// Ponte pênsil de ferro: torres de pedra nas pontas, cabos, tirantes, guia na beira e piso de
-// tábuas. As pontes ficam no lugar do mapa; o desenho segue as fotos da região.
-function ponte(im, est, [a, b], M) {
-  const ferro = new Malha(), pedra = new Malha(), piso = new Malha();
-  const f0 = [0.34, 0.25, 0.19], f1 = [0.42, 0.33, 0.26], k0 = [1, 0.98, 0.94], n = Math.round((b - a) / 1.5);
+// Pontes pênseis do caminho velho (1918), como nas fotos: quatro torres de pedra lavrada em
+// obelisco, cabo de aço grosso que desce até a altura do guarda-corpo no meio do vão e segue
+// para a âncora atrás da torre, pendurais de ferro chato que também são os montantes do
+// guarda-corpo em X, vigas de ferro com treliça por baixo, encontros de pedra, piso de
+// pranchas com terra e guias de madeira. O lugar e o vão são os do mapa e da foto aérea.
+const TINTAS = [[0.8, 0.78, 0.72], [0.47, 0.33, 0.24], [0.8, 0.78, 0.72], [0.6, 0.25, 0.14]];   // branca descascada, ferro cru, branca, zarcão
+const ALT_TORRE = 3.3, ALT_GUARDA = 1.08;
+function ponte(im, est, [a, b], qual, M) {
+  const ferro = new Malha(), pedra = new Malha(), piso = new Malha(), mato = new Malha();
+  const r = sorteio(a * 7 + 1), tinta = TINTAS[qual % TINTAS.length], oxido = [0.36, 0.2, 0.12], aco = [0.3, 0.28, 0.26], madeira = [0.44, 0.38, 0.31];
+  const pintado = () => { const c = r() < 0.4 ? oxido : tinta, v = 0.85 + r() * 0.3; return c.map((x) => x * v); };
   const P = (s, d, h) => { const p = est.pontoCentral(s, d), q = est.pontoCentral(s, 0); return [p.x, q.y + h, p.z]; };
-  // barra entre dois pontos, com duas faces cruzadas
-  const barra = (p, q, r, cor) => {
+  const chao = (s, d) => { const p = est.pontoCentral(s, d), y = im._alturaEm(est, s, d); return y === null ? null : [p.x, y, p.z]; };
+  // barra de seção quadrada entre dois pontos
+  const barra = (p, q, e, cor, M_ = ferro) => {
     const v = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...v), u = Math.abs(v[1]) > 0.9 * l ? [1, 0, 0] : [0, 1, 0];
-    let x = [v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]]; const lx = Math.hypot(...x); x = x.map((c) => c / lx * r);
+    let x = [v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]]; const lx = Math.hypot(...x); x = x.map((c) => c / lx * e);
     const y = [v[1] * x[2] - v[2] * x[1], v[2] * x[0] - v[0] * x[2], v[0] * x[1] - v[1] * x[0]].map((c) => c / l);
     const c = [[x, y], [y, x.map((t) => -t)], [x.map((t) => -t), y.map((t) => -t)], [y.map((t) => -t), x]];
-    for (const [g, h] of c) ferro.quad(...[[p, g], [q, g], [q, h], [p, h]].map(([o, w]) => [o[0] + w[0], o[1] + w[1], o[2] + w[2]]), cor);
+    for (const [g, h] of c) M_.quad(...[[p, g], [q, g], [q, h], [p, h]].map(([o, w]) => [o[0] + w[0], o[1] + w[1], o[2] + w[2]]), cor);
   };
-  const meia = est.larg[Math.round((a + b) / 2)] / 2;
+  const dupla = (m, v, cor, uv) => { m.quad(...v, cor, uv); m.quad(v[1], v[0], v[3], v[2], cor, uv); };
+  const meia = est.larg[Math.round((a + b) / 2)] / 2, vao = b - a, n = Math.max(6, Math.round(vao / 1.7));
+  const G = meia + 0.14, T = G + 0.72;                      // linha do guarda-corpo e eixo das torres
+  const cabo = (t) => ALT_GUARDA + 0.06 + (ALT_TORRE + 0.1 - ALT_GUARDA) * (2 * t - 1) ** 2;
+  const fora = (t) => 0.72 * Math.max(0, 1 - Math.min(t, 1 - t) * vao / 2.2) ** 2;   // o cabo abre para o topo da torre
   for (const lado of [1, -1]) {
-    const D = lado * (meia + 0.72), g = lado * (meia + 0.16);
-    const cabo = (t) => 0.75 + 2.1 * (2 * t - 1) ** 2;
     let ant = null;
     for (let k = 0; k <= n; k++) {
-      const t = k / n, s = a + (b - a) * t, alto = P(s, lado * (meia + 0.3), cabo(t)), baixo = P(s, g, -0.25);
+      const t = k / n, s = a + vao * t, alto = P(s, lado * (G + fora(t)), cabo(t)), pe = P(s, lado * G, -0.12), topo = P(s, lado * G, ALT_GUARDA), baixo = P(s, lado * G, 0.2);
+      // pendural e montante: uma barra chata só, do piso ao cabo
+      if (k && k < n) barra(pe, cabo(t) > ALT_GUARDA + 0.12 ? P(s, lado * G, cabo(t)) : topo, 0.032, pintado());
+      else barra(pe, topo, 0.032, pintado());
       if (ant) {
-        barra(ant.alto, alto, 0.045, f0); barra(ant.baixo, baixo, 0.09, f0);
-        barra(P(ant.s, g, 0.32), P(s, g, 0.32), 0.05, f1);
-        if (k % 2) barra(ant.baixo, P(s, g, 0.32), 0.03, f1); else barra(P(ant.s, g, 0.32), baixo, 0.03, f1);
+        barra(ant.alto, alto, 0.036, aco);
+        barra(ant.topo, topo, 0.026, pintado()); barra(ant.baixo, baixo, 0.022, pintado());
+        const c = pintado(); barra(ant.baixo, topo, 0.014, c); barra(ant.topo, baixo, 0.014, c);
+        // viga de ferro na beira do piso e a treliça por baixo
+        const f = (r() < 0.3 ? tinta : [0.52, 0.27, 0.13]).map((x) => x * (0.8 + r() * 0.3));
+        dupla(ferro, [P(ant.s, lado * (G - 0.05), -0.52), P(s, lado * (G - 0.05), -0.52), P(s, lado * (G - 0.05), -0.04), P(ant.s, lado * (G - 0.05), -0.04)], f);
+        const h0 = -0.52 - 0.75 * Math.sin(Math.PI * (k - 1) / n), h1 = -0.52 - 0.75 * Math.sin(Math.PI * k / n), g = lado * (G - 0.05);
+        barra(P(ant.s, g, h0), P(s, g, h1), 0.03, oxido);
+        barra(P(ant.s, g, k % 2 ? -0.52 : h0), P(s, g, k % 2 ? h1 : -0.52), 0.02, oxido);
+        // guia de madeira por dentro do guarda-corpo
+        const g0 = lado * (meia - 0.2), g1 = lado * (meia + 0.02);
+        piso.quad(...(lado > 0 ? [P(ant.s, g0, 0.2), P(ant.s, g1, 0.2), P(s, g1, 0.2), P(s, g0, 0.2)] : [P(ant.s, g1, 0.2), P(ant.s, g0, 0.2), P(s, g0, 0.2), P(s, g1, 0.2)]), [0.75, 0.7, 0.62], [0.03, ant.s / 3, 0.09, s / 3]);
+        dupla(piso, [P(ant.s, g0, 0), P(s, g0, 0), P(s, g0, 0.2), P(ant.s, g0, 0.2)], [0.55, 0.5, 0.44], [0.03, ant.s / 3, 0.09, s / 3]);
       }
-      if (k && k < n) barra(baixo, alto, 0.025, f1);
-      ant = { alto, baixo, s };
+      ant = { alto, topo, baixo, s };
     }
-    for (const [s, fora] of [[a, -1], [b, 1]]) {
-      barra(P(s, lado * (meia + 0.3), cabo(0)), P(s + fora * 7, lado * (meia + 1.5), -0.3), 0.045, f0);
-      // torre: tronco de pirâmide de pedra, enterrado, com o topo menor
-      const c = (h, w, l) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => P(s + x * l, D + z * w * lado, h));
-      const A = c(-3.6, 0.8, 1), B = c(2.75, 0.42, 0.55);
-      for (let k = 0; k < 4; k++) {
-        const q = (k + 1) % 4, v = [A[k], A[q], B[q], B[k]], uv = [k * 0.3, 0, k * 0.3 + 0.3, 6];
-        pedra.quad(...v, k0, uv); pedra.quad(v[1], v[0], v[3], v[2], k0, uv);
-      }
-      pedra.quad(B[0], B[1], B[2], B[3], k0, [0, 0, 0.12, 0.5]); pedra.quad(B[3], B[2], B[1], B[0], k0, [0, 0, 0.12, 0.5]);
+    for (const [s, sentido] of [[a, -1], [b, 1]]) {
+      // estai até a âncora, atrás da torre
+      const anc = chao(s + sentido * 5.2, lado * (T + 0.25)) || P(s + sentido * 5.2, lado * (T + 0.25), -0.3);
+      barra(P(s, lado * T, ALT_TORRE + 0.1), [anc[0], anc[1] + 0.1, anc[2]], 0.036, aco);
+      const bl = (d0, d1, h0, h1, s0, s1, cor, m) => {
+        const c = [[s0, d0], [s1, d0], [s1, d1], [s0, d1]].map(([x, d]) => (h) => P(x, lado * d, h));
+        for (let k = 0; k < 4; k++) { const q = (k + 1) % 4; dupla(m, [c[k](h0), c[q](h0), c[q](h1), c[k](h1)], cor, [k * 0.31, h0 / 2, k * 0.31 + Math.max(Math.abs(d1 - d0), Math.abs(s1 - s0)) / 2, h1 / 2]); }
+        dupla(m, [c[0](h1), c[1](h1), c[2](h1), c[3](h1)], cor, [0.02, 0.02, 0.1, 0.1]);
+      };
+      // torre: obelisco de pedra lavrada, mais largo embaixo, com a sela de ferro em cima
+      const c = (h, w) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => P(s + x * w, lado * (T + z * w), h));
+      const y0 = P(s, 0, 0)[1], cantos = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => chao(s + x * 0.86, lado * (T + z * 0.86)));
+      // o pé da torre desce até o chão mais baixo em volta dela, e não mais que isso
+      const fundo = -Math.min(6, Math.max(1.2, ...cantos.map((q) => (q ? y0 - q[1] + 0.7 : 1.2))));
+      const A = c(-0.6, 0.82), B = c(ALT_TORRE, 0.27), Z = c(fundo, 0.86), tom = [0.95 + r() * 0.1, 0.93 + r() * 0.08, 0.88 + r() * 0.08];
+      for (let k = 0; k < 4; k++) { const q = (k + 1) % 4; dupla(pedra, [A[k], A[q], B[q], B[k]], tom, [k * 0.37, 0, k * 0.37 + 0.82, 1.95]); dupla(pedra, [Z[k], Z[q], A[q], A[k]], tom.map((x) => x * 0.85), [k * 0.37, 0.3, k * 0.37 + 0.82, 5]); }
+      dupla(pedra, B, tom, [0.02, 0.02, 0.1, 0.1]);
+      bl(T - 0.2, T + 0.2, ALT_TORRE, ALT_TORRE + 0.13, s - 0.22, s + 0.22, oxido, ferro);
     }
+  }
+  // encontros: o muro de pedra debaixo de cada ponta, de torre a torre, virado para o arroio
+  for (const [s, sentido] of [[a, 1], [b, -1]]) {
+    const x = s + sentido * 0.55, L = T - 0.3;
+    dupla(pedra, [P(x, -L, -8), P(x, L, -8), P(x, L, -0.45), P(x, -L, -0.45)], [0.86, 0.84, 0.8], [0, 0, L, 3.8]);
   }
   // o piso acompanha a malha da pista, um dedo acima dela
   const h = (s, d) => { const p = est.pontoCentral(s, d); return [p.x, im._alturaEm(est, s, Math.max(0.02 - meia, Math.min(meia - 0.02, d))) + 0.03, p.z]; };
   for (let s = Math.ceil(a / 2) * 2; s + 2 <= b; s += 2) {
-    const N = 4, L = meia + 0.34;
+    const N = 4, L = meia + 0.1;
     for (let k = 0; k < N; k++) {
       const u0 = k / N, u1 = (k + 1) / N, d0 = (u0 * 2 - 1) * L, d1 = (u1 * 2 - 1) * L;
-      piso.quad(h(s, d0), h(s, d1), h(s + 2, d1), h(s + 2, d0), [1, 1, 1], [u0, s / 3.5, u1, (s + 2) / 3.5]);
+      piso.quad(h(s, d0), h(s, d1), h(s + 2, d1), h(s + 2, d0), [1, 1, 1], [0.12 + 0.86 * u0, s / 3.5, 0.12 + 0.86 * u1, (s + 2) / 3.5]);
     }
   }
   for (let k = 1; k < piso.nor.length; k += 3) { piso.nor[k - 1] = 0; piso.nor[k] = 1; piso.nor[k + 1] = 0; }
-  return [[ferro, M.liso], [pedra, M.mureta], [piso, M.tabuas]].map(([m, mat]) => {
+  // capim-dos-pampas (cortadeira) nas pontas, onde há água
+  for (let k = 0; k < 15; k++) {
+    const ponta = r() < 0.5, s = ponta ? a - 0.5 - r() * 11 : b + 0.5 + r() * 11, lado = r() < 0.5 ? 1 : -1, d = lado * (meia + 1.6 + r() * r() * 9), p = chao(s, d);
+    if (!p || (est.penas && est.penas.altura(p[0], p[2]) > 0) || est.pertoDeOutroTrecho(p[0], p[2], Math.floor(s), Math.abs(d), 2)) continue;
+    const alt = 1.5 + r() * 1.3, w = alt * 0.42, g = r() * 3.14, v = 0.85 + r() * 0.25;
+    for (const q of [g, g + 1.571]) {
+      const x = Math.cos(q) * w, z = Math.sin(q) * w;
+      dupla(mato, [[p[0] - x, p[1] - 0.1, p[2] - z], [p[0] + x, p[1] - 0.1, p[2] + z], [p[0] + x, p[1] + alt, p[2] + z], [p[0] - x, p[1] + alt, p[2] - z]], [v, v, v]);
+    }
+  }
+  for (let k = 0; k < mato.nor.length; k += 3) { mato.nor[k] = 0; mato.nor[k + 1] = 1; mato.nor[k + 2] = 0; }
+  return [[ferro, M.liso, 420], [pedra, M.cantaria, 900], [piso, M.tabuas, 420], [mato, M.cortadeira, 420]].filter(([m]) => m.pos.length).map(([m, mat, alcance]) => {
     const g = m.geo(); g.computeBoundingSphere();
-    const malha = new THREE.Mesh(g, mat); malha.userData.alcance = 500; return malha;
+    const malha = new THREE.Mesh(g, mat); malha.userData.alcance = alcance; return malha;
   });
 }
 
 /** Malhas da beira de uma estrada de verdade. `im`: a Imagem (instâncias em pedaços). */
 export function montarBeira(im, est, visual) {
-  const T = (im.texBeira ||= { casa: TX.texCasa(), publico: TX.texPublico(), divisa: TX.texDivisa(), mureta: TX.texMureta(), tabuas: TX.texTabuas() });
+  const T = (im.texBeira ||= { casa: TX.texCasa(), publico: TX.texPublico(), divisa: TX.texDivisa(), mureta: TX.texMureta(), tabuas: TX.texTabuas(), cantaria: TX.texCantaria(), cortadeira: TX.texCortadeira() });
   const M = (im.matBeira ||= {
     casa: new THREE.MeshLambertMaterial({ map: T.casa, vertexColors: true }),
     liso: new THREE.MeshLambertMaterial({ vertexColors: true }),
     mureta: new THREE.MeshLambertMaterial({ map: T.mureta, vertexColors: true }),
-    tabuas: new THREE.MeshLambertMaterial({ map: T.tabuas, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
+    cantaria: new THREE.MeshLambertMaterial({ map: T.cantaria, vertexColors: true }),
+    cortadeira: new THREE.MeshLambertMaterial({ map: T.cortadeira, vertexColors: true, alphaTest: 0.45 }),
+    tabuas: new THREE.MeshLambertMaterial({ map: T.tabuas, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
     placa: new THREE.MeshLambertMaterial({ map: T.divisa, vertexColors: true }),
     publico: new THREE.MeshBasicMaterial({ map: T.publico, alphaTest: 0.5, side: THREE.DoubleSide, color: 0xe6e0d6 }),   // sem luz: igual dos dois lados, e mais leve
   });
   const malhas = casas(est, visual, M.casa);
-  for (const p of est.pontes) malhas.push(...ponte(im, est, p, M));
+  est.pontes.forEach((p, k) => malhas.push(...ponte(im, est, p, k, M)));
   const juntoDaPonte = (s, folga) => est.pontes.some(([a, b]) => s > a - folga && s < b + folga);
   const r = sorteio(est.semente * 17 + 3);
   const ponto = (s, d) => {
