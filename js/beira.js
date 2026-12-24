@@ -294,7 +294,7 @@ function ponte(im, est, [a, b], qual, M) {
   // encontros: o muro de pedra debaixo de cada ponta, de torre a torre, virado para o arroio
   for (const [s, sentido] of [[a, 1], [b, -1]]) {
     const x = s + sentido * 0.55, L = T - 0.3;
-    dupla(pedra, [P(x, -L, -8), P(x, L, -8), P(x, L, -0.45), P(x, -L, -0.45)], [0.86, 0.84, 0.8], [0, 0, L, 3.8]);
+    dupla(pedra, [P(x, -L, -4.2), P(x, L, -4.2), P(x, L, -0.45), P(x, -L, -0.45)], [0.86, 0.84, 0.8], [0, 0, L, 1.9]);
   }
   // o piso acompanha a malha da pista, um dedo acima dela
   const h = (s, d) => { const p = est.pontoCentral(s, d); return [p.x, im._alturaEm(est, s, Math.max(0.02 - meia, Math.min(meia - 0.02, d))) + 0.03, p.z]; };
