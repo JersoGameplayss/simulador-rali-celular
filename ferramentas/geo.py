@@ -465,7 +465,9 @@ def baixar_satelite(area, cena, epsg, caixa, pasta, bandas=('blue', 'green', 're
     import requests, tifffile
     from pyproj import Transformer
     arq = os.path.join(pasta, f'sat_{area}.npz')
-    if os.path.exists(arq): z = np.load(arq); return {b: z[b] for b in bandas}, float(z['x0']), float(z['y0']), 10.0
+    if os.path.exists(arq):
+        z = np.load(arq)
+        if 'cena' not in z or str(z['cena']) == cena: return {b: z[b] for b in bandas}, float(z['x0']), float(z['y0']), 10.0   # outra cena: baixa de novo
     s = requests.Session(); nome = cena.rstrip('/').split('/')[-1]; J = s.get(SENTINEL + cena + nome + '.json').json()
     P = Transformer.from_crs(4326, epsg, always_xy=True); px, py = P.transform([caixa[0], caixa[2], caixa[0], caixa[2]], [caixa[1], caixa[3], caixa[3], caixa[1]])
     antigo = dict(blue='B02', green='B03', red='B04', nir='B08', swir16='B11'); out = {}
@@ -479,5 +481,5 @@ def baixar_satelite(area, cena, epsg, caixa, pasta, bandas=('blue', 'green', 're
         desl = 0 if J['properties'].get('earthsearch:boa_offset_applied', True) else 1000
         out[b] = np.clip((v - desl) / 1e4, 0, 1)
         x0, y0 = X0 + c0 * res, Y0 - l0 * res
-    np.savez_compressed(arq, x0=x0, y0=y0, **out); print(f'satélite {area}: {out["red"].shape}')
+    np.savez_compressed(arq, x0=x0, y0=y0, cena=cena, **out); print(f'satélite {area}: {out["red"].shape}')
     return out, x0, y0, 10.0

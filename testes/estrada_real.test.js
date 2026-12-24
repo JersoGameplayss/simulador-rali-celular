@@ -236,6 +236,34 @@ test('Whaanga: costa do laser, com a grade de 20 m colada na de 60 m, o mar a oe
   for (const [x, z] of [[est.px[m], est.pz[m]], [est.px[m] - 3000, est.pz[m]]]) { const v = est.mataSuave(x, z); assert.ok(v >= 0 && v <= 1); }
 });
 
+test('Pikes Peak: relevo ao redor do laser, mata alta embaixo e a neve de junho só no alto', async () => {
+  const sup = await ler('dados/superficies.json'), D = await ler('dados/estagios/pikes.json');
+  const ida = new Estagio(0, sup, { real: D }), volta = new Estagio(0, sup, { real: D, invertido: true }), F = ida.relevo.fino, N = ida.neve;
+  assert.ok(/laser do USGS/.test(D.fonte) && !/Copernicus DEM/.test(D.fonte), D.fonte);
+  // a grade fina cobre a estrada toda e a faixa detalhada emenda nela
+  assert.ok(F && F.passo === 20 && F.blocos.length > 30 && F.blocos.length < 70, `${F?.blocos.length} quadros finos`);
+  let emenda = 0;
+  for (let i = ida.inicio; i < ida.fim; i += 41) {
+    assert.ok(!Number.isNaN(ida.alturaFina(ida.px[i], ida.pz[i])), `sem grade fina em ${i}`);
+    for (const d of [-110, -70, 70, 110]) { const p = ida.pontoCentral(i, d); emenda = Math.max(emenda, Math.abs(ida.alturaSD(i, 0, d, false) - ida.alturaFina(p.x, p.z))); }
+  }
+  assert.ok(emenda < 0.5, `emenda de ${emenda} m entre a faixa e o relevo`);
+  // árvores com a altura do mapa de copa acertada pelo laser: mata de uns 12 m, não de 5
+  let alt = 0;
+  for (let q = 0; q < ida.arvores.n; q++) alt += ida.arvores.v[q];
+  assert.ok(alt / ida.arvores.n > 9 && alt / ida.arvores.n < 16, `média ${alt / ida.arvores.n} m`);
+  // neve: o mapa abre inteiro, vale igual nos dois sentidos, e junto da estrada só há neve acima dos 3.600 m
+  assert.ok(N && N.passo === 10 && N.g.length === N.nc * N.nl && N.g.some((v) => v > 200));
+  let baixo = 0, alto = 0;
+  for (let i = ida.inicio; i < ida.fim; i += 5) for (const d of [-40, -15, 15, 40]) {
+    const p = ida.pontoCentral(i, d), v = ida.neveEm(p.x, p.z);
+    assert.equal(v, volta.neveEm(p.x, p.z));
+    if (v > 0.3) { if (ida.altitudeLargada + ida.py[i] < 3600) baixo++; else alto++; }
+  }
+  assert.ok(baixo === 0 && alto > 30, `${baixo} pontos de neve abaixo de 3.600 m, ${alto} acima`);
+  assert.equal(new Estagio(0, sup, { real: await ler('dados/estagios/whaanga.json') }).neveEm(0, 0), 0);
+});
+
 test('Grécia gerada: só terra, uns 4,6 km, e o piloto automático termina sem sair da estrada', async () => {
   const sup = await ler('dados/superficies.json');
   for (const semente of [2, 7]) {

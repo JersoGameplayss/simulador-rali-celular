@@ -116,9 +116,29 @@ O que cobre o chão também é do lugar, posto por `ferramentas/cobertura.py`:
   infravermelho diz que é capim); a estrada tem duas trilhas de barro batido bege, com brita cinza miúda
   solta no meio e nas beiras; o céu tem cúmulos de base reta. Quanto puxar o verde foi acertado a olho
   pelos quadros, não medido.
-- **Pedras soltas** (Pikes Peak e, menos, Grécia): as manchas de rocha são as que o satélite mostra
+- **Pikes Peak** (`ferramentas/cobertura.py`, `ferramentas/relevo_laser.py`): o relevo ao redor é o do laser
+  do USGS (grade de 60 m e, até 900 m da estrada, de 20 m), no lugar do relevo Copernicus de 30 m, que
+  contava as copas como chão. O mapa de altura de copa dá o lugar de cada árvore, mas lê baixo na mata
+  fechada da montanha: em nove quadros de mata do levantamento a laser El Paso 2018, no lado leste do
+  maciço (de 3.190 a 3.480 m), os topos das copas medem de 1,7 a 2,6 vezes o que o mapa diz, e a altura de
+  todas as árvores foi multiplicada por 2,2. Esse laser não cobre a mata da própria estrada: a correção é
+  a dos quadros vizinhos, não medida árvore a árvore. O mapa também junta copas encostadas, e o jogo põe
+  uma ou duas vizinhas sorteadas ao lado de cada árvore da mata. A espécie (espruce, abeto, pinheiro,
+  álamo) é escolhida pela altitude e pela altura. Os blocos de granito a partir de 4 m² são os que o laser
+  de 1 m mostra, no lugar e com o tamanho medido; as pedras menores são sorteadas, mais onde o laser mostra
+  chão áspero. A foto do chão é de 21 de junho de 2025, véspera da corrida daquele ano, e a neve vem dela:
+  a parte de cada quadro de 10 m coberta de neve (pela mistura de rocha e neve no visível e no
+  infravermelho) vai num mapa à parte, são 45 ha, e o jogo recorta manchas de borda viva. O contorno de
+  cada mancha dentro do quadro é sorteado. Junto da estrada só há neve do km 13 em diante. As cores da
+  estrada (terra batida clara de granito), do barranco, da tundra e do céu seguem a foto aérea e
+  miniaturas de vídeos do trecho (as subidas de 1987 e 1988, ainda na terra, e gravações atuais) e foram
+  acertadas a olho.
+- **Pedras soltas** (Grécia): as manchas de rocha são as que o satélite mostra
   (10 m). O tamanho e o lugar de cada pedra dentro da mancha são sorteados.
 - **Cor do chão:** foto do Sentinel-2 (10 m) por cima do relevo, com a textura dando só o grão.
+
+O relevo de longe é desenhado depois do resto do chão e das árvores: quase todo ele fica atrás deles, e
+assim a placa de vídeo descarta esses pixels pela profundidade em vez de pintar duas vezes.
 
 Na beira das estradas de verdade ficam as casas do mapa (posição e tamanho reais, desenho
 genérico), cercas onde não é mata, placas nas curvas fechadas e público atrás da fita. Em El Cóndor o público é maior, em figuras 2D, também em cima das pedras,
@@ -142,14 +162,17 @@ Fontes e licenças:
 - Relevo a laser de Cwmbiga e Bidno: © Welsh Government, DataMapWales, Open Government Licence v3.0.
 - Relevo a laser de Whaanga e Motu: LINZ (Toitū Te Whenua) e os conselhos regionais da Nova
   Zelândia, CC BY 4.0. Em Whaanga, também o relevo ao redor, a mata e as árvores (levantamento
-  Waikato 2021, modelos de chão e de superfície de 1 m). De Pikes Peak: USGS 3DEP, domínio público.
+  Waikato 2021, modelos de chão e de superfície de 1 m). De Pikes Peak: USGS 3DEP, domínio público
+  (modelos de 1 m da estrada e do relevo ao redor e a nuvem de pontos El Paso 2018, usada só para
+  acertar a altura das árvores).
 - Mata em volta de Ouninpohja, Motu e Pikes Peak: ESA WorldCover, via Overture Maps, CC BY 4.0.
 - Árvores (menos as de Whaanga): mapa de altura de copa v2, Meta e World Resources Institute, CC BY 4.0.
-- Cor do chão e rocha à vista: contém dados Copernicus Sentinel-2 modificados (2023 e 2024).
+- Cor do chão, rocha à vista e neve: contém dados Copernicus Sentinel-2 modificados (2023 a 2025).
 - Granito de El Cóndor: contornos traçados sobre Esri World Imagery (Esri, Maxar, Earthstar Geographics e
   a comunidade GIS). A foto não faz parte do jogo. Em Whaanga a mesma foto serviu só de referência para
   conferir as cores e a posição das árvores, e quadros de vídeos do trecho no YouTube, para as cores do
-  capim, da estrada e do céu. Nada desses vídeos faz parte do jogo.
+  capim, da estrada e do céu. Em Pikes Peak, a foto aérea e miniaturas de vídeos do trecho serviram do
+  mesmo jeito, só de referência. Nada desses vídeos faz parte do jogo.
 - Construções: Overture Maps (tema buildings), ODbL 1.0.
 
 Para montar de novo ou acrescentar outra estrada (Python com requests, numpy,
@@ -160,7 +183,7 @@ python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja cond
 python ferramentas/estagio_real.py --casas loutraki      # só refaz as construções
 python ferramentas/cobertura.py loutraki                  # árvores, pedras e foto do chão (depois do outro)
 python ferramentas/penas.py condor                        # granito da beira da estrada (por último)
-python ferramentas/relevo_laser.py whaanga                # costa: relevo ao redor, árvores e mar do laser (depois do cobertura.py)
+python ferramentas/relevo_laser.py whaanga pikes          # relevo ao redor do laser (em Whaanga, também árvores e mar; depois do cobertura.py)
 ```
 
 Na primeira vez baixa as estradas da área (uns 4 MB) e os quadrados do relevo

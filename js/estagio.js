@@ -408,6 +408,14 @@ export class Estagio {
     this.rochas = desempacotar(D.rochas, inv);
     this.penas = D.penas ? new Penas(D.penas) : null;   // paredões de granito, com colisão
     this.satelite = D.satelite || null;                 // foto do chão: canto e tamanho em m
+    // neve no chão, como na foto: a fração coberta de cada quadro de 10 m (0 a 255), com os zeros em sequência
+    // guardados como um 0 e a contagem
+    this.neve = null;
+    if (D.neve) {
+      const N = D.neve, b = atob(N.d), g = new Uint8Array(N.nc * N.nl);
+      for (let i = 0, o = 0; i < b.length; i++) { const v = b.charCodeAt(i); if (v) g[o++] = v; else o += b.charCodeAt(++i); }
+      this.neve = { x0: N.x0, z0: N.z0, passo: N.passo, nc: N.nc, nl: N.nl, g };
+    }
     this.casas = D.casas || [];                         // [x, z, rumo, comprimento, largura, altura]
     this.linhaArvores = D.linha_arvores ?? Infinity;    // altura (sobre a largada) onde a mata acaba
     this.nivelMar = D.nivel_mar; this.altitudeLargada = D.altitude_largada;
@@ -652,6 +660,14 @@ export class Estagio {
     }
     const enc = this.encosta[i] * lado;
     return { enc, W: enc > 0 ? 1.25 * this.parede[i] * enc + 0.5 : enc < 0 ? 4 + 0.9 * this.queda[i] * -enc : 0 };
+  }
+
+  // Fração do chão coberta de neve em (x, z), de 0 a 1 (0 nos estágios sem neve)
+  neveEm(x, z) {
+    const N = this.neve;
+    if (!N) return 0;
+    const c = Math.floor((x - N.x0) / N.passo), l = Math.floor((z - N.z0) / N.passo);
+    return c < 0 || l < 0 || c >= N.nc || l >= N.nl ? 0 : N.g[l * N.nc + c] / 255;
   }
 
   // É mata no mapa? (só nos estágios com a máscara de mata do OpenStreetMap)

@@ -40,10 +40,13 @@ const VISUAL = {
   whaanga: { horizonte: 0xd3dde4, zenite: 0x5389c2, neblina: [90, 450], real: [400, 8200], ceu: 0xe8eef3, chao: 0x56603c, hemi: 1.4, sol: 0xfff4e0,
     solI: 1.65, foto: 1.4, longe: 0x64783f, poeira: 0xc9bda2, poeiraOp: 0.42, montanhas: false, seco: [1.06, 1.03, 0.9],
     longeTinta: [0.44, 0.54, 0.44], costa: true, nuvens: { cor: 0xffffff, op: 0.96, quantas: 10, cumulo: true } },
-  // Pikes Peak: ar fino da montanha, céu fundo, sol duro
-  pikes: { horizonte: 0xc7d9ea, zenite: 0x2a66b4, neblina: [95, 470], real: [500, 9000], ceu: 0xdfe9f6, chao: 0x6e5a4a, hemi: 1.1, sol: 0xfff4e2,
-    solI: 2.1, foto: 1.05, rocha: [1.3, 1.1, 0.97], longe: 0x7a7258, poeira: 0xd2b498, poeiraOp: 0.6, montanhas: [[156, 176, 200], [122, 136, 146], [92, 98, 84]], seco: [1.08, 0.98, 0.86],
-    longeTinta: [0.4, 0.52, 0.52] },
+  // Pikes Peak: ar fino da montanha, céu fundo, sol duro e os cúmulos da tarde. A foto do chão já
+  // vem com a mata escura (longeTinta quase não mexe); a neve de junho vem à parte, no mapa do
+  // estágio. Sem serra desenhada no horizonte: do alto vê-se por cima de tudo em volta, até a
+  // planície na névoa (bruma: a cor do céu abaixo do horizonte)
+  pikes: { horizonte: 0xc9d9e8, zenite: 0x2a66b4, neblina: [95, 470], real: [500, 9000], ceu: 0xdfe9f6, chao: 0x6e5a4a, hemi: 1.1, sol: 0xfff4e2,
+    solI: 2.1, foto: 1.12, rocha: [1.42, 1.17, 1.0], longe: 0x8a8468, poeira: 0xd8bea4, poeiraOp: 0.6, montanhas: false, seco: [1.08, 0.98, 0.86],
+    longeTinta: [0.86, 0.93, 0.86], bruma: 0xa9b2ae, nuvens: { cor: 0xffffff, op: 0.95, quantas: 8, cumulo: true } },
   // El Cóndor: planalto a 2.000 m no outono, ar limpo, serras azuladas ao longe, terra rosada
   condor: { horizonte: 0xcbd7e2, zenite: 0x3f7cc4, neblina: [95, 470], real: [450, 9000], ceu: 0xe4ebf3, chao: 0x6e5a44, hemi: 1.15, sol: 0xffeed2,
     solI: 2.15, foto: 1.25, rocha: [1, 0.97, 0.9], longe: 0x85785a, poeira: 0xcfae90, poeiraOp: 0.65, montanhas: [[138, 156, 180], [112, 128, 144], [104, 108, 98]], serra: true, seco: [1.05, 1.0, 0.9] },
@@ -98,7 +101,10 @@ function sorteio(semente) {
 // Dois planos cruzados, base em y = 0, com as duas faces na malha. Normais "de
 // cone" (para fora do tronco e para cima: o lado do sol fica mais claro e a
 // árvore ganha volume) ou todas para cima (capim, com a mesma luz do chão).
-function planosCruzados(w, h, u0, u1, cone) {
+// `base`, `topo` e `v1` recortam o plano ao desenho (um trapézio da largura `base` embaixo
+// à `topo` em cima, até a fração `v1` da altura da figura): a figura sai igual e a placa
+// deixa de gastar pixels no vazio em volta de uma árvore em ponta.
+function planosCruzados(w, h, u0, u1, cone, base = 1, topo = 1, v1 = 1) {
   const pos = [], nor = [], uv = [];
   for (const giro of [0, Math.PI / 2]) {
     const c = Math.cos(giro), sn = Math.sin(giro);
@@ -107,7 +113,8 @@ function planosCruzados(w, h, u0, u1, cone) {
       const nx = x * c * 1.8 / w, nz = -x * sn * 1.8 / w, ny = 0.5 + 0.35 * y / h, l = Math.hypot(nx, ny, nz);
       return [nx / l, ny / l, nz / l];
     };
-    const v = [[-w / 2, 0, u0, 0], [w / 2, 0, u1, 0], [w / 2, h, u1, 1], [-w / 2, h, u0, 1]];
+    const um = (u0 + u1) / 2, du = (u1 - u0) / 2, xb = w / 2 * base, xt = w / 2 * topo;
+    const v = [[-xb, 0, um - du * base, 0], [xb, 0, um + du * base, 0], [xt, h * v1, um + du * topo, v1], [-xt, h * v1, um - du * topo, v1]];
     for (const k of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) {
       const [x, y, uu, vv] = v[k];
       pos.push(x * c, y, -x * sn); nor.push(...N(x, y)); uv.push(uu, vv);
@@ -224,6 +231,7 @@ export class Imagem {
     const terreno = new THREE.MeshLambertMaterial({ map: T.grama, vertexColors: true });
     this.uTerra = { value: T.terra };
     this.uFoto = { mapaFoto: { value: null }, areaFoto: { value: new THREE.Vector4(0, 0, 1, 1) }, ganhoFoto: { value: 0 },
+      neveFoto: { value: 0 }, mapaNeve: { value: null }, areaNeve: { value: new THREE.Vector4(0, 0, 1, 1) },
       mediaGrama: { value: new THREE.Vector3(1, 1, 1) }, mediaTerra: { value: new THREE.Vector3(1, 1, 1) } };
     this.uSeco = { value: new THREE.Vector3(...VISUAL.misto.seco) };
     terreno.onBeforeCompile = (sh) => {
@@ -232,10 +240,10 @@ export class Imagem {
       sh.uniforms.fatorSeco = this.uSeco;
       Object.assign(sh.uniforms, this.uFoto);
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float mistura;\nattribute float foto;\nuniform vec4 areaFoto;\nvarying float vMistura;\nvarying float vFoto;\nvarying vec2 vUvFoto;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMistura = mistura;\nvFoto = foto;\nvUvFoto = vec2( ( position.x - areaFoto.x ) / areaFoto.z, 1.0 - ( position.z - areaFoto.y ) / areaFoto.w );');
+        .replace('#include <common>', '#include <common>\nattribute float mistura;\nattribute float foto;\nuniform vec4 areaFoto;\nuniform vec4 areaNeve;\nvarying float vMistura;\nvarying float vFoto;\nvarying vec2 vUvFoto;\nvarying vec2 vUvNeve;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMistura = mistura;\nvFoto = foto;\nvUvFoto = vec2( ( position.x - areaFoto.x ) / areaFoto.z, 1.0 - ( position.z - areaFoto.y ) / areaFoto.w );\nvUvNeve = vec2( ( position.x - areaNeve.x ) / areaNeve.z, ( position.z - areaNeve.y ) / areaNeve.w );');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D mapaTerra;\nuniform sampler2D mapaMacro;\nuniform vec3 fatorSeco;\nuniform sampler2D mapaFoto;\nuniform vec3 mediaGrama;\nuniform vec3 mediaTerra;\nuniform float ganhoFoto;\nvarying float vMistura;\nvarying float vFoto;\nvarying vec2 vUvFoto;')
+        .replace('#include <common>', '#include <common>\nuniform sampler2D mapaTerra;\nuniform sampler2D mapaMacro;\nuniform vec3 fatorSeco;\nuniform sampler2D mapaFoto;\nuniform vec3 mediaGrama;\nuniform vec3 mediaTerra;\nuniform float ganhoFoto;\nuniform float neveFoto;\nuniform sampler2D mapaNeve;\nvarying float vMistura;\nvarying float vFoto;\nvarying vec2 vUvFoto;\nvarying vec2 vUvNeve;')
         .replace('#include <map_fragment>', `#ifdef USE_MAP
           // variação em duas escalas grandes (122 m e 634 m): tom, partes secas e
           // mistura de duas escalas da grama, para a repetição não aparecer
@@ -249,9 +257,19 @@ export class Imagem {
           float mt = clamp( vMistura, 0.0, 1.0 );
           vec4 corChao = mix( corGrama, corTerra, mt ) * brilho;
           // estrada de verdade: a cor vem da foto do satélite e a textura dá só o grão
-          if ( ganhoFoto > 0.0 && vFoto > 0.0 ) {
+          if ( ganhoFoto > 0.0 && ( vFoto > 0.0 || neveFoto > 0.0 ) ) {
             vec3 grao = clamp( corChao.rgb / mix( mediaGrama, mediaTerra, mt ), 0.45, 1.8 );
-            corChao.rgb = mix( corChao.rgb, max( texture2D( mapaFoto, vUvFoto ).rgb * ganhoFoto, vec3( 0.075, 0.066, 0.036 ) ) * mix( vec3( dot( grao, vec3( 0.333 ) ) ), grao, 0.3 ), vFoto );
+            vec3 daFoto = texture2D( mapaFoto, vUvFoto ).rgb;
+            // neve (estágios com o mapa da fração coberta): mancha de borda viva onde a fração passa do ruído grande,
+            // branca e fria, sem o grão do capim nem a tinta dos vértices, até junto da estrada
+            float neve = 0.0;
+            if ( neveFoto > 0.0 ) neve = smoothstep( -0.015, 0.015, texture2D( mapaNeve, vUvNeve ).r - clamp( ( mac.g - 0.52 ) * 2.6 + 0.5 + ( dot( grao, vec3( 0.333 ) ) - 1.0 ) * 0.07, 0.04, 0.97 ) );
+            vec3 corFoto = max( daFoto * ganhoFoto, vec3( 0.075, 0.066, 0.036 ) ) * mix( vec3( dot( grao, vec3( 0.333 ) ) ), grao, 0.3 );
+            if ( neve > 0.0 ) corFoto = mix( corFoto, vec3( 1.16, 1.22, 1.34 ) * ( 0.95 + 0.05 * dot( grao, vec3( 0.333 ) ) ) / max( vColor.rgb, vec3( 0.3 ) ), neve );
+            float pesoFoto = max( vFoto, neve );
+            corChao.rgb = mix( corChao.rgb, corFoto, pesoFoto );
+            // a neve na sombra não fica cinza: devolve a luz do céu, azulada
+            totalEmissiveRadiance += vec3( 0.26, 0.3, 0.38 ) * ( neve * pesoFoto );
           }
           diffuseColor *= corChao;
         #endif`);
@@ -292,16 +310,18 @@ export class Imagem {
     const R = 480;
     const geo = new THREE.SphereGeometry(R, 24, 12);
     const cz = new THREE.Color(V.zenite), ch = new THREE.Color(V.horizonte), c = new THREE.Color(), cores = [];
+    // bruma: do alto da montanha vê-se abaixo do horizonte; ali o céu vira a cor da planície na névoa
+    const cb = V.bruma ? new THREE.Color(V.bruma) : null;
     for (let i = 0; i < geo.attributes.position.count; i++) {
       const y = geo.attributes.position.getY(i) / R;
-      c.copy(ch).lerp(cz, Math.pow(Math.max(0, y), 0.5));
+      if (cb && y < 0) c.copy(ch).lerp(cb, Math.min(1, -y * 3.9)); else c.copy(ch).lerp(cz, Math.pow(Math.max(0, y), 0.5));
       cores.push(c.r, c.g, c.b);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(cores, 3));
     const cupula = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
     cupula.renderOrder = -3;
     g.add(cupula);
-    if (V.montanhas !== false) {     // na costa não há serra no horizonte: é o mar
+    if (V.montanhas !== false) {     // na costa não há serra no horizonte: é o mar; em Pikes Peak, tudo em volta é mais baixo
       const tm = TX.texMontanhas(1024, 256, V.horizonte, V.montanhas, V.serra);
       tm.repeat.set(3, 1);
       const anel = new THREE.Mesh(new THREE.CylinderGeometry(440, 440, 80, 48, 1, true),
@@ -380,6 +400,7 @@ export class Imagem {
     this.aplicarTema(est.visual || est.tema);
     this.est = est; this.marMesh = null;
     this._carregarFoto(est);
+    this._carregarNeve(est);
     this._dica.i = 0;
     const g = new THREE.Group();
     this.estagioGrupo = g;
@@ -575,8 +596,14 @@ export class Imagem {
           t = 1;
           if (ee <= 0.05) m = 0.95;                                                              // beira: cascalho solto
           else if (enc > 0.25 && ee < W + 0.4) {                                                  // barranco
-            if (pikes) { m = 0.95; t = 0.95; }                                                    // granito
-            else if (costa) {
+            if (pikes) {
+              // corte no granito podre: o grus cor de salmão, com costelas de rocha firme, mais
+              // escuras, e o capim que desce do alto do barranco
+              const costela = smoothstep(0.15, 0.6, ruido2(x / 13, z / 13, 81)), topo = smoothstep(0.75, 1.05, ee / (W + 0.4) + 0.2 * n2);
+              m = clamp(0.94 + 0.06 * n1 - 0.6 * topo, 0, 1);
+              c = [1.06 - 0.2 * costela, 0.97 - 0.19 * costela, 0.91 - 0.15 * costela];
+              semFoto[semFoto.length - 1] = 0.9 * (1 - topo);
+            } else if (costa) {
               // barro ocre do vulcão velho, com veios de rocha escura e capim que desce do alto
               // (o corte fresco é o pé do barranco; mais acima o capim já tomou conta). Em
               // boa parte da estrada o capim e a samambaia já cobriram o pé também: o barro
@@ -589,9 +616,17 @@ export class Imagem {
               c = [1 + (0.02 - 0.2 * pedra) * b, 1 - (0.02 + 0.16 * pedra) * b, 1 - (0.05 + 0.1 * pedra) * b];
               semFoto[semFoto.length - 1] = 0.85 * b;
             } else { m = 0.68 + 0.5 * n1 + 0.2 * n2; t = 0.98; }                                  // barro com capim
-          } else if (enc < -0.25 && ee < W && pikes) m = 0.8 + 0.2 * n1;                          // aterro: pedra solta
-          else if (pikes) m = (y > est.linhaArvores ? 0.34 : 0.42) + 0.4 * n1 + 0.15 * n2;
-          else m = 0.03 + 0.12 * n1 + 0.3 * Math.max(0, 1 - ee / 1.5);
+          } else if (enc < -0.25 && ee < W && pikes) {                                            // aterro: pedra solta
+            m = 0.8 + 0.2 * n1; c = [0.95, 0.91, 0.88]; semFoto[semFoto.length - 1] = 0.6;
+          } else if (pikes) {
+            // chão: capim e tundra, com manchas de grus à vista (mais acima da linha das árvores) e o
+            // cascalho que a niveladora joga para fora, rente à estrada
+            const alto = smoothstep(-70, 30, y - est.linhaArvores), nu = smoothstep(0.1, 0.55, ruido2(x / 21, z / 21, 82) + 0.4 * n1);
+            m = clamp(0.06 + 0.16 * n1 + (0.2 + 0.3 * alto) * nu + 0.6 * Math.max(0, 1 - ee / 2.4), 0, 1);
+            // a foto dá a cor de 10 em 10 m; de perto, o capim puxa para o verde e o grus para o rosa
+            const v = smoothstep(-0.1, 0.5, ruido2(x / 8, z / 8, 83) - 0.9 * nu);
+            c = [1.07 - 0.2 * v, 0.99 + 0.02 * v, 0.95 - 0.18 * v];
+          } else m = 0.03 + 0.12 * n1 + 0.3 * Math.max(0, 1 - ee / 1.5);
           if (mata && ee > 1.5 && costa) {
             // mata nativa: rente à estrada, folhas secas e sombra; mais para dentro o que se vê
             // entre as árvores é copa, verde-escura como na foto
@@ -600,7 +635,8 @@ export class Imagem {
             c = [c[0] * (1 - 0.36 * f), c[1] * (1 - 0.2 * f), c[2] * (1 - 0.3 * f)];
           } else if (mata && ee > 1.5) {                                                         // chão de mata, na sombra
             const f = smoothstep(1.5, 5, ee) * (1 - smoothstep(35, 90, e));
-            m += 0.35 * f; c = pikes ? [1 - 0.28 * f, 1 - 0.32 * f, 1 - 0.34 * f] : [1 - 0.45 * f, 1 - 0.42 * f, 1 - 0.46 * f];
+            // (em Pikes Peak a foto já vem escura debaixo da mata: aqui só as agulhas secas no chão)
+            m += (pikes ? 0.22 : 0.35) * f; c = pikes ? [c[0] * (1 - 0.14 * f), c[1] * (1 - 0.14 * f), c[2] * (1 - 0.18 * f)] : [1 - 0.45 * f, 1 - 0.42 * f, 1 - 0.46 * f];
           }
           mis.push(clamp(m + 0.1 * n2, 0, 1));
           const v = t * (0.94 + 0.09 * n2);
@@ -664,14 +700,16 @@ export class Imagem {
     geo.setIndex(idx);
     geo.computeVertexNormals();
     geo.userData.faixa = pos.length;
-    if (est.real) this._saia(geo, fora, nPorLinha, lista.length);
+    if (est.real) this._saia(geo, fora, nPorLinha, lista.length, !!est.neve);
     return geo;
   }
 
   // Entre dois trechos vizinhos (grampos, zigue-zagues) as duas faixas de terreno nem sempre
   // se encontram, e pela fresta aparecia o céu por baixo do morro. Onde a faixa acaba antes
-  // do relevo, uma saia de 14 m desce da beira dela, com a cor e a luz da própria beira.
-  _saia(geo, fora, por, linhas) {
+  // do relevo, uma saia de 14 m desce da beira dela, com a cor da própria beira e a luz do chão plano.
+  // `luzDaBeira`: a saia fica também com a luz da beira (na neve, a ponta da saia que sobra por cima da
+  // outra faixa aparecia como um risco claro na encosta em sombra).
+  _saia(geo, fora, por, linhas, luzDaBeira = false) {
     const A = geo.attributes, idx = Array.from(geo.index.array), novos = [], topo = A.position.count;
     for (const [ponta, sinal] of [[0, 1], [por - 1, -1]]) {
       const base = topo + novos.length;
@@ -688,7 +726,7 @@ export class Imagem {
       arr.set(v.array);
       novos.forEach((o, k) => { for (let c = 0; c < t; c++) arr[(topo + k) * t + c] = v.array[o * t + c] - (nome === 'position' && c === 1 ? 14 : nome === 'uv' ? 2.2 : 0); });
       // na beira os pontos podem estar um sobre o outro, sem normal: vale a do chão plano
-      if (nome === 'normal') for (let k = 0; k < topo + novos.length; k++) if (k >= topo || !(arr[3 * k + 1] > 0.01)) arr.set([0, 1, 0], k * 3);
+      if (nome === 'normal') for (let k = 0; k < topo + novos.length; k++) if ((k >= topo && !luzDaBeira) || !(arr[3 * k + 1] > 0.01)) arr.set([0, 1, 0], k * 3);
       geo.setAttribute(nome, new THREE.BufferAttribute(arr, t));
     }
     geo.setIndex(idx);
@@ -1113,6 +1151,17 @@ export class Imagem {
     return malhas;
   }
 
+  // O mapa da neve (fração coberta, em quadros de 10 m) vira uma textura de um canal só para o chão
+  _carregarNeve(est) {
+    const U = this.uFoto, N = est.neve;
+    this._neve?.dispose(); this._neve = U.mapaNeve.value = null; U.neveFoto.value = 0;
+    if (!N) return;
+    const t = new THREE.DataTexture(N.g, N.nc, N.nl, THREE.RedFormat);
+    t.unpackAlignment = 1; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+    this._neve = U.mapaNeve.value = t;
+    U.areaNeve.value.set(N.x0, N.z0, N.nc * N.passo, N.nl * N.passo); U.neveFoto.value = 1;
+  }
+
   // A foto do satélite que dá a cor do chão. Enquanto não chega (ou se faltar), valem as texturas.
   _carregarFoto(est) {
     const U = this.uFoto, S = est.satelite, ganho = VISUAL[this.temaAtual].foto ?? 1;
@@ -1145,14 +1194,26 @@ export class Imagem {
   // As árvores do mapa, cada uma no seu lugar e com a sua altura; `especie` escolhe
   // [coluna do atlas, escala, raio da sombra] pela altura (e, se quiser, pelo lugar e pela
   // distância à beira da estrada)
-  _plantar(est, r, esp, especie) {
-    this._noChao(est, est.arvores, 1.2, (x, y, z, h, incl, fora, i) => {
-      const [e, escala, raio] = especie(h, x, z, fora);
+  _plantar(est, r, esp, especie, vizinhas = null) {
+    const poe = (x, y, z, h, incl, fora, i) => {
+      const [e, escala, raio] = especie(h, x, z, fora, y);
       // perto da estrada os dois planos da árvore ficam a 45 graus dela: quem vem pela pista
       // nunca vê um deles de perfil, como uma tira em pé
       const giro = fora < 40 ? Math.PI / 4 - Math.atan2(est.tz[i], est.tx[i]) + (r() - 0.5) * 0.5 : r() * Math.PI;
       esp[e].push([x, y, z, escala, giro, r(), raio]);
-    });
+    };
+    this._noChao(est, est.arvores, 1.2, poe);
+    if (vizinhas) {
+      // O mapa de copa não separa todas as árvores de uma mata fechada. `vizinhas(x, z)` diz
+      // quantas faltam em volta de cada uma; elas entram sorteadas a poucos metros, um pouco
+      // mais baixas, e longe da estrada só uma parte (de lá as copas se tapam)
+      const A = est.arvores, X = [], Z = [], V = [];
+      for (let q = 0; q < A.n; q++) for (let k = vizinhas(A.x[q], A.z[q]); k > 0; k--) {
+        const a = r() * 2 * Math.PI, d = 2.4 + r() * 3.4;
+        X.push(A.x[q] + Math.cos(a) * d); Z.push(A.z[q] + Math.sin(a) * d); V.push(A.v[q] * (0.55 + r() * 0.42));
+      }
+      this._noChao(est, { n: X.length, x: X, z: Z, v: V }, 1.2, (x, y, z, h, incl, fora, i) => { if (fora < 60 || r() < 0.45) poe(x, y, z, h, incl, fora, i); });
+    }
     this._mataDeLonge(est, r, esp, especie);
   }
 
@@ -1184,7 +1245,7 @@ export class Imagem {
         const fx = (x - x0) / passo, fz = (z - z0) / passo, ga = Math.floor(fx), gb = Math.floor(fz), s = fx - ga, t = fz - gb, c = gb * nx + ga;
         const yf = R.fino ? est.alturaFina(x, z) : NaN;      // onde há a grade fina, é nela que a árvore pisa
         const y = Number.isNaN(yf) ? (s + t <= 1 ? dm[c] * (1 - s - t) + dm[c + 1] * s + dm[c + nx] * t : dm[c + nx + 1] * (s + t - 1) + dm[c + nx] * (1 - s) + dm[c + 1] * (1 - t)) / 10 : yf;
-        const [e, escala] = especie(media * (0.8 + r() * 0.5), x, z, 999);
+        const [e, escala] = especie(media * (0.8 + r() * 0.5), x, z, 999, y);
         esp[e].push([x, y - 0.8, z, escala * 1.35, r() * Math.PI, r(), 0]);
       }
     }
@@ -1385,6 +1446,7 @@ export class Imagem {
           if (y === null) return;
           const p = est.pontoCentral(ss, lado * d);
           if (est.pertoDeOutroTrecho(p.x, p.z, i, d, margem) || this._pertoDeCasa(est, p.x, p.z, margem)) return;
+          if (est.neve && lista !== pedras && est.neveEm(p.x, p.z) > 0.3) return;      // nem capim nem moita em cima da neve
           lista.push([p.x, y, p.z, ...resto]);
         };
         const mataEm = (d) => est.naMata(est.px[i] - est.tz[i] * lado * d, est.pz[i] + est.tx[i] * lado * d);
@@ -1424,8 +1486,22 @@ export class Imagem {
         if (r() < 0.1) add(pedras, hw - 0.15 - r() * 0.7, -0.3, 0.03 + r() * 0.04, r());
       }
     }
-    if (est.arvores) this._plantar(est, r, esp, (h, x, z, fora) => {
-      if (pikes) return h < 4 ? [3, h * 1.15, h * 0.28] : [r() < 0.45 ? 0 : r() < 0.75 ? 1 : 2, h * 1.15, h * 0.2];
+    if (est.arvores) this._plantar(est, r, esp, (h, x, z, fora, y) => {
+      if (pikes) {
+        // A altura é a do mapa de copa corrigida pelo laser. A espécie vai pela altitude: embaixo
+        // (até uns 3050 m) pinheiro ponderosa e abeto-de-douglas; daí até a linha das árvores,
+        // espruce e abeto subalpino; perto dela, limber e bristlecone. O álamo vem em capões.
+        const falta = est.linhaArvores - y, baixo = 1 - smoothstep(110, 300, y), mata = est.naMata(x, z);
+        const capao = ruido2(x / 75, z / 75, 71) + 0.5 * ruido2(x / 24, z / 24, 72);
+        let e;
+        if (h > 5 && falta > 140 && capao > 0.5 && r() < 0.85) e = 3;
+        else if (r() < 0.06 + 0.5 * baixo + 0.3 * (1 - smoothstep(40, 170, falta))) e = 2;
+        else e = r() < 0.42 - 0.2 * baixo ? 1 : 0;
+        let escala = h * (e === 3 ? 1 : 1.08);
+        // a saia do espruce e do abeto desce até o chão: rente à estrada a árvore encolhe até caber
+        if (e < 2) escala = Math.min(escala, (fora + 0.9) / (e ? 0.115 : 0.16));
+        return [e, escala, mata && fora > 14 ? 0 : Math.min(escala * 0.14, 2.4)];
+      }
       if (costa) {
         // Mata da costa: copas largas, que encostam umas nas outras. Kānuka nas baixas e na
         // beira da estrada (a copa dela fica no alto dos caules e não tapa a pista), mata
@@ -1448,7 +1524,7 @@ export class Imagem {
       if (h < 2.4) return [4, Math.min(h, 1.8) * 4, h * 0.6];
       if (h < 7 && r() < 0.2 * fFe) return [2, h * 1.25, h * 0.3];
       return [r() < 0.05 ? 3 : r() < 0.58 ? 0 : 1, h * 1.08, h * 0.25];
-    });
+    }, pikes ? (x, z) => (est.naMata(x, z) ? 1 + (r() < 0.3 ? 1 : 0) : r() < 0.3 ? 1 : 0) : null);
     const malhas = [], o = new THREE.Object3D(), cor = new THREE.Color(), pes = [];
     const poe = (afunda) => (m, [x, y, z, e, giro, q], k) => {
       o.position.set(x, y - afunda, z); o.rotation.set(0, giro, 0); o.scale.set(e, e, e); o.updateMatrix();
@@ -1459,7 +1535,10 @@ export class Imagem {
     esp.forEach((lista, e) => {
       if (!lista.length) return;
       const larg = pikes ? (e === 4 ? 0.5 : 0.42) : (costa ? [0.9, 0.82, 0.66, 0.6, 0.6] : [0.62, 0.56, 0.62, 0.46, 0.5])[e];
-      malhas.push(...this._instancias(planosCruzados(larg, 1, e / 5 + 0.001, (e + 1) / 5 - 0.001, true), this.mat.arvore, lista,
+      // (Pikes: a placa recortada ao desenho de cada espécie, medido no atlas: espruce e abeto em ponta,
+      // álamo de tronco nu embaixo, moita só no pé da figura)
+      const recorte = pikes ? [[0.84, 0.2], [0.66, 0.26], [1, 1], [0.46, 1], [0.9, 0.72, 0.25]][e] : [];
+      malhas.push(...this._instancias(planosCruzados(larg, 1, e / 5 + 0.001, (e + 1) / 5 - 0.001, true, ...recorte), this.mat.arvore, lista,
         e === 4 ? ALCANCE.samambaia : ALCANCE.arvoreGales, poe(e === 4 ? 0.05 : 0.25)));
       for (const [x, y, z, , , q, raio] of lista) if (raio && (e !== 4 || q < 0.3)) pes.push([x, y, z, raio]);
     });
@@ -1566,7 +1645,7 @@ export class Imagem {
     const pinta = (x, z, alt, incl, cor, mis, foto, k) => {
       const n1 = ruido2(x / 700, z / 700, 21), n2 = ruido2(x / 180, z / 180, 22);
       let m = clamp(0.25 + 0.3 * n1 + 0.15 * n2, 0, 1), ft = est.satelite ? 0.96 : 0, c0 = 1, c1 = 1, c2 = 1;
-      if (est.laser) m = clamp((pikes ? 0.4 : 0.06) + 0.25 * n1 + 0.12 * n2 + (pikes ? 0.7 : 0.5) * smoothstep(pikes ? 0.45 : 0.7, pikes ? 0.8 : 1.2, incl), 0, 1);
+      if (est.laser) m = clamp((pikes ? 0.22 : 0.06) + 0.25 * n1 + 0.12 * n2 + (pikes ? 0.7 : 0.5) * smoothstep(pikes ? 0.5 : 0.7, pikes ? 0.9 : 1.2, incl), 0, 1);
       if (costa) {
         // falésia: rocha vulcânica escura e barro (a foto ali vem borrada de sombra e espuma);
         // rente ao mar, a areia preta e a pedra molhada da maré
@@ -1664,6 +1743,9 @@ export class Imagem {
       const m = new THREE.Mesh(geo, this.mat.terreno);
       m.name = 'relevo';
       m.layers.set(1);            // morros de longe: fora dos retrovisores (é a malha mais pesada)
+      // Desenhado depois do resto do chão e das árvores (e antes do mar): quase todo o relevo fica atrás
+      // deles, e assim a placa de vídeo descarta esses pixels pela profundidade em vez de pintar duas vezes
+      m.renderOrder = 1;
       malhas.push(m);
       return m;
     };
@@ -1709,7 +1791,7 @@ export class Imagem {
       const lado = F.lado * pf;
       geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + i0 * pf + lado / 2, (lo + hi) / 2, z0 + j0 * pf + lado / 2), Math.hypot(lado, hi - lo, lado) / 2 + 1);
       const m = new THREE.Mesh(geo, this.mat.terreno);
-      m.name = 'relevo'; m.layers.set(1);
+      m.name = 'relevo'; m.layers.set(1); m.renderOrder = 1;
       m.userData.alcance = ALCANCE.relevoFino;
       m.userData.gemeo = pedaco(q.bx * Q, q.bz * Q, Math.min(nx - 1, (q.bx + 1) * Q), Math.min(nz - 1, (q.bz + 1) * Q));
       if (m.userData.gemeo) m.userData.gemeo.visible = false;

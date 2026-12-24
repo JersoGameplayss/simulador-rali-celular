@@ -2,7 +2,7 @@
 Relevo ao redor da estrada e árvores tirados do laser, no lugar do satélite de 30 m e do mapa
 mundial de copa:
 
-  python ferramentas/relevo_laser.py whaanga      (depois do estagio_real.py e do cobertura.py)
+  python ferramentas/relevo_laser.py whaanga pikes     (depois do estagio_real.py e do cobertura.py)
 
 O Copernicus de 30 m alisa as falésias e as grotas do litoral, e a altura dele não bate com a
 do laser na beira da faixa detalhada. Aqui a grade de 60 m do estágio é refeita com o modelo
@@ -12,6 +12,10 @@ só desenha de perto. O mar é o que o laser deixou sem altura ou abaixo de 0,3 
 
 Troca também `arvores` e `relevo.mata` pelos do laser (ver `copas`) e guarda `mar`: a cor do
 mar aberto, tirada da borda da foto do Sentinel-2, para o mar continuar além da foto.
+
+Em Pikes Peak o laser é o do USGS (3DEP, quadrados de 10 km com visões reduzidas de 8 e 16 m):
+só o relevo muda. O USGS publica o chão e não a superfície com as copas, e por isso as árvores
+continuam as do cobertura.py; onde nenhum levantamento chega fica o Copernicus que já estava.
 """
 import base64, json, os, sys
 import numpy as np
@@ -24,6 +28,7 @@ from estagio_real import ESTAGIOS, GEO, AQUI, Proj
 # distância da estrada (m) um quadro ganha a grade fina
 AREAS = {
     'whaanga': dict(levs=['waikato/waikato_2021'], epsg=2193, perto=900),
+    'pikes': dict(pais='us', levs=['CO_ArapahoRooseveltPikeNF_D23', 'CO_EasternColorado_2018_A18', 'CO_CONMGaps_D24'], fuso=13, epsg=26913, perto=900),
 }
 FINO, QUADRO, Q = 20.0, 16, 0.5      # passo da grade fina (m), células de 60 m por quadro, degrau de altura (m)
 
@@ -42,6 +47,46 @@ def _pagina(lev, cx, cy, k, tipo='dem'):
         t = tifffile.TiffFile(HttpFile(url, s, int(r.headers['Content-Length']), bloco=1 << 20))
         a = t.pages[k].asarray().astype(np.float32); a[a < -500] = np.nan
     np.save(arq, a); return a
+
+
+def _pagina_us(lev, fuso, cx, cy, k):
+    """Visão reduzida k de um quadrado de 10 km do USGS (10012 pontos de lado, com 6 m de sobra em cada beira)."""
+    import requests, tifffile
+    from geo import USGS
+    url = f'{USGS}{lev}/TIFF/USGS_1M_{fuso}_x{cx}y{cy}_{lev}.tif'
+    pasta = os.path.join(GEO, 'laser_ov'); os.makedirs(pasta, exist_ok=True); arq = os.path.join(pasta, f"{url.split('/')[-1]}_{k}.npy")
+    if os.path.exists(arq): return np.load(arq)
+    s = requests.Session(); r = s.head(url, timeout=60)
+    if r.status_code in (403, 404): a = np.zeros((0, 0), np.float32)
+    else:
+        t = tifffile.TiffFile(HttpFile(url, s, int(r.headers['Content-Length']), bloco=1 << 20))
+        a = t.pages[k].asarray().astype(np.float32); a[a < -500] = np.nan
+    np.save(arq, a); return a
+
+
+def mosaico_us(x0, y0, x1, y1, k, levs, fuso):
+    """O mesmo que `mosaico`, com os quadrados do USGS (UTM): cada um é reamostrado para a grade comum
+    de 2**k m. O levantamento seguinte só é lido onde o anterior deixou buraco."""
+    p = 2 ** k; xe, yn = np.floor(x0 / p) * p, np.ceil(y1 / p) * p; nc, nl = int((x1 - xe) // p) + 1, int((yn - y0) // p) + 1
+    M = np.full((nl, nc), np.nan, np.float32); E = xe + (np.arange(nc) + 0.5) * p; N = yn - (np.arange(nl) + 0.5) * p
+    def quadrado(q):
+        cx, cy = q; c = np.nonzero((E >= cx * 10000) & (E < cx * 10000 + 10000))[0]; l = np.nonzero((N <= cy * 10000) & (N > cy * 10000 - 10000))[0]
+        if not len(c) or not len(l): return
+        alvo = np.full((len(l), len(c)), np.nan, np.float32)
+        for lev in levs:
+            m = np.isnan(alvo)
+            if not m.any(): break
+            a = _pagina_us(lev, fuso, cx, cy, k)
+            if a.size == 0: continue
+            f = a.shape[0] / 10012                               # pontos da visão por metro
+            li, co = np.meshgrid((cy * 10000 + 6 - N[l]) * f - 0.5, (E[c] - cx * 10000 + 6) * f - 0.5, indexing='ij')
+            bom = np.isfinite(a); v = map_coordinates(np.where(bom, a, 0), [li, co], order=1, mode='nearest')
+            v[map_coordinates(bom.astype(np.float32), [li, co], order=1, mode='nearest') < 0.999] = np.nan     # nem meio ponto sem dado
+            alvo[m] = v[m]
+        M[np.ix_(l, c)] = alvo
+    T = [(cx, cy) for cx in range(int(x0 // 10000), int(x1 // 10000) + 1) for cy in range(int(np.ceil(y0 / 10000)), int(np.ceil(y1 / 10000)) + 1)]
+    with cf.ThreadPoolExecutor(4) as ex: list(ex.map(quadrado, T))
+    return M, xe, yn, p
 
 
 def mosaico(x0, y0, x1, y1, k, levs, tipo='dem'):
@@ -117,21 +162,26 @@ def fazer(ident):
     nx, nz, P = R['nx'], R['nz'], R['passo']
     x = R['x0'] + P * np.arange(nx); z = R['z0'] + P * np.arange(nz); GX, GZ = np.meshgrid(x, z); E, N = nztm(GX, GZ)
     caixa = (E.min() - 200, N.min() - 200, E.max() + 200, N.max() + 200)
+    us = A.get('pais') == 'us'; mos = (lambda k: mosaico_us(*caixa, k, A['levs'], A['fuso'])) if us else (lambda k: mosaico(*caixa, k, A['levs']))
 
     # ---- grade de 60 m ----
     antes = np.frombuffer(base64.b64decode(R['dm']), '<i2').reshape(nz, nx) / 10 + y0
-    H, w = amostrar(*mosaico(*caixa, 4, A['levs']), E, N, 1.2)
-    agua = (w < 0.5) | (H < 0.3)
-    sem = (w < 0.02) & (antes > 1.0)          # terra que o laser não cobriu: fica o que havia
-    H = np.where(sem, antes, np.where(agua, -3.0, np.maximum(H, 0.7)))
+    H, w = amostrar(*mos(4), E, N, 1.2)
+    if us:                                    # sem mar: onde o laser não chega fica o que havia, com a emenda suave
+        agua = np.zeros(H.shape, bool); sem = w < 0.5
+        H = np.where(w > 0.98, H, np.where(w < 0.02, antes, w * H + (1 - w) * antes))
+    else:
+        agua = (w < 0.5) | (H < 0.3)
+        sem = (w < 0.02) & (antes > 1.0)      # terra que o laser não cobriu: fica o que havia
+        H = np.where(sem, antes, np.where(agua, -3.0, np.maximum(H, 0.7)))
     R['dm'] = base64.b64encode(np.clip(np.round((H - y0) * 10), -32000, 32000).astype('<i2').tobytes()).decode('ascii')
-    dif = (H - antes)[~agua & (antes > 1.0)]
+    dif = (H - antes)[~agua & ~sem] if us else (H - antes)[~agua & (antes > 1.0)]
 
     # ---- grade de 20 m nos quadros perto da estrada ----
     from scipy.spatial import cKDTree
     px, pz = np.array(D['px']), np.array(D['pz']); estrada = cKDTree(np.stack([px[::5], pz[::5]], 1))
     Hf, wf = None, None; blocos, dados = [], []
-    M3 = mosaico(*caixa, 3, A['levs']); r = int(P / FINO); lado = QUADRO * r
+    M3 = mos(3); r = int(P / FINO); lado = QUADRO * r
     for bz in range(0, (nz - 1) // QUADRO):
         for bx in range(0, (nx - 1) // QUADRO):
             xa, za = x[bx * QUADRO], z[bz * QUADRO]; L = QUADRO * P
@@ -139,8 +189,11 @@ def fazer(ident):
             if estrada.query(q)[0].min() > A['perto']: continue
             fx, fz = np.meshgrid(xa + FINO * np.arange(lado + 1), za + FINO * np.arange(lado + 1)); e, n = nztm(fx, fz)
             h, wq = amostrar(*M3, e, n, 0.9)
-            h = np.where((wq < 0.5) | (h < 0.3), -3.0, np.maximum(h, 0.7))
-            if (h < 0).all(): continue
+            if us:
+                if wq.min() < 0.9: continue    # quadro que o laser não cobre inteiro: fica a grade de 60 m
+            else:
+                h = np.where((wq < 0.5) | (h < 0.3), -3.0, np.maximum(h, 0.7))
+                if (h < 0).all(): continue
             v = np.round((h - y0) / Q).astype(int); d = np.diff(v, axis=1)
             if np.abs(d).max() > 127:   # degrau maior que 63 m em 20 m: não acontece, mas não pode estourar
                 d = np.clip(d, -127, 127); v = np.concatenate([v[:, :1], v[:, :1] + np.cumsum(d, 1)], 1)
@@ -156,9 +209,15 @@ def fazer(ident):
         from scipy.ndimage import distance_transform_edt
         longe = agua & (distance_transform_edt(agua) * P > 2500)      # a mais de 2,5 km da costa
         if longe.sum() > 50: D['mar'] = {'fundo': [round(float(c), 3) for c in np.median(im[li[longe], co[longe]], 0)]}
-    na, alt, fm = copas(D, A, nztm, E, N)
-    fonte = ' Relevo ao redor e árvores: laser do LINZ (CC BY 4.0).'
-    D['fonte'] = D['fonte'].replace(' Relevo ao redor: laser do LINZ (CC BY 4.0).', '').replace(' Árvores: mapa de altura de copa v2, Meta e World Resources Institute (CC BY 4.0).', '')
+    if us:
+        na, alt, fm = 0, 0.0, 0.0; fonte = ' Relevo ao redor: laser do USGS 3DEP.'
+        if not sem.any():                     # nenhum ponto do Copernicus ficou na grade
+            import re
+            D['fonte'] = re.sub(r' Relevo: Copernicus DEM GLO-30[^(]*\(UE e ESA\)\.', '', D['fonte'])
+    else:
+        na, alt, fm = copas(D, A, nztm, E, N)
+        fonte = ' Relevo ao redor e árvores: laser do LINZ (CC BY 4.0).'
+        D['fonte'] = D['fonte'].replace(' Relevo ao redor: laser do LINZ (CC BY 4.0).', '').replace(' Árvores: mapa de altura de copa v2, Meta e World Resources Institute (CC BY 4.0).', '')
     if fonte not in D['fonte']: D['fonte'] += fonte
     cor = ' Cor do chão: contém dados Copernicus Sentinel-2.'
     while D['fonte'].count(cor) > 1: D['fonte'] = ''.join(D['fonte'].rsplit(cor, 1))    # fica a primeira: rodar de novo não muda o arquivo
