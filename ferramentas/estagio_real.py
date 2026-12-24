@@ -104,7 +104,8 @@ ESTAGIOS = {
     # A estrada velha das Altas Cumbres (RP 14) entre o alto do Cóndor e Copina
     'condor': dict(
         nome='El Cóndor–Copina', local='Córdoba, Argentina', area='condor', centro=(-31.58, -64.72),
-        caixa=(-64.95, -31.70, -64.60, -31.50), tiles=[(-32, -65)], largura=5.6,
+        caixa=(-64.95, -31.70, -64.60, -31.50), tiles=[(-32, -65)], largura=5.6, visual='condor',
+        pontes=[[11876, 11903], [12030, 12053], [12661, 12685], [13116, 13138]],   # pênseis: lugar do mapa, pontas da foto aérea
         pontos=[(-31.6113, -64.7682), (-31.5513, -64.6803)],
         inicio_no=0, recuo=-75, comprimento=16400, nome_invertido='Copina–El Cóndor',
         vegetacao={'pinheiros': 0, 'oliveiras': 0, 'arbustos': 0.12, 'ciprestes': 0, 'pedras': 2.5, 'cercas': 0.6, 'tufos': 2},
@@ -529,6 +530,7 @@ def main(ident):
                    'dm': base64.b64encode(grade.tobytes()).decode('ascii')},
     }
     if 'visual' in cfg: saida['visual'] = cfg['visual']
+    if 'pontes' in cfg: saida['pontes'] = cfg['pontes']
     if laser: saida['laser'] = 1; saida['banco'] = r2(banco, 3)
     if 'linha_arvores' in cfg: saida['linha_arvores'] = cfg['linha_arvores'] - y0
     saida['casas'] = casas_perto(cfg, proj, X[int(PRE)], Y[int(PRE)], px, pz, larg)

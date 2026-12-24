@@ -622,7 +622,7 @@ export function texNuvem(w = 256, h = 128, semente = 5) {
 // Faixa de montanhas ao longe para fechar o horizonte (repete em volta). A base
 // some na névoa da cor do horizonte, igual à neblina da cena, para emendar com
 // o terreno. No anel da cena, o horizonte fica a 67,5% da altura da imagem.
-export function texMontanhas(w = 1024, h = 256, nevoa = 0xc9d8e6, cores = null) {
+export function texMontanhas(w = 1024, h = 256, nevoa = 0xc9d8e6, cores = null, serra = false) {
   const [c, ctx] = tela(w, h);
   const r = rngDe(77);
   const cc = cores || [[128, 146, 170], [98, 118, 128], [62, 84, 74]];
@@ -635,7 +635,10 @@ export function texMontanhas(w = 1024, h = 256, nevoa = 0xc9d8e6, cores = null) 
     const fases = Array.from({ length: 4 }, () => r() * Math.PI * 2);
     ctx.fillStyle = `rgb(${cam.cor.join(',')})`;
     ctx.beginPath(); ctx.moveTo(0, h);
-    for (let x = 0; x <= w; x += 4) {
+    // serra: cristas longas e quebradas, com dentes miúdos, em vez de morros redondos
+    const crista = serra ? fbm(w, 1, r, cam.ondas, 6) : null;
+    for (let x = 0; x <= w; x += serra ? 2 : 4) {
+      if (serra) { ctx.lineTo(x, (cam.base - cam.amp * 2.1 * (crista(x % w, 0) - 0.3)) * h); continue; }
       const t = x / w * Math.PI * 2;
       const y = cam.base - cam.amp * (0.5 * Math.sin(t * cam.ondas + fases[0]) * 0.5 + 0.25 * Math.sin(t * cam.ondas * 2.3 + fases[1]) +
         0.12 * Math.sin(t * cam.ondas * 5.1 + fases[2]) + 0.06 * Math.sin(t * cam.ondas * 11 + fases[3]) + 0.5);
@@ -652,6 +655,7 @@ export function texMontanhas(w = 1024, h = 256, nevoa = 0xc9d8e6, cores = null) 
   ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   ctx.globalCompositeOperation = 'source-over';
   const t = textura(c, true);
+  t.premultiplyAlpha = true;            // sem contorno preto na crista
   t.wrapT = THREE.ClampToEdgeWrapping;
   return t;
 }
@@ -925,7 +929,7 @@ function pinheiroAlepo(ctx, x0, w, h, r) {
 
 // Arbusto do mato baixo (lentisco, carrasco): moita densa e arredondada, verde
 // escuro com reflexos, alguns galhos secos. Ocupa o quarto de baixo da coluna.
-function arbusto(ctx, x0, w, h, r) {
+function arbusto(ctx, x0, w, h, r, cor = [60, 80, 44]) {
   const alto = h * 0.24;
   const bolos = [];
   // fileira de baixo encostada no chão e bolos de cima, mais altos no meio
@@ -941,7 +945,7 @@ function arbusto(ctx, x0, w, h, r) {
       if (py > h - 1) continue;
       const luz = (1.08 - 0.55 * ((py - by) / ry) - 0.2 * ((px - bx) / rx)) * (0.7 + 0.5 * r()) * (0.75 + 0.25 * (1 - (py - (h - alto)) / alto));
       const seco = r() < 0.07;
-      ctx.fillStyle = seco ? corRGBA(150 * luz, 128 * luz, 84 * luz, 0.95) : corRGBA(60 * luz, 80 * luz, 44 * luz, 0.95);
+      ctx.fillStyle = seco ? corRGBA(150 * luz, 128 * luz, 84 * luz, 0.95) : corRGBA(cor[0] * luz, cor[1] * luz, cor[2] * luz, 0.95);
       ctx.beginPath(); ctx.ellipse(px, py, 1.3 + r() * 1.8, 0.9 + r() * 1.3, r() * 3, 0, Math.PI * 2); ctx.fill();
     }
   }
@@ -1161,6 +1165,73 @@ export function texturasZelandia() {
 
 // ---------- Montanhas Rochosas (Pikes Peak): granito rosado, abetos e tundra ----------
 // Atlas: 0 e 1 abeto-de-engelmann, 2 pinheiro, 3 abeto jovem, 4 arbusto baixo
+/**
+ * Granito de perto, para js/penas: relevo de blocos partidos, bancadas e grão. No vermelho a
+ * altura; no verde e no azul a inclinação para u e para v (0,5 = plano). Repete sem emenda.
+ */
+export function texGranito(tam = 512) {
+  const [c, ctx] = tela(tam, tam), r = rngDe(1201), N = 7, passo = tam / N;
+  const grande = fbm(tam, tam, r, 4, 4), grao = fbm(tam, tam, r, 40, 3), torto = fbm(tam, tam, r, 6, 4), torto2 = fbm(tam, tam, r, 6, 4), banca = fbm(tam, tam, r, 3, 5, 0.3);
+  const P = Array.from({ length: N * N }, () => [r(), r(), r()]);
+  const alt = new Float32Array(tam * tam);
+  for (let y = 0; y < tam; y++) for (let x = 0; x < tam; x++) {
+    // blocos: a distância entre as duas sementes mais perto dá a fratura
+    const fx = (x + (torto(x, y) - 0.5) * 150) / passo, fy = (y + (torto2(x, y) - 0.5) * 150) / passo, ix = Math.floor(fx), iy = Math.floor(fy);
+    let d1 = 9, d2 = 9, tom = 0;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      const p = P[((iy + b) % N + N) % N * N + ((ix + a) % N + N) % N], d = Math.hypot(ix + a + p[0] - fx, iy + b + p[1] - fy);
+      if (d < d1) { d2 = d1; d1 = d; tom = p[2]; } else if (d < d2) d2 = d;
+    }
+    const g = grao(x, y) - 0.5, larga = 0.02 + 0.06 * grande(x, y);
+    const k = banca(x, y) * 7, degrau = (Math.floor(k) + suave(0.55, 0.95, k - Math.floor(k))) / 7;
+    alt[y * tam + x] = 0.5 + 0.5 * (grande(x, y) - 0.5) + 0.16 * (tom - 0.5) + 0.55 * (degrau - 0.5) + 0.3 * g - 0.3 * (1 - suave(0, larga, d2 - d1));
+  }
+  const img = ctx.createImageData(tam, tam), d = img.data, lim = (v) => Math.max(0, Math.min(255, v * 255));
+  for (let y = 0; y < tam; y++) for (let x = 0; x < tam; x++) {
+    const i = y * tam + x, k = i * 4;
+    d[k] = lim(alt[i]); d[k + 3] = 255;
+    d[k + 1] = lim(0.5 + 3 * (alt[y * tam + (x + 1) % tam] - alt[y * tam + (x + tam - 1) % tam]));
+    d[k + 2] = lim(0.5 - 3 * (alt[(y + 1) % tam * tam + x] - alt[(y + tam - 1) % tam * tam + x]));    // a imagem sobe virada
+  }
+  ctx.putImageData(img, 0, 0);
+  return textura(c, true, false);
+}
+
+/** Tábuas do piso das pontes: atravessadas, com duas trilhas de chapa ao longo e terra por cima. */
+export function texTabuas(tam = 256) {
+  const [c, ctx] = tela(tam, tam), r = rngDe(1217), n1 = fbm(tam, tam, r, 6, 4), fibra = fbm(tam, tam, r, 6, 4, 0.12), N = 14;
+  const tons = Array.from({ length: N }, () => 0.8 + r() * 0.35);
+  pintar(ctx, tam, tam, (x, y) => {
+    const q = y / tam * N, f = q - Math.floor(q), u = x / tam, trilha = Math.max(suave(0.1, 0.02, Math.abs(u - 0.27)), suave(0.1, 0.02, Math.abs(u - 0.73)));
+    const terra = Math.max(0, Math.min(1, (n1(x, y) - 0.42) * 3 + trilha * 0.25));
+    const v = tons[Math.floor(q) % N] * (0.72 + 0.5 * fibra(x, y)) * (f < 0.09 ? 0.4 : 1) * (1 - 0.12 * trilha);
+    return [[124, 164], [106, 128], [88, 98]].map(([m, t]) => m * v * (1 - terra) + t * (0.8 + 0.35 * fibra(x, y)) * terra);
+  });
+  return textura(c);
+}
+
+// Altas Cumbres de Córdoba: estrada de terra batida rosada, com pedrisco miúdo, capim de
+// serra em tufos cor de palha e mato baixo cinza-esverdeado
+export function texturasCondor() {
+  return {
+    grama: texGrama(512, { semente: 1103, fundo: [142, 126, 80], secar: [36, 26, 16], terra: [160, 130, 104],
+      folhas: [[0.35, [92, 96, 56], [32, 28, 18], 0.65], [0.75, [150, 134, 82], [40, 32, 24], 0.65], [1, [192, 172, 114], [28, 24, 20], 0.55]] }),
+    terra: texTerra(512, { semente: 1109, fundo: [180, 150, 122], pedras: 7,
+      cores: [[200, 174, 148], [170, 142, 116], [158, 144, 126], [186, 156, 126]] }),
+    cascalho: texCascalho(512, { semente: 1117, fundo: [190, 160, 132], pedras: [1.8, 2.8, 4.6], quantas: [0.75, 0.42, 0.22],
+      cores: [[204, 176, 148], [178, 150, 124], [164, 144, 124], [212, 188, 164], [184, 154, 126], [156, 140, 126], [198, 168, 138], [172, 140, 114]] }),
+    arvores: atlas(256, 512, [
+      (c, x, w, h) => oliveira(c, x, w, h, rngDe(503)),
+      (c, x, w, h) => cipreste(c, x, w, h, rngDe(521)),
+      (c, x, w, h) => pinheiroAlepo(c, x, w, h, rngDe(547)),
+      (c, x, w, h) => arbusto(c, x, w, h, rngDe(1123), [80, 82, 54]),
+    ]),
+    capim: texCapim(256, 128, { semente: 1129, seca: 0.8, secaBase: [140, 118, 70], secaPonta: [212, 188, 126], verde: [92, 98, 54], verdePonta: [150, 146, 88] }),
+    rocha: texRocha(256, { semente: 631, base: 160, liquen: 0.35, veio: 0.35 }),
+    granito: texGranito(),
+  };
+}
+
 export function texturasPikes() {
   return {
     grama: texGrama(512, { semente: 907, fundo: [132, 124, 78], secar: [34, 20, 10], terra: [160, 132, 108],
@@ -1224,11 +1295,11 @@ export function texPublico(w = 64, h = 160) {
   const [c, ctx] = tela(w * PESSOAS, h);
   ctx.clearRect(0, 0, w * PESSOAS, h);
   const r = rngDe(1013);
-  const roupas = ['#8f2f2b', '#2d4a73', '#3e5a3c', '#c9a13a', '#3a3d42', '#b9bcc0', '#a5562c', '#546a80', '#7fb2dc', '#c8cdd2', '#7fb2dc', '#9c3a30'];
+  const roupas = ['#8f2f2b', '#2d4a73', '#3e5a3c', '#22262d', '#3a3d42', '#b9bcc0', '#a5562c', '#546a80', '#7fb2dc', '#c8cdd2', '#7fb2dc', '#9c3a30'];
   const pernas = ['#2b3442', '#3a3a3c', '#4d4436', '#27303c', '#5b5347', '#2f3338', '#343c4c', '#403a34', '#2b3442', '#3a3a3c', '#4d4436', '#27303c'];
   const peles = ['#d9a986', '#c68f6a', '#e0b797', '#8d5f43', '#d3a27e', '#b98260', '#e2bb9d', '#a06f50', '#d3a27e', '#c68f6a', '#e0b797', '#b98260'];
   for (let k = 0; k < PESSOAS; k++) {
-    const cx = w * (k + 0.5), lado = k % 2 ? 1 : -1, ombro = 14 + r() * 3, quadril = 9.5 + r() * 2;
+    const cx = w * (k + 0.5), lado = k % 2 ? 1 : -1, ombro = 12 + r() * 2.5, quadril = 9.5 + r() * 2;
     // pernas e botas
     for (const s of [-1, 1]) {
       const g = ctx.createLinearGradient(cx - 10, 0, cx + 12, 0);
@@ -1291,22 +1362,22 @@ export function texPublico(w = 64, h = 160) {
 // Mureta de pedra seca: fiadas irregulares de granito claro, com a fresta escura entre elas
 export function texMureta(w = 512, h = 96) {
   const [c, ctx] = tela(w, h), r = rngDe(77);
-  ctx.fillStyle = '#4a4238'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#6f675b'; ctx.fillRect(0, 0, w, h);
   for (let y = -2; y < h;) {
     const alt = 15 + r() * 9;
     for (let x = -r() * 20; x < w;) {
-      const larg = 18 + r() * 34, v = 128 + r() * 62, q = () => (r() - 0.5) * 5;
+      const larg = 14 + r() * 30, v = 116 + r() * 44, q = () => (r() - 0.5) * 4;
       const g = ctx.createLinearGradient(0, y, 0, y + alt);
       g.addColorStop(0, `rgb(${v + 26},${v + 20},${v + 6})`); g.addColorStop(1, `rgb(${v - 30},${v - 36},${v - 46})`);
       ctx.fillStyle = g; ctx.beginPath();
-      ctx.moveTo(x + 4 + q(), y + 2); ctx.lineTo(x + larg - 5 + q(), y + 1.5 + r() * 3); ctx.lineTo(x + larg - 1.5, y + alt * 0.45 + q());
-      ctx.lineTo(x + larg - 4 + q() * 0.6, y + alt - 1); ctx.lineTo(x + 4 + q(), y + alt - 0.5 - r() * 3); ctx.lineTo(x + 1.5, y + alt * 0.5 + q()); ctx.closePath(); ctx.fill();
+      ctx.moveTo(x + 2.5 + q(), y + 1); ctx.lineTo(x + larg - 3 + q(), y + 0.5 + r() * 2); ctx.lineTo(x + larg - 0.6, y + alt * 0.45 + q());
+      ctx.lineTo(x + larg - 2.5 + q() * 0.6, y + alt - 0.4); ctx.lineTo(x + 2.5 + q(), y + alt - 0.2 - r() * 2); ctx.lineTo(x + 0.6, y + alt * 0.5 + q()); ctx.closePath(); ctx.fill();
       for (let k = 0; k < 5; k++) { ctx.fillStyle = r() < 0.5 ? 'rgba(255,250,235,0.16)' : 'rgba(40,34,26,0.2)'; ctx.fillRect(x + 4 + r() * (larg - 9), y + 3 + r() * (alt - 7), 1 + r() * 4, 1 + r() * 2); }
       x += larg;
     }
     y += alt;
   }
-  const t = textura(c, false); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
+  const t = textura(c, false); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
   return t;
 }
 

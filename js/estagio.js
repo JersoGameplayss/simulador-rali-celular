@@ -48,6 +48,7 @@ export function ruido2(x, y, s = 0) {
 const SUP_ASFALTO = 0, SUP_CASCALHO = 1, SUP_SOLTO = 2;
 export const NOMES_SUP = ['asfalto', 'cascalho', 'cascalho_solto'];
 
+const LARG_PONTE = 3.7;   // m de piso nas pontes pênseis
 export const TEMAS = {
   misto: { comprimento: 4000, parteAsfalto: 0.42 },
   grecia: { comprimento: 4600, parteAsfalto: 0, irregularidade: 1.3, detritos: 0.26 },
@@ -414,6 +415,11 @@ export class Estagio {
     const ordem = (a) => (inv ? Array.from(a).reverse() : Array.from(a));
     const px = Float64Array.from(ordem(D.px)), pz = Float64Array.from(ordem(D.pz)), py = Float64Array.from(ordem(D.py));
     const larg = Float64Array.from(ordem(D.larg));
+    // pontes estreitas: [começo, fim] em m do traçado
+    this.pontes = (D.pontes || []).map(([a, b]) => (inv ? [n - 1 - b, n - 1 - a] : [a, b]));
+    for (const [a, b] of this.pontes) for (let i = a - 14; i <= b + 14; i++) {
+      larg[i] += (LARG_PONTE - larg[i]) * (1 - smoothstep(2, 14, Math.max(a - i, i - b)));
+    }
     // o mapa só diz se é terra ou asfalto; no estágio fica tudo de terra
     const sup = Uint8Array.from(ordem(D.sup), (c) => (+c === 2 ? SUP_SOLTO : SUP_CASCALHO));
     // direção (diferença central) e curvatura (variação do rumo, média de ±3 m)
@@ -552,7 +558,28 @@ export class Estagio {
     }
     if (comRuido) y += 0.06 * ruido2(s / 1.5, d / 1.5, 13) * Math.min(1, ee);
     if (!this.laser) y += 0.5 * ruido2(s / 25, d / 25, 17) * Math.min(1, ee / 8) * (1 - smoothstep(30, 90, ee));
+    // o arroio debaixo da ponte: o relevo do mapa, de 30 m, não o mostra
+    if (this.pontes.length) {
+      const q = this.naPonte(s);
+      if (q > 0) y -= (3.2 + clamp(y - yEdge, 0, 2.5)) * smoothstep(0, 6, q) * smoothstep(0, 4.6, ee) * (1 - smoothstep(7, 19, ee));
+    }
     return y;
+  }
+
+  /** Quantos metros para dentro da ponte está a posição s (0 fora dela). */
+  naPonte(s) {
+    for (const [a, b] of this.pontes) if (s > a && s < b) return Math.min(s - a, b - s);
+    return 0;
+  }
+
+  // Parte dura da ponte: a guia de ferro na beira do piso e as torres de pedra nas pontas
+  _alturaPonte(s, e) {
+    for (const [a, b] of this.pontes) {
+      if (s < a - 1 || s > b + 1) continue;
+      if (e > 0.12 && e < 1.35 && Math.min(Math.abs(s - a), Math.abs(s - b)) < 0.8) return 2.6;
+      if (s > a && s < b && e < 0.3) return 0.35;
+    }
+    return 0;
   }
 
   // 0 terreno natural, 1 corte no morro, 2 aterro, 3 acostamento, 4 valeta (sem ruído)
@@ -793,16 +820,21 @@ export class Estagio {
 
   altura(x, z, dica) {
     const L = this._localizar(x, z, dica);
-    const y = this.alturaSD(L.i, L.u, L.d, true);
-    return this.penas && Math.abs(L.d) > this.larg[L.i] / 2 ? y + this.penas.altura(x, z) : y;
+    const y = this.alturaSD(L.i, L.u, L.d, true), e = Math.abs(L.d) - this.larg[L.i] / 2;
+    return e > 0 && this.real ? y + this._duro(L, e, x, z) : y;
   }
 
   // Preenche out = { y, nx, ny, nz, sup, grip }
+  // o que fica em cima do chão e para o carro: o granito e as pontes
+  _duro(L, e, x, z) {
+    return (this.penas ? this.penas.altura(x, z) : 0) + (this.pontes.length ? this._alturaPonte(L.i + L.u, e) : 0);
+  }
+
   consulta(x, z, dica, out) {
     const L = this._localizar(x, z, dica);
     const i = L.i, u = L.u, d = L.d;
     out.y = this.alturaSD(i, u, d, true);
-    if (this.penas && Math.abs(d) > this.larg[i] / 2) out.y += this.penas.altura(x, z);
+    if (this.real && Math.abs(d) > this.larg[i] / 2) out.y += this._duro(L, Math.abs(d) - this.larg[i] / 2, x, z);
     const e = 0.05;
     const hx1 = this.altura(x + e, z, dica);
     const hz1 = this.altura(x, z + e, dica);

@@ -4,11 +4,12 @@
 import * as THREE from 'three';
 import * as TX from './texturas.js';
 import { ruido2 } from './estagio.js';
+import { smoothstep } from './fisica/vetor.js';
 
 const ALC = { casa: 1800, cerca: 260, publico: 260, placa: 420, festa: 420, mureta: 300 };
 // Onde o público é de festa: grupos a cada `passo` m, até `maior` pessoas, com bandeiras,
 // barracas e gente espalhada no morro; `muretas`: a mureta de pedra velha na beira do barranco
-const FESTA = { condor: { passo: 170, maior: 20, muretas: true } };
+const FESTA = { condor: { passo: 130, maior: 34, muretas: true } };
 
 function sorteio(semente) {
   let s = (Math.abs(Math.floor(semente)) % 2147483646) + 1;
@@ -220,19 +221,80 @@ function geoMureta(r) {
   return M.geo();
 }
 
+// Ponte pênsil de ferro: torres de pedra nas pontas, cabos, tirantes, guia na beira e piso de
+// tábuas. As pontes ficam no lugar do mapa; o desenho segue as fotos da região.
+function ponte(im, est, [a, b], M) {
+  const ferro = new Malha(), pedra = new Malha(), piso = new Malha();
+  const f0 = [0.34, 0.25, 0.19], f1 = [0.42, 0.33, 0.26], k0 = [1, 0.98, 0.94], n = Math.round((b - a) / 1.5);
+  const P = (s, d, h) => { const p = est.pontoCentral(s, d), q = est.pontoCentral(s, 0); return [p.x, q.y + h, p.z]; };
+  // barra entre dois pontos, com duas faces cruzadas
+  const barra = (p, q, r, cor) => {
+    const v = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...v), u = Math.abs(v[1]) > 0.9 * l ? [1, 0, 0] : [0, 1, 0];
+    let x = [v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]]; const lx = Math.hypot(...x); x = x.map((c) => c / lx * r);
+    const y = [v[1] * x[2] - v[2] * x[1], v[2] * x[0] - v[0] * x[2], v[0] * x[1] - v[1] * x[0]].map((c) => c / l);
+    const c = [[x, y], [y, x.map((t) => -t)], [x.map((t) => -t), y.map((t) => -t)], [y.map((t) => -t), x]];
+    for (const [g, h] of c) ferro.quad(...[[p, g], [q, g], [q, h], [p, h]].map(([o, w]) => [o[0] + w[0], o[1] + w[1], o[2] + w[2]]), cor);
+  };
+  const meia = est.larg[Math.round((a + b) / 2)] / 2;
+  for (const lado of [1, -1]) {
+    const D = lado * (meia + 0.72), g = lado * (meia + 0.16);
+    const cabo = (t) => 0.75 + 2.1 * (2 * t - 1) ** 2;
+    let ant = null;
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, s = a + (b - a) * t, alto = P(s, lado * (meia + 0.3), cabo(t)), baixo = P(s, g, -0.25);
+      if (ant) {
+        barra(ant.alto, alto, 0.045, f0); barra(ant.baixo, baixo, 0.09, f0);
+        barra(P(ant.s, g, 0.32), P(s, g, 0.32), 0.05, f1);
+        if (k % 2) barra(ant.baixo, P(s, g, 0.32), 0.03, f1); else barra(P(ant.s, g, 0.32), baixo, 0.03, f1);
+      }
+      if (k && k < n) barra(baixo, alto, 0.025, f1);
+      ant = { alto, baixo, s };
+    }
+    for (const [s, fora] of [[a, -1], [b, 1]]) {
+      barra(P(s, lado * (meia + 0.3), cabo(0)), P(s + fora * 7, lado * (meia + 1.5), -0.3), 0.045, f0);
+      // torre: tronco de pirâmide de pedra, enterrado, com o topo menor
+      const c = (h, w, l) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => P(s + x * l, D + z * w * lado, h));
+      const A = c(-3.6, 0.8, 1), B = c(2.75, 0.42, 0.55);
+      for (let k = 0; k < 4; k++) {
+        const q = (k + 1) % 4, v = [A[k], A[q], B[q], B[k]], uv = [k * 0.3, 0, k * 0.3 + 0.3, 6];
+        pedra.quad(...v, k0, uv); pedra.quad(v[1], v[0], v[3], v[2], k0, uv);
+      }
+      pedra.quad(B[0], B[1], B[2], B[3], k0, [0, 0, 0.12, 0.5]); pedra.quad(B[3], B[2], B[1], B[0], k0, [0, 0, 0.12, 0.5]);
+    }
+  }
+  // o piso acompanha a malha da pista, um dedo acima dela
+  const h = (s, d) => { const p = est.pontoCentral(s, d); return [p.x, im._alturaEm(est, s, Math.max(0.02 - meia, Math.min(meia - 0.02, d))) + 0.03, p.z]; };
+  for (let s = Math.ceil(a / 2) * 2; s + 2 <= b; s += 2) {
+    const N = 4, L = meia + 0.34;
+    for (let k = 0; k < N; k++) {
+      const u0 = k / N, u1 = (k + 1) / N, d0 = (u0 * 2 - 1) * L, d1 = (u1 * 2 - 1) * L;
+      piso.quad(h(s, d0), h(s, d1), h(s + 2, d1), h(s + 2, d0), [1, 1, 1], [u0, s / 3.5, u1, (s + 2) / 3.5]);
+    }
+  }
+  for (let k = 1; k < piso.nor.length; k += 3) { piso.nor[k - 1] = 0; piso.nor[k] = 1; piso.nor[k + 1] = 0; }
+  return [[ferro, M.liso], [pedra, M.mureta], [piso, M.tabuas]].map(([m, mat]) => {
+    const g = m.geo(); g.computeBoundingSphere();
+    const malha = new THREE.Mesh(g, mat); malha.userData.alcance = 500; return malha;
+  });
+}
+
 /** Malhas da beira de uma estrada de verdade. `im`: a Imagem (instâncias em pedaços). */
 export function montarBeira(im, est, visual) {
-  const T = (im.texBeira ||= { casa: TX.texCasa(), publico: TX.texPublico(), divisa: TX.texDivisa(), mureta: TX.texMureta() });
+  const T = (im.texBeira ||= { casa: TX.texCasa(), publico: TX.texPublico(), divisa: TX.texDivisa(), mureta: TX.texMureta(), tabuas: TX.texTabuas() });
   const M = (im.matBeira ||= {
     casa: new THREE.MeshLambertMaterial({ map: T.casa, vertexColors: true }),
     liso: new THREE.MeshLambertMaterial({ vertexColors: true }),
     mureta: new THREE.MeshLambertMaterial({ map: T.mureta, vertexColors: true }),
+    tabuas: new THREE.MeshLambertMaterial({ map: T.tabuas, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
     placa: new THREE.MeshLambertMaterial({ map: T.divisa, vertexColors: true }),
     publico: new THREE.MeshBasicMaterial({ map: T.publico, alphaTest: 0.5, side: THREE.DoubleSide, color: 0xe6e0d6 }),   // sem luz: igual dos dois lados, e mais leve
   });
   const malhas = casas(est, visual, M.casa);
+  for (const p of est.pontes) malhas.push(...ponte(im, est, p, M));
+  const juntoDaPonte = (s, folga) => est.pontes.some(([a, b]) => s > a - folga && s < b + folga);
   const r = sorteio(est.semente * 17 + 3);
   const ponto = (s, d) => {
+    if (juntoDaPonte(s, 3)) return null;            // no vão da ponte não fica nada em pé
     const y = im._alturaEm(est, s, d);
     if (y === null) return null;
     const p = est.pontoCentral(s, d);
@@ -333,9 +395,11 @@ export function montarBeira(im, est, visual) {
       if (h > 1.7 && (!melhor || p[1] + h - d * 0.12 > melhor.v)) melhor = { v: p[1] + h - d * 0.12, d };
     }
     if (!melhor || ruido2(s / 130, lado * 3, 83) < -0.3) continue;
-    for (let k = 0, n = 3 + Math.floor(r() * r() * 14); k < n; k++) {
-      const q = ponto(s + (r() - 0.5) * 13, lado * (melhor.d + (r() - 0.4) * 6)), h = naPena(q);
-      if (h < 1.1 || est.pertoDeOutroTrecho(q[0], q[2], i, melhor.d, 3)) continue;
+    // onde a pedra é alta e a curva é perto a arquibancada enche; no resto ficam uns poucos
+    const cheia = smoothstep(-0.05, 0.45, ruido2(s / 130, lado * 3, 83)) * (1 - smoothstep(9, 24, melhor.d));
+    for (let k = 0, n = 5 + Math.floor(r() * 7 + cheia * (30 + r() * 45)); k < n; k++) {
+      const q = ponto(s + (r() - 0.5) * 15, lado * (melhor.d + (r() - 0.45) * (6 + 6 * cheia))), h = naPena(q);
+      if (h < 0.8 || Math.abs(est.penas.altura(q[0] + 0.6, q[2]) - h) > 0.75 || Math.abs(est.penas.altura(q[0], q[2] + 0.6) - h) > 0.75 || est.pertoDeOutroTrecho(q[0], q[2], i, melhor.d, 3)) continue;
       const c = est.pontoCentral(s, 0);
       gente.push([q[0], q[1] + h, q[2], Math.atan2(c.x - q[0], c.z - q[2]), 1.6 + r() * 0.24, pessoa()]);
     }

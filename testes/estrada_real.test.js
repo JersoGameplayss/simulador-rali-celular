@@ -153,6 +153,31 @@ test('El Cóndor: as formações de granito beiram a estrada, deixam a pista liv
   }
 });
 
+test('El Cóndor: as pontes são estreitas, têm o arroio embaixo e a torre de pedra para o carro', async () => {
+  const sup = await ler('dados/superficies.json'), D = await ler('dados/estagios/condor.json');
+  for (const invertido of [false, true]) {
+    const est = new Estagio(0, sup, { real: D, invertido });
+    assert.equal(est.pontes.length, 4);
+    for (const [a, b] of est.pontes) {
+      const s = Math.round((a + b) / 2), meia = est.larg[s] / 2;
+      assert.ok(meia > 1.7 && meia < 2, `piso de ${2 * meia} m`);
+      assert.ok(est.larg[a - 16] > 5, 'a estrada volta à largura de antes');
+      for (const lado of [1, -1]) {
+        const p = est.pontoCentral(s, lado * (meia + 6));
+        assert.ok(est.alturaSD(s, 0, lado * (meia + 6), false) < est.py[s] - 2.5, 'o arroio fica embaixo');
+        const { carro } = await novoCarro();
+        carro.colocar(est, a - 9, lado * (meia + 0.5));
+        carro.vel.x = est.tx[a - 9] * 18; carro.vel.z = est.tz[a - 9] * 18;
+        for (let q = 0; q < 2500; q++) {
+          carro.passo(0.001, est);
+          assert.ok(Number.isFinite(carro.pos.x) && carro.velocidade < 26, `torre em ${a}: ${carro.velocidade} m/s`);
+        }
+        assert.ok(p && carro.velocidade < 13, `a torre em ${a} não segurou: ${carro.velocidade} m/s`);
+      }
+    }
+  }
+});
+
 test('Gales e Finlândia: a valeta medida pelo laser está lá, e a mata do mapa em volta da estrada', async () => {
   const sup = await ler('dados/superficies.json');
   for (const id of ['cwmbiga', 'bidno', 'ouninpohja']) {

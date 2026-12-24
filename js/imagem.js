@@ -38,8 +38,11 @@ const VISUAL = {
   pikes: { horizonte: 0xc7d9ea, zenite: 0x2a66b4, neblina: [95, 470], real: [500, 9000], ceu: 0xdfe9f6, chao: 0x6e5a4a, hemi: 1.1, sol: 0xfff4e2,
     solI: 2.1, foto: 1.05, rocha: [1.3, 1.1, 0.97], longe: 0x7a7258, poeira: 0xd2b498, poeiraOp: 0.6, montanhas: [[156, 176, 200], [122, 136, 146], [92, 98, 84]], seco: [1.08, 0.98, 0.86],
     longeTinta: [0.4, 0.52, 0.52] },
+  // El Cóndor: planalto a 2.000 m no outono, ar limpo, serras azuladas ao longe, terra rosada
+  condor: { horizonte: 0xcbd7e2, zenite: 0x3f7cc4, neblina: [95, 470], real: [450, 9000], ceu: 0xe4ebf3, chao: 0x6e5a44, hemi: 1.15, sol: 0xffeed2,
+    solI: 2.15, foto: 1.25, rocha: [1, 0.97, 0.9], longe: 0x85785a, poeira: 0xcfae90, poeiraOp: 0.65, montanhas: [[138, 156, 180], [112, 128, 144], [104, 108, 98]], serra: true, seco: [1.05, 1.0, 0.9] },
 };
-const TEXTURAS = { gales: 'texturasGales', finlandia: 'texturasGales', zelandia: 'texturasZelandia', pikes: 'texturasPikes' };
+const TEXTURAS = { condor: 'texturasCondor', gales: 'texturasGales', finlandia: 'texturasGales', zelandia: 'texturasZelandia', pikes: 'texturasPikes' };
 const PASSO = 2;          // metros entre seções da malha da estrada
 const OFS_GRECIA = [0, 0.5, 1.0, 1.6, 2.3, 3.1, 4.1, 5.4, 7, 9.5, 13, 19, 28, 42];
 const OFS_REAL = [...OFS_GRECIA, 62, 90, 125];
@@ -234,7 +237,7 @@ export class Imagem {
           // estrada de verdade: a cor vem da foto do satélite e a textura dá só o grão
           if ( ganhoFoto > 0.0 && vFoto > 0.0 ) {
             vec3 grao = clamp( corChao.rgb / mix( mediaGrama, mediaTerra, mt ), 0.45, 1.8 );
-            corChao.rgb = mix( corChao.rgb, texture2D( mapaFoto, vUvFoto ).rgb * ganhoFoto * mix( vec3( dot( grao, vec3( 0.333 ) ) ), grao, 0.3 ), vFoto );
+            corChao.rgb = mix( corChao.rgb, max( texture2D( mapaFoto, vUvFoto ).rgb * ganhoFoto, vec3( 0.075, 0.066, 0.036 ) ) * mix( vec3( dot( grao, vec3( 0.333 ) ) ), grao, 0.3 ), vFoto );
           }
           diffuseColor *= corChao;
         #endif`);
@@ -271,10 +274,10 @@ export class Imagem {
     const cupula = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
     cupula.renderOrder = -3;
     g.add(cupula);
-    const tm = TX.texMontanhas(1024, 256, V.horizonte, V.montanhas);
+    const tm = TX.texMontanhas(1024, 256, V.horizonte, V.montanhas, V.serra);
     tm.repeat.set(3, 1);
     const anel = new THREE.Mesh(new THREE.CylinderGeometry(440, 440, 80, 48, 1, true),
-      new THREE.MeshBasicMaterial({ map: tm, transparent: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+      new THREE.MeshBasicMaterial({ map: tm, transparent: true, premultipliedAlpha: true, side: THREE.BackSide, fog: false, depthWrite: false }));
     anel.position.y = 14; // de 26 m abaixo a 54 m acima dos olhos
     anel.renderOrder = -2;
     g.add(anel);
@@ -324,7 +327,7 @@ export class Imagem {
     this.uFoto.mediaGrama.value.set(...corMedia(T.grama)); this.uFoto.mediaTerra.value.set(...corMedia(T.terra));
     this.mat.cascalho.map = T.cascalho; this.mat.cascalho.normalMap = T.cascalho.normal;
     this.mat.cascalho.color.setRGB(...(V.cascalho || [1, 1, 1]));
-    this.mat.arvore.map = T.arvores; this.mat.capim.map = T.capim; this.mat.pedra.map = T.rocha; this.uPena.rocha.value = T.rocha;
+    this.mat.arvore.map = T.arvores; this.mat.capim.map = T.capim; this.mat.pedra.map = T.rocha; if (T.granito) this.uPena.granito.value = T.granito;
     if (T.tora) this.mat.tora.map = T.tora;
     this.renderer.setClearColor(V.horizonte);
     this.scene.fog.color.set(V.horizonte); this.scene.fog.near = V.neblina[0]; this.scene.fog.far = V.neblina[1];
@@ -842,9 +845,16 @@ export class Imagem {
           if (doMapa.includes(lista) || ((est.rochas || est.penas) && lista === pedras && resto[0] > 0.3)) return false;
           if (est.treino && margem >= 2) d += 7;   // treino: árvore longe da beira
           if (d > limite) return;
-          if (est.penas) { const q = est.pontoCentral(ss, lado * d); if (est.penas.altura(q.x, q.z) > 0) return false; }   // na rocha não nasce
-          const y = hVis(ss, lado * d);
+          let y = hVis(ss, lado * d);
           if (y === null) return;
+          if (est.penas) {                                 // na rocha só o capim, nas partes planas
+            const q = est.pontoCentral(ss, lado * d), h = est.penas.altura(q.x, q.z);
+            if (h > 0) {
+              if (lista !== capim || h < 0.5 || Math.max(Math.abs(est.penas.altura(q.x + 0.7, q.z) - h), Math.abs(est.penas.altura(q.x, q.z + 0.7) - h)) > 0.3) return false;
+              y += h; resto[0] *= 0.75;
+            }
+          }
+          if (est.pontes?.length && est.naPonte(ss) > 0 && d < 12) return false;
           const p = est.pontoCentral(ss, lado * d);
           if (est.pertoDeOutroTrecho(p.x, p.z, i, d, margem) || this._pertoDeCasa(est, p.x, p.z, margem)) return;
           lista.push([p.x, y, p.z, ...resto]);
@@ -1120,46 +1130,45 @@ export class Imagem {
   // Paredão de granito: faces planas (a normal sai da própria face), textura projetada de cima ou
   // de lado conforme a inclinação, líquen escuro nas manchas, capim nas bancadas e o pé na sombra
   _materialPena() {
-    this.uPena = { rocha: { value: this.tex.rocha } };
+    this.uPena = { granito: { value: this.tex.macro } };       // o granito entra com o tema do estágio
     const m = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.mapaRocha = this.uPena.rocha; sh.uniforms.mapaMacro = { value: this.tex.macro };
+      sh.uniforms.mapaGranito = this.uPena.granito; sh.uniforms.mapaMacro = { value: this.tex.macro };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float alt;\nvarying float vAlt;\nvarying vec3 vP;\nvarying vec3 vLisa;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlt = alt;\nvP = position;\nvLisa = normal;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D mapaRocha;\nuniform sampler2D mapaMacro;\nvarying float vAlt;\nvarying vec3 vP;\nvarying vec3 vLisa;\nvec3 normalPena;'
-          + '\nfloat fraturas( vec2 q ) { float a = texture2D( mapaMacro, q ).r, b = texture2D( mapaMacro, q * 2.3 + 0.41 ).g;'
-          + ' return min( smoothstep( 0.0, 0.035, abs( a - 0.5 ) ), smoothstep( 0.0, 0.05, abs( b - 0.5 ) ) ); }')
+        .replace('#include <common>', `#include <common>
+          uniform sampler2D mapaGranito;
+          uniform sampler2D mapaMacro;
+          varying float vAlt;
+          varying vec3 vP;
+          varying vec3 vLisa;
+          vec3 normalPena;
+          // a textura vista dos três lados, com peso: x altura, yzw inclinação no espaço do mundo
+          vec4 granito( float e, vec3 w ) {
+            vec3 a = texture2D( mapaGranito, vP.zy * e ).rgb - 0.5, b = texture2D( mapaGranito, vP.xz * e + 0.37 ).rgb - 0.5, c = texture2D( mapaGranito, vP.xy * e + 0.71 ).rgb - 0.5;
+            return vec4( a.r, 0.0, a.b, a.g ) * w.x + vec4( b.r, b.g, 0.0, b.b ) * w.y + vec4( c.r, c.g, c.b, 0.0 ) * w.z;
+          }`)
         .replace('#include <map_fragment>', `
           // normal da face pela posição vista da câmera: longe da origem falta precisão à do mundo
           vec3 nf = normalize( ( vec4( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ), 0.0 ) * viewMatrix ).xyz );
-          vec3 an = abs( normalize( vLisa ) ), af = abs( nf );   // lisa: do lado para o topo sem emenda; da face: qual lado
-          vec2 uvL = af.x > 1.35 * af.z ? vP.zy : vP.xy;
-          float topo = smoothstep( 0.5, 0.8, an.y );
-          vec3 t1 = mix( texture2D( mapaRocha, uvL * 0.33 ).rgb, texture2D( mapaRocha, vP.xz * 0.33 ).rgb, topo );
-          vec3 t2 = mix( texture2D( mapaRocha, uvL * 0.071 + 0.37 ).rgb, texture2D( mapaRocha, vP.xz * 0.071 + 0.37 ).rgb, topo );
-          vec3 mac = texture2D( mapaMacro, vP.xz * 0.021 + vP.y * 0.013 ).rgb;
-          float g1 = dot( t1, vec3( 0.333 ) ), g2 = dot( t2, vec3( 0.333 ) );
-          vec3 pedra = vec3( 0.36, 0.345, 0.30 ) * ( 0.35 + 1.5 * g1 ) * ( 0.45 + 1.35 * g2 );
-          pedra *= mix( vec3( 0.62, 0.64, 0.6 ), vec3( 1.12, 1.08, 1.0 ), smoothstep( 0.3, 0.65, mac.r ) );
-          // fraturas: linhas finas e tortas onde duas manchas se cruzam
-          // o lado e o topo são lidos em separado: misturar as coordenadas riscava as faces inclinadas
-          float fenda = mix( fraturas( uvL * vec2( 0.05, 0.11 ) ), fraturas( vP.xz * 0.06 ), topo );
-          float perto = 1.0 - smoothstep( 25.0, 90.0, length( vViewPosition ) );
-          pedra *= mix( 1.0, 0.45 + 0.55 * fenda, 0.35 + 0.65 * perto );
-          // relevo miúdo: a diferença da textura entre pontos vizinhos inclina a normal
-          bool deCima = an.y > 0.62;
-          vec2 uvB = ( deCima ? vP.xz : uvL ) * 0.13;
-          float b0 = texture2D( mapaRocha, uvB ).g + 0.35 * texture2D( mapaRocha, uvB * 3.1 ).g;
-          float bu = texture2D( mapaRocha, uvB + vec2( 0.012, 0.0 ) ).g + 0.35 * texture2D( mapaRocha, uvB * 3.1 + vec2( 0.037, 0.0 ) ).g;
-          float bv = texture2D( mapaRocha, uvB + vec2( 0.0, 0.012 ) ).g + 0.35 * texture2D( mapaRocha, uvB * 3.1 + vec2( 0.0, 0.037 ) ).g;
-          vec3 eU = deCima ? vec3( 1.0, 0.0, 0.0 ) : af.x > 1.35 * af.z ? vec3( 0.0, 0.0, 1.0 ) : vec3( 1.0, 0.0, 0.0 );
-          vec3 eV = deCima ? vec3( 0.0, 0.0, 1.0 ) : vec3( 0.0, 1.0, 0.0 );
-          normalPena = nf * sign( dot( nf, cameraPosition - vP ) ) - 3.2 * perto * ( ( bu - b0 ) * eU + ( bv - b0 ) * eV );
-          float capim = smoothstep( 0.86, 0.95, abs( nf.y ) ) * smoothstep( 0.52, 0.6, mac.g * 0.7 + g1 * 0.5 );
-          pedra = mix( pedra, vec3( 0.23, 0.17, 0.07 ) * ( 0.5 + g1 ), capim );
-          diffuseColor.rgb *= pedra * mix( 0.5, 1.0, smoothstep( -0.2, 1.3, vAlt ) );`)
+          vec3 nl = normalize( vLisa );
+          vec3 w = abs( nl ); w = w * w * w; w /= w.x + w.y + w.z;
+          vec4 g1 = granito( 0.31, w ), g2 = granito( 0.067, w );
+          vec3 mac = texture2D( mapaMacro, vP.xz * 0.021 + vP.y * 0.013 ).rgb, mic = texture2D( mapaMacro, vP.xz * 0.11 + vP.y * 0.09 ).rgb;
+          float perto = 1.0 - smoothstep( 30.0, 120.0, length( vViewPosition ) );
+          float relevo = g1.x * mix( 0.5, 1.0, perto ) + g2.x;
+          vec3 pedra = mix( vec3( 0.31, 0.295, 0.265 ), vec3( 0.49, 0.465, 0.41 ), smoothstep( 0.3, 0.7, mac.r * 0.6 + mic.r * 0.4 ) ) * clamp( 1.0 + 1.5 * relevo, 0.25, 1.7 );
+          // líquen amarelado nas partes altas e água escura escorrida nas paredes
+          pedra = mix( pedra, vec3( 0.44, 0.39, 0.24 ) * ( 1.0 + relevo ), 0.5 * smoothstep( 0.5, 0.66, mic.g * 0.55 + mac.b * 0.45 + 0.25 * g1.x ) );
+          float escorre = texture2D( mapaMacro, vec2( ( vP.x + vP.z ) * 0.16, vP.y * 0.05 ) ).b;
+          pedra *= 1.0 - 0.28 * smoothstep( 0.52, 0.66, escorre ) * ( 1.0 - smoothstep( 0.45, 0.75, nl.y ) );
+          normalPena = normalize( mix( nf * sign( dot( nf, nl ) ), nl, 0.4 ) ) - mix( 0.8, 1.5, perto ) * g2.yzw - 1.7 * perto * g1.yzw;
+          // capim e terra juntam nos baixos e nas partes planas, com a beira roída pelo relevo da pedra
+          float capim = smoothstep( 0.02, 0.16, nl.y - 0.86 + ( mic.g - 0.5 ) * 0.5 + ( mac.g - 0.52 ) * 0.7 - 0.45 * relevo );
+          pedra = mix( pedra, mix( vec3( 0.24, 0.185, 0.085 ), vec3( 0.42, 0.33, 0.17 ), clamp( 0.5 + 2.2 * g1.x + mic.r - 0.5, 0.0, 1.0 ) ), capim );
+          diffuseColor.rgb *= pedra * mix( 0.55, 1.0, smoothstep( -0.2, 1.0, vAlt ) );`)
         // o grão e as fraturas também mexem na luz, senão a face grande fica lisa como papelão
         .replace('#include <normal_fragment_maps>', `
           normal = normalize( ( viewMatrix * vec4( normalPena, 0.0 ) ).xyz );`);
