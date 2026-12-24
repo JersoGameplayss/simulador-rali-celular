@@ -472,6 +472,24 @@ export class Estagio {
     }
     this.relevo = { x0: R.x0, z0: R.z0, passo: R.passo, nx: R.nx, nz: R.nz, dm };
     if (R.mata) this.relevo.mata = Uint8Array.from(atob(R.mata), (c) => c.charCodeAt(0));   // um bit por ponto da grade
+    if (R.fino) {
+      // grade fina (20 m) dos quadros perto da estrada: em cada linha a primeira altura e as diferenças até a última
+      const F = R.fino, lado = F.quadro * Math.round(R.passo / F.passo), bf = atob(F.d), por = lado + 1;
+      this.relevo.fino = { passo: F.passo, quadro: F.quadro, lado, blocos: F.blocos.map(([bx, bz], k) => {
+        const h = new Float32Array(por * por); let o = k * por * (lado + 2);
+        for (let l = 0; l < por; l++) {
+          let v = bf.charCodeAt(o) | (bf.charCodeAt(o + 1) << 8); if (v >= 32768) v -= 65536; o += 2;
+          h[l * por] = v * F.q;
+          for (let c = 1; c < por; c++) { const d = bf.charCodeAt(o++); v += d >= 128 ? d - 256 : d; h[l * por + c] = v * F.q; }
+        }
+        return { bx, bz, h };
+      }) };
+      // em que bloco fino cai cada quadro da grade (-1: nenhum)
+      const G = this.relevo.fino, qx = Math.ceil((R.nx - 1) / F.quadro), qz = Math.ceil((R.nz - 1) / F.quadro);
+      G.qx = qx; G.indice = new Int16Array(qx * qz).fill(-1);
+      G.blocos.forEach((b, k) => { G.indice[b.bz * qx + b.bx] = k; });
+    }
+    this.mar = D.mar || null;                            // cor do mar aberto, tirada da foto
     const acost = new Float64Array(n);
     for (let i = 0; i < n; i++) acost[i] = (T.vala ? 0.3 : this.laser ? 0.2 : 0.4) + (T.vala || this.laser ? 0.4 : 0.8) * (0.5 + 0.5 * ruido1(i / 60, 10));
     const zeros = () => new Float64Array(n);
@@ -550,7 +568,14 @@ export class Estagio {
     if (e <= ac) return yS;
     const ee = e - ac;
     const yc = this.py[i] + (this.py[j] - this.py[i]) * u;
-    const nat = yc + this._secao(s, lado, Math.abs(d));
+    let nat = yc + this._secao(s, lado, Math.abs(d));
+    if (this.relevo.fino && e > 22) {
+      // Longe da pista as seções têm um ponto a cada 15 a 25 m, e dois trechos vizinhos (ou a
+      // seção e o relevo ao redor) davam alturas diferentes para o mesmo lugar: sobrava parede
+      // na emenda. Ali passa a valer a grade de 20 m do laser, uma superfície só para todos.
+      const hr = this.alturaFina(this.px[i] + (this.px[j] - this.px[i]) * u - this.tz[i] * d, this.pz[i] + (this.pz[j] - this.pz[i]) * u + this.tx[i] * d);
+      if (hr === hr) nat += (hr - nat) * smoothstep(22, 50, e);
+    }
     let y = Math.min(yS + this.corte * ee, Math.max(yS - this.aterro * ee, nat));
     if (this.vala && !this.vala.medida) {
       const V = lado > 0 ? this.valaD : this.valaE, f = V[i] + (V[j] - V[i]) * u, L = this.vala.largura, e2 = ee - L;
@@ -566,7 +591,18 @@ export class Estagio {
     return y;
   }
 
-  /** Quantos metros para dentro da ponte está a posição s (0 fora dela). */
+  /** Altura do relevo de 20 m no ponto (x, z), pelos mesmos triângulos que o desenham; NaN fora dos quadros finos. */
+  alturaFina(x, z) {
+    const R = this.relevo, F = R.fino, L = F.lado, fx = (x - R.x0) / F.passo, fz = (z - R.z0) / F.passo;
+    const bx = Math.floor(fx / L), bz = Math.floor(fz / L);
+    if (bx < 0 || bz < 0 || bx >= F.qx) return NaN;
+    const k = F.indice[bz * F.qx + bx];
+    if (!(k >= 0)) return NaN;
+    const h = F.blocos[k].h, i = Math.min(L - 1, Math.floor(fx - bx * L)), j = Math.min(L - 1, Math.floor(fz - bz * L));
+    const u = fx - bx * L - i, v = fz - bz * L - j, a = j * (L + 1) + i;
+    return u + v <= 1 ? h[a] * (1 - u - v) + h[a + 1] * u + h[a + L + 1] * v : h[a + L + 2] * (u + v - 1) + h[a + L + 1] * (1 - u) + h[a + 1] * (1 - v);
+  }
+
   naPonte(s) {
     for (const [a, b] of this.pontes) if (s > a && s < b) return Math.min(s - a, b - s);
     return 0;
@@ -626,6 +662,16 @@ export class Estagio {
     if (a < 0 || b < 0 || a >= R.nx || b >= R.nz) return false;
     const k = b * R.nx + a;
     return ((R.mata[k >> 3] >> (k & 7)) & 1) === 1;
+  }
+
+  // O mesmo de 0 a 1, interpolado entre os pontos da grade: a borda da mata sem degraus
+  mataSuave(x, z) {
+    const R = this.relevo;
+    if (!R || !R.mata) return 1;
+    const fx = (x - R.x0) / R.passo, fz = (z - R.z0) / R.passo, a = Math.floor(fx), b = Math.floor(fz), u = fx - a, v = fz - b;
+    if (a < 0 || b < 0 || a >= R.nx - 1 || b >= R.nz - 1) return 0;
+    const bit = (k) => (R.mata[k >> 3] >> (k & 7)) & 1, k = b * R.nx + a;
+    return (bit(k) * (1 - u) + bit(k + 1) * u) * (1 - v) + (bit(k + R.nx) * (1 - u) + bit(k + R.nx + 1) * u) * v;
   }
 
   // Até onde o terreno do lado 'lado' da estação i pode ir (m do eixo) sem cobrir outro

@@ -52,7 +52,8 @@ A cena da garagem está em `js/garagem.js` e o mapa em `js/mapa.js`.
   - **Só curvas 4:** raio de 61 a 78 m.
   - **Alternando 3 e 4:** uma de cada; na metade repete uma, para a 3 passar para o outro lado.
 - **Nova Zelândia (cascalho), com relevo a laser de 1 m:**
-  - **Whaanga Coast**, 17,4 km pela Whaanga Road e vizinhas, ao sul de Raglan, de 9 a 240 m.
+  - **Whaanga Coast**, 17,4 km pela Whaanga Road e vizinhas, ao sul de Raglan, de 9 a 240 m,
+    entre o monte Karioi e o mar de Tasman.
   - **Motu**, 14,8 km da Motu Road (a estrada inteira tem 48 km), de 362 a 641 m.
 - **Estados Unidos: Pikes Peak 1987**, 19,6 km, de 2859 a 4289 m, com relevo a laser de 1 m.
   Hoje a estrada é de asfalto; aqui ela é de cascalho, como em 1987 (o asfalto veio entre 2002 e 2011).
@@ -102,6 +103,14 @@ O que cobre o chão também é do lugar, posto por `ferramentas/cobertura.py`:
   cabo de aço, guarda-corpo de ferro em X, vigas com treliça, guias de madeira e capim-dos-pampas nas pontas. Não deu para
   saber qual foto é de qual ponte, fora a segunda a partir de Copina (a de zarcão); a pintura das outras é escolhida.
   A fundura do arroio é inventada. As torres param o carro e quem sai de lado cai no arroio (o guarda-corpo é só desenho).
+- **Costa de Whaanga** (`ferramentas/relevo_laser.py`): o relevo ao redor (o Karioi, as falésias, as grotas e
+  a praia) é o do laser, numa grade de 60 m e, até 900 m da estrada, numa de 20 m que o jogo só desenha de
+  perto. As árvores também são as do laser (superfície menos chão): umas 33 mil copas, cada uma no lugar e
+  com a altura medida, mais juntas perto da pista. A espécie é escolhida pela altura e pelo lugar (mata
+  fechada, kānuka, feto arbóreo, árvore-repolho, linho), não é a de cada árvore. O mar tem a cor da foto do
+  Sentinel-2 e a linha da costa do laser; a espuma, a ondulação e o reflexo do céu são desenhados. O barro
+  ocre no pé dos barrancos e a rocha escura nas falésias seguem o que a foto aérea mostra, mas o lugar de
+  cada mancha é sorteado. O horizonte do lado do mar é só mar.
 - **Pedras soltas** (Pikes Peak e, menos, Grécia): as manchas de rocha são as que o satélite mostra
   (10 m). O tamanho e o lugar de cada pedra dentro da mancha são sorteados.
 - **Cor do chão:** foto do Sentinel-2 (10 m) por cima do relevo, com a textura dando só o grão.
@@ -127,12 +136,14 @@ Fontes e licenças:
   of Finland), pelo Paituli (CSC), CC BY 4.0.
 - Relevo a laser de Cwmbiga e Bidno: © Welsh Government, DataMapWales, Open Government Licence v3.0.
 - Relevo a laser de Whaanga e Motu: LINZ (Toitū Te Whenua) e os conselhos regionais da Nova
-  Zelândia, CC BY 4.0. De Pikes Peak: USGS 3DEP, domínio público.
-- Mata em volta de Ouninpohja, Whaanga, Motu e Pikes Peak: ESA WorldCover, via Overture Maps, CC BY 4.0.
-- Árvores: mapa de altura de copa v2, Meta e World Resources Institute, CC BY 4.0.
+  Zelândia, CC BY 4.0. Em Whaanga, também o relevo ao redor, a mata e as árvores (levantamento
+  Waikato 2021, modelos de chão e de superfície de 1 m). De Pikes Peak: USGS 3DEP, domínio público.
+- Mata em volta de Ouninpohja, Motu e Pikes Peak: ESA WorldCover, via Overture Maps, CC BY 4.0.
+- Árvores (menos as de Whaanga): mapa de altura de copa v2, Meta e World Resources Institute, CC BY 4.0.
 - Cor do chão e rocha à vista: contém dados Copernicus Sentinel-2 modificados (2023 e 2024).
 - Granito de El Cóndor: contornos traçados sobre Esri World Imagery (Esri, Maxar, Earthstar Geographics e
-  a comunidade GIS). A foto não faz parte do jogo.
+  a comunidade GIS). A foto não faz parte do jogo. Em Whaanga a mesma foto serviu só de referência para
+  conferir as cores e a posição das árvores.
 - Construções: Overture Maps (tema buildings), ODbL 1.0.
 
 Para montar de novo ou acrescentar outra estrada (Python com requests, numpy,
@@ -143,6 +154,7 @@ python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja cond
 python ferramentas/estagio_real.py --casas loutraki      # só refaz as construções
 python ferramentas/cobertura.py loutraki                  # árvores, pedras e foto do chão (depois do outro)
 python ferramentas/penas.py condor                        # granito da beira da estrada (por último)
+python ferramentas/relevo_laser.py whaanga                # costa: relevo ao redor, árvores e mar do laser (depois do cobertura.py)
 ```
 
 Na primeira vez baixa as estradas da área (uns 4 MB) e os quadrados do relevo

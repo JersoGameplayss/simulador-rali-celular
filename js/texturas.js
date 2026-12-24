@@ -1163,6 +1163,141 @@ export function texturasZelandia() {
   };
 }
 
+// ---------- Whaanga Coast: a mata nativa da encosta do Karioi, à beira do mar ----------
+// Copa de mata fechada (kohekohe, tawa, māhoe): um domo largo de bolos de folhas que desce
+// quase até o chão, escuro por baixo e com o alto aceso pelo sol. Na mata uma copa encosta
+// na outra, por isso o desenho ocupa a coluna toda.
+function copaNativa(ctx, x0, w, h, r, cor, claro = [1.5, 1.36, 1.08]) {
+  const cx = x0 + w / 2, N = 64, bolos = [];
+  tronco(ctx, cx, h, h * 0.6, w * 0.035, w * 0.016, '#3b332b');
+  for (let k = 0; k < N; k++) {
+    const t = k / (N - 1);                                  // 0 no pé, 1 no topo
+    const perfil = Math.pow(Math.sin(Math.PI * (0.22 + 0.72 * t)), 0.5) * Math.min(1, 0.45 + 5 * t);
+    bolos.push([cx + (r() - 0.5) * w * 0.74 * perfil, h * (0.9 - 0.79 * t) + (r() - 0.5) * h * 0.04, w * (0.085 + r() * 0.06), h * (0.042 + r() * 0.03), t]);
+  }
+  folhagem(ctx, r, bolos, cor, claro, 200);
+}
+
+// Bolos de folhas miúdas, de trás (embaixo) para a frente (em cima): cada bolo tem o miolo
+// fechado e escuro e as folhas soltas por cima, claras no alto; [x, y, raio x, raio y,
+// altura na copa de 0 a 1]
+function folhagem(ctx, r, bolos, cor, claro, pinceladas) {
+  bolos.sort((a, b) => b[1] - a[1]);
+  for (const [bx, by, rx, ry, t] of bolos) {
+    const tom = (0.6 + 0.5 * t) * (0.85 + r() * 0.3);
+    ctx.fillStyle = corRGBA(cor[0] * tom * 0.62, cor[1] * tom * 0.64, cor[2] * tom * 0.62);
+    ctx.beginPath(); ctx.ellipse(bx, by + ry * 0.1, rx * 0.84, ry * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+    for (let q = 0; q < pinceladas; q++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r()) * (0.9 + r() * 0.2);
+      const px = bx + Math.cos(a) * rx * d, py = by + Math.sin(a) * ry * d, alto = 0.5 - 0.5 * (py - by) / ry;
+      const luz = tom * (0.66 + 0.5 * alto - 0.12 * (px - bx) / rx) * (0.74 + 0.5 * r()), k = alto * alto * 0.5;
+      ctx.fillStyle = corRGBA(cor[0] * luz * (1 + (claro[0] - 1) * k), cor[1] * luz * (1 + (claro[1] - 1) * k), cor[2] * luz * (1 + (claro[2] - 1) * k), 0.97);
+      ctx.beginPath(); ctx.ellipse(px, py, 1.6 + r() * 2.2, 1 + r() * 1.4, r() * 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+// Kānuka e mānuka: vários caules finos, escuros e tortos, e a folhagem miúda,
+// verde-acinzentada, numa copa baixa e arredondada só no alto
+function kanuka(ctx, x0, w, h, r) {
+  const cx = x0 + w / 2, bolos = [];
+  ctx.lineCap = 'round';
+  for (let k = 0; k < 5; k++) {
+    const ex = cx + (k - 2) * w * 0.12 + (r() - 0.5) * w * 0.07, ey = h * (0.3 + r() * 0.12 + Math.abs(k - 2) * 0.03);
+    const mx = cx + (ex - cx) * 0.25 + (r() - 0.5) * w * 0.1, my = h * 0.64;
+    const grosso = 4.6 - Math.abs(k - 2) * 0.9, pe = cx + (k - 2) * w * 0.016;
+    ctx.strokeStyle = '#3a322b'; ctx.lineWidth = grosso;                 // casca cinza-parda, com o lado do sol mais claro
+    ctx.beginPath(); ctx.moveTo(pe, h); ctx.quadraticCurveTo(mx, my, ex, ey); ctx.stroke();
+    ctx.strokeStyle = 'rgba(126,112,96,0.55)'; ctx.lineWidth = grosso * 0.32;
+    ctx.beginPath(); ctx.moveTo(pe - grosso * 0.22, h); ctx.quadraticCurveTo(mx - grosso * 0.22, my, ex, ey); ctx.stroke();
+    ctx.strokeStyle = '#3a322b';
+    for (let g = 0; g < 3; g++) {                           // galhos que saem do caule para a copa
+      const t = 0.6 + r() * 0.3, gx = cx + (ex - cx) * t * t, gy = h + (ey - h) * t, lado = r() < 0.5 ? -1 : 1;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + lado * w * (0.05 + r() * 0.07), gy - h * (0.07 + r() * 0.07)); ctx.stroke();
+    }
+    for (let q = 0; q < 9; q++) {
+      const t = r(), abre = 1 - 0.55 * t;
+      bolos.push([ex + (r() - 0.5) * w * 0.34 * abre, ey + h * (0.12 - 0.3 * t) + (r() - 0.5) * h * 0.02, w * (0.075 + r() * 0.055), h * (0.032 + r() * 0.024), 0.3 + 0.7 * t]);
+    }
+  }
+  folhagem(ctx, r, bolos, [64, 78, 48], [1.42, 1.36, 1.2], 170);
+}
+
+// Tī kōuka (árvore-repolho): tronco cinza que se divide em poucos galhos, cada um com um
+// tufo redondo de folhas em espada; as folhas secas pendem por baixo do tufo
+function repolho(ctx, x0, w, h, r) {
+  const cx = x0 + w / 2, tufos = [];
+  ctx.lineCap = 'round';
+  const galho = (x, y, ang, comp, larg, nivel) => {
+    const ex = x + Math.cos(ang) * comp, ey = y + Math.sin(ang) * comp;
+    ctx.strokeStyle = '#6a6156'; ctx.lineWidth = larg;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.strokeStyle = 'rgba(40,34,28,0.5)'; ctx.lineWidth = larg * 0.35;
+    ctx.beginPath(); ctx.moveTo(x + larg * 0.3, y); ctx.lineTo(ex + larg * 0.3, ey); ctx.stroke();
+    if (nivel > 0) for (const s of [-1, 1]) galho(ex, ey, ang + s * (0.3 + r() * 0.3), comp * (0.42 + r() * 0.2), larg * 0.7, nivel - 1);
+    else tufos.push([ex, ey]);
+  };
+  galho(cx, h, -Math.PI / 2 + (r() - 0.5) * 0.08, h * 0.44, w * 0.062, 2);
+  tufos.sort((a, b) => b[1] - a[1]);
+  for (const [tx, ty] of tufos) {
+    const R = w * (0.19 + r() * 0.04);
+    for (let k = 0; k < 30; k++) {                           // saia de folhas secas
+      const a = Math.PI * (0.2 + 0.6 * r()), l = R * (0.45 + r() * 0.45);
+      ctx.strokeStyle = corRGBA(126 + r() * 34, 106 + r() * 26, 68 + r() * 14, 0.96); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + Math.cos(a) * l * 0.8, ty + Math.sin(a) * l); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgb(52,68,32)';
+    ctx.beginPath(); ctx.ellipse(tx, ty - R * 0.2, R * 0.42, R * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+    for (let k = 0; k < 150; k++) {                          // leque de folhas verdes
+      const a = -Math.PI / 2 + (r() - 0.5) * 4.6, l = R * (0.7 + r() * 0.4), v = 0.62 + r() * 0.6, cima = -Math.sin(a);
+      ctx.strokeStyle = corRGBA((84 + 40 * cima) * v, (108 + 36 * cima) * v, (44 + 14 * cima) * v, 0.97); ctx.lineWidth = 1.8 + r() * 1.2;
+      ctx.beginPath(); ctx.moveTo(tx, ty);
+      ctx.quadraticCurveTo(tx + Math.cos(a) * l * 0.6, ty + Math.sin(a) * l * 0.6 - l * 0.08, tx + Math.cos(a) * l, ty + Math.sin(a) * l + l * 0.14); ctx.stroke();
+    }
+  }
+}
+
+// Moita de harakeke (linho) com as hastes das flores, escuras, passando das folhas
+function linho(ctx, x0, w, h, r) {
+  espadas(ctx, x0, w, h, r);
+  ctx.lineCap = 'round';
+  for (let k = 0; k < 4; k++) {
+    const bx = x0 + w * (0.5 + (r() - 0.5) * 0.2), a = -Math.PI / 2 + (r() - 0.5) * 0.7, comp = h * (0.25 + r() * 0.1);
+    const ex = bx + Math.cos(a) * comp, ey = h + Math.sin(a) * comp;
+    ctx.strokeStyle = '#3a2d23'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(bx, h); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.lineWidth = 2.2;
+    for (let q = 0; q < 7; q++) {                            // cápsulas, alternadas dos dois lados
+      const t = 0.66 + q * 0.05, px = bx + (ex - bx) * t, py = h + (ey - h) * t, lado = q % 2 ? 1 : -1;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + lado * w * 0.022, py - h * 0.011); ctx.stroke();
+    }
+  }
+}
+
+// Atlas: 0 copa de mata fechada, 1 kānuka, 2 feto arbóreo, 3 árvore-repolho, 4 linho.
+// O pasto do fim do verão é mais palha que o do interior; o barranco é de barro ocre do
+// vulcão velho, e a estrada, de brita cinza com pó claro.
+export function texturasWhaanga() {
+  return {
+    grama: texGrama(512, { semente: 911, fundo: [110, 122, 62], secar: [36, 16, 4], terra: [124, 108, 70],
+      folhas: [[0.42, [70, 102, 36], [30, 38, 18], 0.7], [0.8, [120, 144, 60], [36, 28, 20], 0.6], [1, [176, 166, 104], [30, 24, 16], 0.5]] }),
+    terra: texTerra(512, { semente: 919, fundo: [154, 126, 88], pedras: 46,
+      cores: [[172, 146, 108], [132, 104, 74], [186, 162, 126], [158, 120, 82], [124, 116, 104]] }),
+    cascalho: texCascalho(512, { semente: 823, fundo: [168, 158, 138], pedras: [3, 5.4, 9], quantas: [0.9, 0.72, 0.36],
+      cores: [[180, 176, 166], [150, 148, 142], [126, 124, 120], [170, 160, 142], [194, 188, 176], [140, 134, 122], [206, 200, 188], [158, 146, 124]] }),
+    arvores: atlas(384, 512, [
+      (c, x, w, h) => copaNativa(c, x, w, h, rngDe(929), [52, 76, 38]),
+      (c, x, w, h) => kanuka(c, x, w, h, rngDe(937)),
+      (c, x, w, h) => fetoArboreo(c, x, w, h, rngDe(839)),
+      (c, x, w, h) => repolho(c, x, w, h, rngDe(941)),
+      (c, x, w, h) => linho(c, x, w, h, rngDe(857)),
+    ]),
+    capim: texCapim(256, 128, { semente: 947, seca: 0.42, secaBase: [156, 142, 84], secaPonta: [212, 198, 134], verde: [82, 110, 42], verdePonta: [146, 166, 78] }),
+    rocha: texRocha(256, { semente: 953, base: 104, liquen: 0.5, veio: 0.5 }),
+  };
+}
+
 // ---------- Montanhas Rochosas (Pikes Peak): granito rosado, abetos e tundra ----------
 // Atlas: 0 e 1 abeto-de-engelmann, 2 pinheiro, 3 abeto jovem, 4 arbusto baixo
 /**

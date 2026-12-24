@@ -1,0 +1,171 @@
+"""
+Relevo ao redor da estrada e árvores tirados do laser, no lugar do satélite de 30 m e do mapa
+mundial de copa:
+
+  python ferramentas/relevo_laser.py whaanga      (depois do estagio_real.py e do cobertura.py)
+
+O Copernicus de 30 m alisa as falésias e as grotas do litoral, e a altura dele não bate com a
+do laser na beira da faixa detalhada. Aqui a grade de 60 m do estágio é refeita com o modelo
+de 1 m do LINZ (lido nas visões reduzidas do próprio arquivo, de 8 e 16 m) e os quadros de
+960 m por onde a estrada passa ganham também uma grade de 20 m (`relevo.fino`), que o jogo
+só desenha de perto. O mar é o que o laser deixou sem altura ou abaixo de 0,3 m.
+
+Troca também `arvores` e `relevo.mata` pelos do laser (ver `copas`) e guarda `mar`: a cor do
+mar aberto, tirada da borda da foto do Sentinel-2, para o mar continuar além da foto.
+"""
+import base64, json, os, sys
+import numpy as np
+from scipy.ndimage import gaussian_filter, map_coordinates
+import concurrent.futures as cf
+from geo import HttpFile, Laser
+from estagio_real import ESTAGIOS, GEO, AQUI, Proj
+
+# levantamentos (o seguinte tapa os buracos do anterior), sistema de coordenadas e até que
+# distância da estrada (m) um quadro ganha a grade fina
+AREAS = {
+    'whaanga': dict(levs=['waikato/waikato_2021'], epsg=2193, perto=900),
+}
+FINO, QUADRO, Q = 20.0, 16, 0.5      # passo da grade fina (m), células de 60 m por quadro, degrau de altura (m)
+
+
+def _pagina(lev, cx, cy, k, tipo='dem'):
+    """Visão reduzida k (2**k m por ponto) de um quadrado de 4,8 x 7,2 km do LINZ; vazio onde não há arquivo.
+    tipo 'dem' é o chão, 'dsm' a superfície com as copas e os telhados."""
+    import requests, tifffile
+    L = Laser.__new__(Laser); L.pais = 'nz'; url = L._url(lev, cx, cy).replace('/dem_1m/', f'/{tipo}_1m/')
+    pasta = os.path.join(GEO, 'laser_ov'); os.makedirs(pasta, exist_ok=True)
+    arq = os.path.join(pasta, f"{url.split('/')[-1]}_{lev.replace('/', '_')}_{k}{'' if tipo == 'dem' else '_' + tipo}.npy")
+    if os.path.exists(arq): return np.load(arq)
+    s = requests.Session(); r = s.head(url, timeout=60)
+    if r.status_code in (403, 404): a = np.zeros((0, 0), np.float32)
+    else:
+        t = tifffile.TiffFile(HttpFile(url, s, int(r.headers['Content-Length']), bloco=1 << 20))
+        a = t.pages[k].asarray().astype(np.float32); a[a < -500] = np.nan
+    np.save(arq, a); return a
+
+
+def mosaico(x0, y0, x1, y1, k, levs, tipo='dem'):
+    """Alturas na grade de 2**k m que cobre a caixa (NZTM): (H, leste do canto, norte do canto, passo); linha 0 ao norte."""
+    p = 2 ** k; cxa, cxb = int((x0 - 988000) // 4800), int((x1 - 988000) // 4800)
+    cya, cyb = int((6342000 - y1) // 7200), int((6342000 - y0) // 7200)
+    M = np.full(((cyb - cya + 1) * 7200 // p, (cxb - cxa + 1) * 4800 // p), np.nan, np.float32)
+    T = [(cx, cy) for cx in range(cxa, cxb + 1) for cy in range(cya, cyb + 1)]
+    for lev in levs:
+        with cf.ThreadPoolExecutor(4) as ex: R = list(ex.map(lambda q: _pagina(lev, q[0], q[1], k, tipo), T))
+        for (cx, cy), a in zip(T, R):
+            if a.size == 0: continue
+            v = M[(cy - cya) * 7200 // p:, (cx - cxa) * 4800 // p:][:a.shape[0], :a.shape[1]]; m = np.isnan(v); v[m] = a[m]
+    return M, 988000 + cxa * 4800, 6342000 - cya * 7200, p
+
+
+def amostrar(M, xe, yn, p, E, N, sigma):
+    """Altura alisada (sigma em pontos da grade) nos pontos (E, N) e a fração de terra em volta de cada um."""
+    ok = ~np.isnan(M); peso = gaussian_filter(ok.astype(np.float32), sigma)
+    H = gaussian_filter(np.where(ok, M, 0), sigma) / np.maximum(peso, 1e-6)
+    c = [(yn - N) / p - 0.5, (E - xe) / p - 0.5]
+    return map_coordinates(H, c, order=1, mode='nearest'), map_coordinates(peso, c, order=1, mode='nearest')
+
+
+def copas(D, A, nztm, E, N):
+    """As árvores a até 125 m da estrada e a máscara de mata, da altura de copa medida pelo laser
+    (superfície menos chão, na visão de 2 m): onde a copa fecha fica uma árvore a cada poucos
+    metros, no ponto mais alto de cada pedaço, com a altura que tem; no pasto, cada árvore
+    solta no lugar. Bem mais fiel que o mapa mundial de copa, que na mata nativa quase não
+    separa uma copa da outra."""
+    from scipy.ndimage import distance_transform_edt, uniform_filter
+    from scipy.spatial import cKDTree
+    from cobertura import empacotar, LADO
+    px, pz, larg = (np.array(D[k]) for k in ('px', 'pz', 'larg')); R = D['relevo']
+    e, n = nztm(px, pz); caixa = (e.min() - LADO - 80, n.min() - LADO - 80, e.max() + LADO + 80, n.max() + LADO + 80)
+    chao, xe, yn, p = mosaico(*caixa, 1, A['levs']); topo = mosaico(*caixa, 1, A['levs'], 'dsm')[0]
+    H = np.nan_to_num(topo - chao, nan=0.0).clip(0, 60); G = gaussian_filter(H, 0.7)
+    # distância de cada ponto ao eixo da estrada (m) e a estação mais próxima
+    li, co = np.round((yn - n) / p - 0.5).astype(int), np.round((e - xe) / p - 0.5).astype(int)
+    fora = np.ones(H.shape, bool); fora[li, co] = False; qual = np.zeros(H.shape, np.int32); qual[li, co] = np.arange(len(px))
+    dist, (il, ic) = distance_transform_edt(fora, return_indices=True); dist *= p; perto = qual[il, ic]
+    # do ponto da grade para o jogo: ajuste de segundo grau, que nesta área erra centímetros
+    k = np.linspace(0, len(px) - 1, 400).astype(int); base = lambda a, b: np.stack([a, b, a * b, a * a, b * b, np.ones_like(a)], 1)
+    M, *_ = np.linalg.lstsq(base(e[k] - xe, yn - n[k]), np.stack([px[k], pz[k]], 1), rcond=None)
+    X, Z, V, I = [], [], [], []
+    for d0, d1, esp in ((0, 14, 5.0), (14, 40, 7.0), (40, 80, 9.0), (80, LADO, 11.5)):   # mais ralas longe da pista: de lá as copas se tapam
+        l, c = np.nonzero((dist >= d0) & (dist < d1) & (G > 1.6)); g = G[l, c]; cel = max(1, int(round(esp / p)))
+        # o ponto mais alto de cada quadrado de 'esp' m
+        q = (l // cel).astype(np.int64) * 100000 + c // cel; o = np.lexsort((-g, q)); o = o[np.r_[True, np.diff(q[o]) != 0]]
+        l, c, g = l[o], c[o], g[o]; xz = base((c + 0.5) * p, (l + 0.5) * p) @ M
+        # dois vizinhos de quadrado colados: fica o mais alto
+        o = np.argsort(-g); t = cKDTree(xz[o]); fica = np.ones(len(o), bool)
+        for a, b in sorted(t.query_pairs(0.55 * esp)): fica[b] &= not fica[a]
+        o = o[fica]; i = perto[l[o], c[o]]; d = np.hypot(xz[o, 0] - px[i], xz[o, 1] - pz[i])
+        ok = (d > larg[i] / 2 + 1.4 + np.minimum(g[o], 8) * 0.12) & (i > 1) & (i < len(px) - 2); o = o[ok]
+        X.append(xz[o, 0]); Z.append(xz[o, 1]); V.append(np.maximum(g[o], H[l[o], c[o]]) * 1.05); I.append(perto[l[o], c[o]])
+    X, Z, V, I = map(np.concatenate, (X, Z, V, I)); D['arvores'] = empacotar(X, Z, V, 0.2, np.argsort(I, kind='stable'))
+    # mata: copa de mais de 2,5 m em pelo menos um terço da célula
+    cob = uniform_filter((H > 2.5).astype(np.float32), int(R['passo'] / p))
+    mata = map_coordinates(cob, [(yn - N) / p - 0.5, (E - xe) / p - 0.5], order=1, cval=0) > 0.33
+    R['mata'] = base64.b64encode(np.packbits(mata.ravel(), bitorder='little').tobytes()).decode('ascii')
+    return len(X), float(np.median(V[V > 2.4])), float(mata.mean())
+
+
+def fazer(ident):
+    from pyproj import Transformer
+    cfg, A = ESTAGIOS[ident], AREAS[ident]; proj = Proj(*cfg['centro'])
+    caminho = os.path.join(AQUI, '..', 'dados', 'estagios', f'{ident}.json')
+    D = json.load(open(caminho, encoding='utf-8')); R = D['relevo']; y0 = -D['nivel_mar']
+    e0, n0 = proj.xy(*D['origem_latlon']); T = Transformer.from_crs(4326, A['epsg'], always_xy=True)
+    def nztm(x, z):
+        la, lo = proj.ll(np.asarray(x) + float(e0), float(n0) - np.asarray(z)); return T.transform(lo, la)
+    nx, nz, P = R['nx'], R['nz'], R['passo']
+    x = R['x0'] + P * np.arange(nx); z = R['z0'] + P * np.arange(nz); GX, GZ = np.meshgrid(x, z); E, N = nztm(GX, GZ)
+    caixa = (E.min() - 200, N.min() - 200, E.max() + 200, N.max() + 200)
+
+    # ---- grade de 60 m ----
+    antes = np.frombuffer(base64.b64decode(R['dm']), '<i2').reshape(nz, nx) / 10 + y0
+    H, w = amostrar(*mosaico(*caixa, 4, A['levs']), E, N, 1.2)
+    agua = (w < 0.5) | (H < 0.3)
+    sem = (w < 0.02) & (antes > 1.0)          # terra que o laser não cobriu: fica o que havia
+    H = np.where(sem, antes, np.where(agua, -3.0, np.maximum(H, 0.7)))
+    R['dm'] = base64.b64encode(np.clip(np.round((H - y0) * 10), -32000, 32000).astype('<i2').tobytes()).decode('ascii')
+    dif = (H - antes)[~agua & (antes > 1.0)]
+
+    # ---- grade de 20 m nos quadros perto da estrada ----
+    from scipy.spatial import cKDTree
+    px, pz = np.array(D['px']), np.array(D['pz']); estrada = cKDTree(np.stack([px[::5], pz[::5]], 1))
+    Hf, wf = None, None; blocos, dados = [], []
+    M3 = mosaico(*caixa, 3, A['levs']); r = int(P / FINO); lado = QUADRO * r
+    for bz in range(0, (nz - 1) // QUADRO):
+        for bx in range(0, (nx - 1) // QUADRO):
+            xa, za = x[bx * QUADRO], z[bz * QUADRO]; L = QUADRO * P
+            q = np.stack(np.meshgrid(np.linspace(xa, xa + L, 9), np.linspace(za, za + L, 9)), -1).reshape(-1, 2)
+            if estrada.query(q)[0].min() > A['perto']: continue
+            fx, fz = np.meshgrid(xa + FINO * np.arange(lado + 1), za + FINO * np.arange(lado + 1)); e, n = nztm(fx, fz)
+            h, wq = amostrar(*M3, e, n, 0.9)
+            h = np.where((wq < 0.5) | (h < 0.3), -3.0, np.maximum(h, 0.7))
+            if (h < 0).all(): continue
+            v = np.round((h - y0) / Q).astype(int); d = np.diff(v, axis=1)
+            if np.abs(d).max() > 127:   # degrau maior que 63 m em 20 m: não acontece, mas não pode estourar
+                d = np.clip(d, -127, 127); v = np.concatenate([v[:, :1], v[:, :1] + np.cumsum(d, 1)], 1)
+            blocos.append([bx, bz]); dados.append(b''.join(v[l, :1].astype('<i2').tobytes() + d[l].astype('i1').tobytes() for l in range(lado + 1)))
+    R['fino'] = {'passo': FINO, 'quadro': QUADRO, 'q': Q, 'blocos': blocos, 'd': base64.b64encode(b''.join(dados)).decode('ascii')}
+
+    # ---- cor do mar aberto ----
+    jpg = os.path.join(AQUI, '..', 'dados', 'estagios', f'{ident}.jpg'); D.pop('mar', None)
+    if os.path.exists(jpg) and D.get('satelite'):
+        from PIL import Image
+        S = D['satelite']; im = np.asarray(Image.open(jpg).convert('RGB'), np.float32) / 255
+        li, co = np.clip(((GZ - S['z0']) / S['h'] * im.shape[0]).astype(int), 0, im.shape[0] - 1), np.clip(((GX - S['x0']) / S['w'] * im.shape[1]).astype(int), 0, im.shape[1] - 1)
+        from scipy.ndimage import distance_transform_edt
+        longe = agua & (distance_transform_edt(agua) * P > 2500)      # a mais de 2,5 km da costa
+        if longe.sum() > 50: D['mar'] = {'fundo': [round(float(c), 3) for c in np.median(im[li[longe], co[longe]], 0)]}
+    na, alt, fm = copas(D, A, nztm, E, N)
+    fonte = ' Relevo ao redor e árvores: laser do LINZ (CC BY 4.0).'
+    D['fonte'] = D['fonte'].replace(' Relevo ao redor: laser do LINZ (CC BY 4.0).', '').replace(' Árvores: mapa de altura de copa v2, Meta e World Resources Institute (CC BY 4.0).', '')
+    if fonte not in D['fonte']: D['fonte'] += fonte
+    cor = ' Cor do chão: contém dados Copernicus Sentinel-2.'
+    while D['fonte'].count(cor) > 1: D['fonte'] = D['fonte'].replace(cor, '', 1)
+    with open(caminho, 'w', encoding='utf-8') as g: json.dump(D, g, ensure_ascii=False, separators=(',', ':'))
+    print(f"{ident}: grade de {P:.0f} m com {100 * agua.mean():.0f}% de mar, {sem.sum()} pontos sem laser, diferença para a grade que havia: média {dif.mean():+.1f} m "
+          f"(desvio {dif.std():.1f} m); {len(blocos)} quadros de {FINO:.0f} m ({sum(map(len, dados)) // 1024} KB); mar {D.get('mar')}; {na} árvores (as de mais de 2,4 m: mediana {alt:.1f} m), mata em {100 * fm:.0f}% da grade; json {os.path.getsize(caminho) // 1024} KB")
+
+
+if __name__ == '__main__':
+    for ident in sys.argv[1:] or AREAS: fazer(ident)

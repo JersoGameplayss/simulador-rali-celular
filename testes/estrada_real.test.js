@@ -202,6 +202,40 @@ test('Gales e Finlândia: a valeta medida pelo laser está lá, e a mata do mapa
   }
 });
 
+test('Whaanga: costa do laser, com a grade de 20 m colada na de 60 m, o mar a oeste e a mata no lugar', async () => {
+  const sup = await ler('dados/superficies.json'), D = await ler('dados/estagios/whaanga.json');
+  const est = new Estagio(0, sup, { real: D }), R = est.relevo, F = R.fino, mar = est.nivelMar;
+  assert.ok(F && F.passo === 20 && F.blocos.length > 30 && F.blocos.length < 60, `${F?.blocos.length} quadros finos`);
+  assert.ok(D.visual === 'whaanga' && est.mar.fundo.every((c) => c > 0 && c < 0.5), 'cor do mar aberto');
+  // a grade fina cobre a estrada toda e, nos pontos que divide com a de 60 m, as duas quase concordam
+  for (let i = est.inicio; i < est.fim; i += 50) assert.ok(!Number.isNaN(est.alturaFina(est.px[i], est.pz[i])), `sem grade fina em ${i}`);
+  let soma = 0, n = 0, pior = 0;
+  const r = Math.round(R.passo / F.passo);
+  for (const b of F.blocos) for (let l = 0; l <= F.quadro; l++) for (let c = 0; c <= F.quadro; c++) {
+    const y60 = R.dm[(b.bz * F.quadro + l) * R.nx + b.bx * F.quadro + c] / 10, y20 = b.h[l * r * (F.lado + 1) + c * r];
+    if (y60 <= mar + 0.5 || y20 <= mar + 0.5) continue;
+    soma += Math.abs(y60 - y20); n++; pior = Math.max(pior, Math.abs(y60 - y20));
+  }
+  assert.ok(n > 5000 && soma / n < 3 && pior < 30, `diferença média ${soma / n} m, pior ${pior} m`);
+  // longe da pista a faixa detalhada segue a grade fina: não sobra parede na emenda
+  let emenda = 0;
+  for (let i = est.inicio; i < est.fim; i += 41) for (const d of [-110, -70, 70, 110]) {
+    const p = est.pontoCentral(i, d);
+    emenda = Math.max(emenda, Math.abs(est.alturaSD(i, 0, d, false) - est.alturaFina(p.x, p.z)));
+  }
+  assert.ok(emenda < 0.5, `emenda de ${emenda} m entre a faixa e o relevo`);
+  // o mar de Tasman fica a oeste: 2 km para lá do meio do percurso é água, para o outro lado é o Karioi
+  const m = Math.round((est.inicio + est.fim) / 2), h = (x, z) => R.dm[Math.round((z - R.z0) / R.passo) * R.nx + Math.round((x - R.x0) / R.passo)] / 10;
+  assert.ok(h(est.px[m] - 2000, est.pz[m]) <= mar + 0.5, 'devia ser mar a oeste');
+  assert.ok(h(est.px[m] + 2500, est.pz[m]) > est.py[m] + 100, 'devia ser o monte a leste');
+  // árvores do laser: muitas, a maioria em mata fechada, de altura plausível
+  let naMata = 0, alt = 0;
+  for (let q = 0; q < est.arvores.n; q++) { alt += est.arvores.v[q]; if (est.naMata(est.arvores.x[q], est.arvores.z[q])) naMata++; }
+  assert.ok(est.arvores.n > 30000 && est.arvores.n < 60000, `${est.arvores.n} árvores`);
+  assert.ok(naMata / est.arvores.n > 0.6 && alt / est.arvores.n > 5 && alt / est.arvores.n < 14, `${naMata / est.arvores.n} na mata, média ${alt / est.arvores.n} m`);
+  for (const [x, z] of [[est.px[m], est.pz[m]], [est.px[m] - 3000, est.pz[m]]]) { const v = est.mataSuave(x, z); assert.ok(v >= 0 && v <= 1); }
+});
+
 test('Grécia gerada: só terra, uns 4,6 km, e o piloto automático termina sem sair da estrada', async () => {
   const sup = await ler('dados/superficies.json');
   for (const semente of [2, 7]) {

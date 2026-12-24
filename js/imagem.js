@@ -34,6 +34,11 @@ const VISUAL = {
   zelandia: { horizonte: 0xcddbe4, zenite: 0x4a87c6, neblina: [90, 450], real: [300, 7000], ceu: 0xe6eef4, chao: 0x5a5a3e, hemi: 1.35, sol: 0xfff3dc,
     solI: 1.7, foto: 1.4, longe: 0x64783f, poeira: 0xc9bda2, poeiraOp: 0.42, montanhas: [[150, 170, 182], [112, 136, 130], [84, 108, 72]], seco: [1.2, 1.06, 0.82],
     longeTinta: [0.44, 0.54, 0.44] },
+  // Whaanga Coast: a mesma estação, na costa oeste: o mar de Tasman de um lado, sem serra
+  // desenhada no horizonte (o Karioi e os morros são os do relevo), ar limpo até bem longe
+  whaanga: { horizonte: 0xcddbe4, zenite: 0x4a87c6, neblina: [90, 450], real: [400, 8200], ceu: 0xe6eef4, chao: 0x5a5a3e, hemi: 1.35, sol: 0xfff3dc,
+    solI: 1.7, foto: 1.4, longe: 0x64783f, poeira: 0xc9bda2, poeiraOp: 0.42, montanhas: false, seco: [1.13, 1.05, 0.84],
+    longeTinta: [0.44, 0.54, 0.44], costa: true },
   // Pikes Peak: ar fino da montanha, céu fundo, sol duro
   pikes: { horizonte: 0xc7d9ea, zenite: 0x2a66b4, neblina: [95, 470], real: [500, 9000], ceu: 0xdfe9f6, chao: 0x6e5a4a, hemi: 1.1, sol: 0xfff4e2,
     solI: 2.1, foto: 1.05, rocha: [1.3, 1.1, 0.97], longe: 0x7a7258, poeira: 0xd2b498, poeiraOp: 0.6, montanhas: [[156, 176, 200], [122, 136, 146], [92, 98, 84]], seco: [1.08, 0.98, 0.86],
@@ -42,7 +47,7 @@ const VISUAL = {
   condor: { horizonte: 0xcbd7e2, zenite: 0x3f7cc4, neblina: [95, 470], real: [450, 9000], ceu: 0xe4ebf3, chao: 0x6e5a44, hemi: 1.15, sol: 0xffeed2,
     solI: 2.15, foto: 1.25, rocha: [1, 0.97, 0.9], longe: 0x85785a, poeira: 0xcfae90, poeiraOp: 0.65, montanhas: [[138, 156, 180], [112, 128, 144], [104, 108, 98]], serra: true, seco: [1.05, 1.0, 0.9] },
 };
-const TEXTURAS = { condor: 'texturasCondor', gales: 'texturasGales', finlandia: 'texturasGales', zelandia: 'texturasZelandia', pikes: 'texturasPikes' };
+const TEXTURAS = { condor: 'texturasCondor', gales: 'texturasGales', finlandia: 'texturasGales', zelandia: 'texturasZelandia', whaanga: 'texturasWhaanga', pikes: 'texturasPikes' };
 const PASSO = 2;          // metros entre seções da malha da estrada
 const OFS_GRECIA = [0, 0.5, 1.0, 1.6, 2.3, 3.1, 4.1, 5.4, 7, 9.5, 13, 19, 28, 42];
 const OFS_REAL = [...OFS_GRECIA, 62, 90, 125];
@@ -72,7 +77,7 @@ function copaDeLonge(est, x, z) {
 }
 // Até onde (m) cada tipo de instância é desenhado: além disso fica menor que um pixel
 // ou some na neblina (a 10 m do chão uma pedra de 20 cm já não aparece a 150 m)
-const ALCANCE = { arvore: 1500, arvoreGales: 800, samambaia: 350, arbusto: 600, sombra: 160, capim: 160, pedrinha: 140, pedra: 500, faixa: 2500 };
+const ALCANCE = { arvore: 1500, arvoreGales: 800, samambaia: 350, arbusto: 600, sombra: 160, capim: 160, pedrinha: 140, pedra: 500, faixa: 2500, relevoFino: 1600 };
 
 // Cor média de uma textura desenhada em canvas, em luz linear
 function corMedia(t) {
@@ -243,13 +248,26 @@ export class Imagem {
         #endif`);
     };
     terreno.customProgramCacheKey = () => 'terreno-mistura';
+    // árvores e capim com luz de verdade (normais de cone nas árvores), as duas faces na
+    // própria malha para a normal não virar do avesso atrás. Dos dois planos cruzados, o que
+    // fica quase de perfil para a câmera estreita até sumir: de perfil ele era uma tira
+    // escura em pé no meio da copa.
+    const arvore = new THREE.MeshLambertMaterial({ map: T.arvores, alphaTest: 0.42 });
+    arvore.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec3 nPlano = abs( position.x ) > abs( position.z ) ? vec3( 0.0, 0.0, 1.0 ) : vec3( 1.0, 0.0, 0.0 );
+          vec2 nMundo = normalize( ( mat3( modelMatrix ) * ( mat3( instanceMatrix ) * nPlano ) ).xz );
+          vec2 ver = cameraPosition.xz - ( modelMatrix * instanceMatrix * vec4( 0.0, position.y, 0.0, 1.0 ) ).xz;
+          transformed.xz *= smoothstep( 0.12, 0.45, abs( dot( nMundo, ver / max( length( ver ), 0.001 ) ) ) );
+        #endif`);
+    };
+    arvore.customProgramCacheKey = () => 'arvore-perfil';
     return {
       terreno,
       asfalto: new THREE.MeshLambertMaterial({ map: T.asfalto, normalMap: T.asfalto.normal, normalScale: new THREE.Vector2(0.9, 0.9), vertexColors: true }),
       cascalho: new THREE.MeshLambertMaterial({ map: T.cascalho, normalMap: T.cascalho.normal, normalScale: new THREE.Vector2(1.1, 1.1), vertexColors: true }),
-      // árvores e capim com luz de verdade (normais de cone nas árvores), as duas
-      // faces na própria malha para a normal não virar do avesso atrás
-      arvore: new THREE.MeshLambertMaterial({ map: T.arvores, alphaTest: 0.42 }),
+      arvore,
       capim: new THREE.MeshLambertMaterial({ map: T.capim, alphaTest: 0.4 }),
       pedra: new THREE.MeshLambertMaterial({ map: T.rocha, vertexColors: true }),
       pena: this._materialPena(),
@@ -274,13 +292,15 @@ export class Imagem {
     const cupula = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
     cupula.renderOrder = -3;
     g.add(cupula);
-    const tm = TX.texMontanhas(1024, 256, V.horizonte, V.montanhas, V.serra);
-    tm.repeat.set(3, 1);
-    const anel = new THREE.Mesh(new THREE.CylinderGeometry(440, 440, 80, 48, 1, true),
-      new THREE.MeshBasicMaterial({ map: tm, transparent: true, premultipliedAlpha: true, side: THREE.BackSide, fog: false, depthWrite: false }));
-    anel.position.y = 14; // de 26 m abaixo a 54 m acima dos olhos
-    anel.renderOrder = -2;
-    g.add(anel);
+    if (V.montanhas !== false) {     // na costa não há serra no horizonte: é o mar
+      const tm = TX.texMontanhas(1024, 256, V.horizonte, V.montanhas, V.serra);
+      tm.repeat.set(3, 1);
+      const anel = new THREE.Mesh(new THREE.CylinderGeometry(440, 440, 80, 48, 1, true),
+        new THREE.MeshBasicMaterial({ map: tm, transparent: true, premultipliedAlpha: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+      anel.position.y = 14; // de 26 m abaixo a 54 m acima dos olhos
+      anel.renderOrder = -2;
+      g.add(anel);
+    }
     // nuvens: planos virados para o centro, juntados por textura (3 chamadas de desenho)
     const r = sorteio(7), N = V.nuvens || { cor: 0xffffff, op: 0.9, quantas: 6 };
     [5, 9, 14].forEach((semente, t) => {
@@ -349,7 +369,7 @@ export class Imagem {
       this.estagioGrupo.traverse((o) => { o.geometry?.dispose(); o.userData.textura?.dispose(); });
     }
     this.aplicarTema(est.visual || est.tema);
-    this.est = est;
+    this.est = est; this.marMesh = null;
     this._carregarFoto(est);
     this._dica.i = 0;
     const g = new THREE.Group();
@@ -368,6 +388,21 @@ export class Imagem {
       raioMin[i] = k > 1e-6 ? 1 / k : 1e6;
     }
     this.raioMin = raioMin;
+    // Largura da faixa de terreno de cada lado: por dentro das curvas ela para antes do centro
+    // da curva, e entre dois trechos vizinhos para no meio do caminho. A largura muda aos poucos
+    // de uma seção para a outra (1 m por metro de estrada): com o salto de 125 m para uns 10 m
+    // na entrada de uma curva fechada, a malha esticava uma cortina de triângulos em pé.
+    const limLado = [new Float32Array(est.n), new Float32Array(est.n)];
+    for (let i = 0; i < est.n; i++) {
+      const dentro = Math.max(est.larg[i] / 2 + 3, raioMin[i] * 0.85), k = est.kap[i];
+      limLado[0][i] = Math.min(k < 0 ? dentro : 400, est.folgaLado(i, -1));
+      limLado[1][i] = Math.min(k > 0 ? dentro : 400, est.folgaLado(i, 1));
+    }
+    for (const L of limLado) {
+      for (let i = 1; i < est.n; i++) L[i] = Math.min(L[i], L[i - 1] + 1);
+      for (let i = est.n - 2; i >= 0; i--) L[i] = Math.min(L[i], L[i + 1] + 1);
+    }
+    this.limLado = limLado;
 
     let yMin = Infinity;
     for (let i = 0; i < est.n; i++) yMin = Math.min(yMin, est.py[i]);
@@ -417,6 +452,7 @@ export class Imagem {
       }
     }
     if (est.real) for (const m of this._relevo(est, perto)) g.add(m);
+    this.chaoLonge.visible = !this.marMesh;    // o mar de verdade já vai até o horizonte
     g.add(this._faixaCentral(est));
     g.add(this._marcos(est));
     for (const m of this._vegetacao(est)) g.add(m);
@@ -446,8 +482,7 @@ export class Imagem {
         OFS = [0, a, a + 0.25 * L, a + 0.5 * L, a + 0.75 * L, a + L, a + L + 0.8, a + L + 1.8, a + L + 3.2, ...OFS_REAL.slice(9)];
       }
       const lado = (sinal) => {
-        const dentro = (sinal > 0 && k > 0) || (sinal < 0 && k < 0);
-        const lim = Math.min(dentro ? limDentro : 1e9, est.folgaLado(i, sinal));
+        const lim = this.limLado[sinal > 0 ? 1 : 0][i];
         return OFS.map((o) => [sinal * Math.min(hw + o, Math.max(lim, hw + 0.6)), o === 0 ? 'borda' : 'encosta']);
       };
       const meio = [[-hw, 'pista'], [-hw / 2, 'pista'], [0, 'pista'], [hw / 2, 'pista'], [hw, 'pista']];
@@ -487,7 +522,8 @@ export class Imagem {
   }
 
   _terreno(est, lista) {
-    const pos = [], cor = [], uv = [], mis = [], idx = [], fora = [];
+    const pos = [], cor = [], uv = [], mis = [], idx = [], fora = [], semFoto = [];   // semFoto: quanto da cor da foto sai (barranco de barro)
+    const costa = !!VISUAL[this.temaAtual].costa;
     let nPorLinha = 0;
     for (let a = 0; a < lista.length; a++) {
       const i = Math.min(lista[a], est.n - 2);
@@ -501,7 +537,7 @@ export class Imagem {
         const y = est.alturaSD(i, 0, d, false);
         const x = x0 - tz * d, z = z0 + tx * d;
         pos.push(x, y, z);
-        fora.push(Math.abs(d) - hw);
+        fora.push(Math.abs(d) - hw); semFoto.push(0);
         uv.push(x / 4.5, z / 4.5);
         const e = Math.abs(d) - hw;
         const n1 = ruido2(x / 9, z / 9, 3), n2 = ruido2(x / 2.5, z / 2.5, 4);
@@ -529,11 +565,27 @@ export class Imagem {
           let c = [1, 1, 1];
           t = 1;
           if (ee <= 0.05) m = 0.95;                                                              // beira: cascalho solto
-          else if (enc > 0.25 && ee < W + 0.4) { m = pikes ? 0.95 : 0.68 + 0.5 * n1 + 0.2 * n2; t = pikes ? 0.95 : 0.98; }   // barranco: granito, ou barro com capim
-          else if (enc < -0.25 && ee < W && pikes) m = 0.8 + 0.2 * n1;                            // aterro: pedra solta
+          else if (enc > 0.25 && ee < W + 0.4) {                                                  // barranco
+            if (pikes) { m = 0.95; t = 0.95; }                                                    // granito
+            else if (costa) {
+              // barro ocre do vulcão velho, com veios de rocha escura e capim que desce do alto
+              // (o corte fresco é o pé do barranco; mais acima o capim já tomou conta)
+              const pedra = smoothstep(0.15, 0.55, ruido2(x / 17, z / 17, 61));
+              const topo = Math.max(smoothstep(0.5, 1, ee / (W + 0.4)), smoothstep(0.9, 3.4, ee + 1.5 * ruido2(x / 23, z / 23, 62)));
+              m = clamp(0.9 + 0.2 * n1 - 0.95 * topo * (0.8 + 0.4 * n2), 0, 1);
+              c = [1.04 - 0.24 * pedra, 0.98 - 0.18 * pedra, 0.9 - 0.1 * pedra];
+              semFoto[semFoto.length - 1] = 0.85 * (1 - topo);
+            } else { m = 0.68 + 0.5 * n1 + 0.2 * n2; t = 0.98; }                                  // barro com capim
+          } else if (enc < -0.25 && ee < W && pikes) m = 0.8 + 0.2 * n1;                          // aterro: pedra solta
           else if (pikes) m = (y > est.linhaArvores ? 0.34 : 0.42) + 0.4 * n1 + 0.15 * n2;
           else m = 0.03 + 0.12 * n1 + 0.3 * Math.max(0, 1 - ee / 1.5);
-          if (mata && ee > 1.5) {                                                                // chão de mata, na sombra
+          if (mata && ee > 1.5 && costa) {
+            // mata nativa: rente à estrada, folhas secas e sombra; mais para dentro o que se vê
+            // entre as árvores é copa, verde-escura como na foto
+            const f = smoothstep(1.5, 5, ee) * smoothstep(0.3, 0.7, est.mataSuave(x, z));
+            m += 0.22 * f * (1 - smoothstep(3, 10, ee));
+            c = [c[0] * (1 - 0.36 * f), c[1] * (1 - 0.2 * f), c[2] * (1 - 0.3 * f)];
+          } else if (mata && ee > 1.5) {                                                         // chão de mata, na sombra
             const f = smoothstep(1.5, 5, ee) * (1 - smoothstep(35, 90, e));
             m += 0.35 * f; c = pikes ? [1 - 0.28 * f, 1 - 0.32 * f, 1 - 0.34 * f] : [1 - 0.45 * f, 1 - 0.42 * f, 1 - 0.46 * f];
           }
@@ -581,7 +633,7 @@ export class Imagem {
         for (let c = 0; c < 3; c++) cor[3 * q + c] *= 1 + (TINTA[c] - 1) * f;
       }
     }
-    const foto = fora.map((e) => (est.satelite ? 0.4 * smoothstep(0.3, 2.5, e) + 0.35 * smoothstep(2.5, 9, e) + 0.21 * smoothstep(9, 40, e) : 0));
+    const foto = fora.map((e, q) => (est.satelite ? (0.4 * smoothstep(0.3, 2.5, e) + 0.35 * smoothstep(2.5, 9, e) + 0.21 * smoothstep(9, 40, e)) * (1 - semFoto[q]) : 0));
     const L = (nPorLinha - 5) / 2;   // pontos de cada lado (os 5 do meio são a pista)
     for (let a = 0; a < lista.length - 1; a++) {
       for (let j = 0; j < nPorLinha - 1; j++) {
@@ -1073,16 +1125,20 @@ export class Imagem {
       if (ad < est.larg[i] / 2 + margem || ad > Math.min(dentro ? this.raioMin[i] * 0.85 : 1e9, est.folgaLado(i, lado), 124)) continue;
       if (est.pertoDeOutroTrecho(x, z, i, d, margem) || this._pertoDeCasa(est, x, z, 0.5)) continue;
       const h = (e) => est.alturaSD(i, u, d + e, false);
-      fn(x, h(0) - 0.004 * ad, z, P.v[q], Math.abs(h(0.7) - h(-0.7)) / 1.4);
+      fn(x, h(0) - 0.004 * ad, z, P.v[q], Math.abs(h(0.7) - h(-0.7)) / 1.4, ad - est.larg[i] / 2, i);
     }
   }
 
   // As árvores do mapa, cada uma no seu lugar e com a sua altura; `especie` escolhe
-  // [coluna do atlas, escala, raio da sombra] pela altura
+  // [coluna do atlas, escala, raio da sombra] pela altura (e, se quiser, pelo lugar e pela
+  // distância à beira da estrada)
   _plantar(est, r, esp, especie) {
-    this._noChao(est, est.arvores, 1.2, (x, y, z, h) => {
-      const [e, escala, raio] = especie(h);
-      esp[e].push([x, y, z, escala, r() * Math.PI, r(), raio]);
+    this._noChao(est, est.arvores, 1.2, (x, y, z, h, incl, fora, i) => {
+      const [e, escala, raio] = especie(h, x, z, fora);
+      // perto da estrada os dois planos da árvore ficam a 45 graus dela: quem vem pela pista
+      // nunca vê um deles de perfil, como uma tira em pé
+      const giro = fora < 40 ? Math.PI / 4 - Math.atan2(est.tz[i], est.tx[i]) + (r() - 0.5) * 0.5 : r() * Math.PI;
+      esp[e].push([x, y, z, escala, giro, r(), raio]);
     });
     this._mataDeLonge(est, r, esp, especie);
   }
@@ -1113,8 +1169,9 @@ export class Imagem {
         for (let j = Math.max(0, i - 100); j <= Math.min(est.n - 1, i + 100); j += 10) d2 = Math.min(d2, (x - est.px[j]) ** 2 + (z - est.pz[j]) ** 2);
         if (d2 < 128 * 128) continue;
         const fx = (x - x0) / passo, fz = (z - z0) / passo, ga = Math.floor(fx), gb = Math.floor(fz), s = fx - ga, t = fz - gb, c = gb * nx + ga;
-        const y = (s + t <= 1 ? dm[c] * (1 - s - t) + dm[c + 1] * s + dm[c + nx] * t : dm[c + nx + 1] * (s + t - 1) + dm[c + nx] * (1 - s) + dm[c + 1] * (1 - t)) / 10;
-        const [e, escala] = especie(media * (0.8 + r() * 0.5));
+        const yf = R.fino ? est.alturaFina(x, z) : NaN;      // onde há a grade fina, é nela que a árvore pisa
+        const y = Number.isNaN(yf) ? (s + t <= 1 ? dm[c] * (1 - s - t) + dm[c + 1] * s + dm[c + nx] * t : dm[c + nx + 1] * (s + t - 1) + dm[c + nx] * (1 - s) + dm[c + 1] * (1 - t)) / 10 : yf;
+        const [e, escala] = especie(media * (0.8 + r() * 0.5), x, z, 999);
         esp[e].push([x, y - 0.8, z, escala * 1.35, r() * Math.PI, r(), 0]);
       }
     }
@@ -1296,7 +1353,7 @@ export class Imagem {
   // mata nativa fechada com fetos arbóreos na beira, moitas e pasto fora dela. Pikes Peak:
   // abetos até a linha das árvores (cada vez menores) e daí para cima só capim e granito.
   _vegetacaoMapa(est) {
-    const r = sorteio(est.semente * 31 + 17), pikes = this.temaAtual === 'pikes', VG = est.vegetacao;
+    const r = sorteio(est.semente * 31 + 17), pikes = this.temaAtual === 'pikes', costa = !!VISUAL[this.temaAtual].costa, VG = est.vegetacao;
     const esp = [[], [], [], [], []], capim = [], pedras = [];
     const doMapa = est.arvores ? esp.slice(0, 4) : [];   // estas vêm do mapa de copa, não do sorteio
     const fMa = VG.mata ?? 1, fFe = VG.fetos ?? 0, fCa = VG.capim ?? 1, fPe = VG.pedras ?? 0.6;
@@ -1354,8 +1411,27 @@ export class Imagem {
         if (r() < 0.1) add(pedras, hw - 0.15 - r() * 0.7, -0.3, 0.03 + r() * 0.04, r());
       }
     }
-    if (est.arvores) this._plantar(est, r, esp, (h) => {
+    if (est.arvores) this._plantar(est, r, esp, (h, x, z, fora) => {
       if (pikes) return h < 4 ? [3, h * 1.15, h * 0.28] : [r() < 0.45 ? 0 : r() < 0.75 ? 1 : 2, h * 1.15, h * 0.2];
+      if (costa) {
+        // Mata da costa: copas largas, que encostam umas nas outras. Kānuka nas baixas e na
+        // beira da estrada (a copa dela fica no alto dos caules e não tapa a pista), mata
+        // fechada nas altas, fetos arbóreos e, mais no pasto, uma árvore-repolho. Dentro da
+        // mata não vai sombra no pé: o chão ali já é escuro.
+        const mata = est.naMata(x, z), sombra = mata ? 0 : 1;
+        if (h < 2.4) return [4, Math.min(h, 1.8) * 4, h * 0.6 * sombra];
+        if (h < 7 && r() < 0.16 * fFe) return [2, Math.min(h * 1.25, (fora + 1.3) * 3), h * 0.3 * sombra];
+        if (h < 9 && r() < (mata ? 0.03 : 0.14)) return [3, Math.max(h, 4.5) * 1.1, h * 0.12];
+        // a copa que desce até o chão não pode entrar na pista: rente à estrada vai a kānuka,
+        // e a baixa encolhe até caber
+        let escala = Math.max(h, 3.6) * 1.12, e = h < 5 + r() * 5 ? 1 : 0;
+        if (fora < 0.45 * escala + 0.3) {
+          // (na beira da mata alta, metade são árvores menores, de copa cheia, na frente das grandes)
+          if (r() < 0.5 && fora > 1.6) { e = 0; escala = (fora + 0.3) * 2.2; } else e = 1;
+        }
+        if (e === 1 && escala < 8) escala = Math.min(escala, (fora + 1) * 2.4);
+        return [e, escala, h * 0.34 * sombra];
+      }
       if (h < 2.4) return [4, Math.min(h, 1.8) * 4, h * 0.6];
       if (h < 7 && r() < 0.2 * fFe) return [2, h * 1.25, h * 0.3];
       return [r() < 0.05 ? 3 : r() < 0.58 ? 0 : 1, h * 1.08, h * 0.25];
@@ -1369,7 +1445,7 @@ export class Imagem {
     };
     esp.forEach((lista, e) => {
       if (!lista.length) return;
-      const larg = pikes ? (e === 4 ? 0.5 : 0.42) : [0.62, 0.56, 0.62, 0.46, 0.5][e];
+      const larg = pikes ? (e === 4 ? 0.5 : 0.42) : (costa ? [0.9, 0.82, 0.66, 0.6, 0.6] : [0.62, 0.56, 0.62, 0.46, 0.5])[e];
       malhas.push(...this._instancias(planosCruzados(larg, 1, e / 5 + 0.001, (e + 1) / 5 - 0.001, true), this.mat.arvore, lista,
         e === 4 ? ALCANCE.samambaia : ALCANCE.arvoreGales, poe(e === 4 ? 0.05 : 0.25)));
       for (const [x, y, z, , , q, raio] of lista) if (raio && (e !== 4 || q < 0.3)) pes.push([x, y, z, raio]);
@@ -1453,103 +1529,286 @@ export class Imagem {
   // metros, por baixo do terreno detalhado da faixa; usa o mesmo material do terreno.
   _relevo(est, perto) {
     const R = est.relevo, { nx, nz, passo, x0, z0, dm } = R;
-    const mar = est.nivelMar;
+    const mar = est.nivelMar, V = VISUAL[this.temaAtual], costa = !!V.costa;
     const Y = new Float32Array(nx * nz), agua = new Uint8Array(nx * nz);
     for (let k = 0; k < nx * nz; k++) {
       Y[k] = dm[k] / 10;
       if (Y[k] <= mar + 0.5) { agua[k] = 1; Y[k] = mar - 1.5; }
     }
-    // A grade tem 60 m: nos grampos e nos cortes do morro um triângulo dela passaria
-    // por cima da estrada. Cada vértice do terreno detalhado e da pista empurra para
-    // baixo os três vértices do triângulo da grade em que cai, o mínimo para ficar
-    // 1,5 m abaixo dele (como só desce, uma passada basta). Longe da estrada o relevo
-    // fica como o mapa.
-    for (const P of perto) {
-      for (let q = 0; q < P.length; q += 3) {
-        const fx = (P[q] - x0) / passo, fz = (P[q + 2] - z0) / passo;
-        const gx = Math.floor(fx), gz = Math.floor(fz);
-        if (gx < 0 || gz < 0 || gx >= nx - 1 || gz >= nz - 1) continue;
-        const u = fx - gx, v = fz - gz, a = gz * nx + gx;
-        // triângulos (a, c, b) e (b, c, d), divididos pela diagonal b-c
-        let k0, k1, k2, w0, w1, w2;
-        if (u + v <= 1) { k0 = a; k1 = a + 1; k2 = a + nx; w0 = 1 - u - v; w1 = u; w2 = v; }
-        else { k0 = a + nx + 1; k1 = a + nx; k2 = a + 1; w0 = u + v - 1; w1 = 1 - u; w2 = 1 - v; }
-        const exc = w0 * Y[k0] + w1 * Y[k1] + w2 * Y[k2] - (P[q + 1] - 1.5);
-        if (exc <= 0) continue;
-        const f = exc / (w0 * w0 + w1 * w1 + w2 * w2);
-        Y[k0] -= f * w0; Y[k1] -= f * w1; Y[k2] -= f * w2;
+    // Grade fina (20 m) dos quadros por onde a estrada passa, guardada numa grade só para os
+    // quadros vizinhos dividirem os pontos da beira (NaN onde não há quadro fino)
+    const F = R.fino, Q = F ? F.quadro : 0, r = F ? Math.round(passo / F.passo) : 1, pf = passo / r;
+    const fnx = (nx - 1) * r + 1, fnz = (nz - 1) * r + 1, qnx = F ? Math.ceil((nx - 1) / Q) : 0;
+    const YF = F ? new Float32Array(fnx * fnz).fill(NaN) : null, comFino = new Uint8Array(F ? qnx * Math.ceil((nz - 1) / Q) : 0);
+    if (F) for (const b of F.blocos) {
+      comFino[b.bz * qnx + b.bx] = 1;
+      for (let l = 0; l <= F.lado; l++) for (let c = 0; c <= F.lado; c++) {
+        const h = b.h[l * (F.lado + 1) + c];
+        YF[(b.bz * F.lado + l) * fnx + b.bx * F.lado + c] = h <= mar + 0.5 ? mar - 1.5 : h;
       }
     }
-    const pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2);
-    const cor = new Float32Array(nx * nz * 3), mis = new Float32Array(nx * nz), foto = new Float32Array(nx * nz).fill(est.satelite ? 0.96 : 0);
-    const TINTA = VISUAL[this.temaAtual].longeTinta || (est.tema === 'gales' ? TINTA_ABETO : TINTA_FLORESTA);
+    // Cor de um ponto do relevo (antes de a estrada empurrar a grade para baixo, para a
+    // inclinação ser a do morro): pasto e tundra lisos, pedra ou barro onde é íngreme
+    const TINTA = V.longeTinta || (est.tema === 'gales' ? TINTA_ABETO : TINTA_FLORESTA), pikes = this.temaAtual === 'pikes';
+    const pinta = (x, z, alt, incl, cor, mis, foto, k) => {
+      const n1 = ruido2(x / 700, z / 700, 21), n2 = ruido2(x / 180, z / 180, 22);
+      let m = clamp(0.25 + 0.3 * n1 + 0.15 * n2, 0, 1), ft = est.satelite ? 0.96 : 0, c0 = 1, c1 = 1, c2 = 1;
+      if (est.laser) m = clamp((pikes ? 0.4 : 0.06) + 0.25 * n1 + 0.12 * n2 + (pikes ? 0.7 : 0.5) * smoothstep(pikes ? 0.45 : 0.7, pikes ? 0.8 : 1.2, incl), 0, 1);
+      if (costa) {
+        // falésia: rocha vulcânica escura e barro (a foto ali vem borrada de sombra e espuma);
+        // rente ao mar, a areia preta e a pedra molhada da maré
+        const rocha = smoothstep(0.8, 1.35, incl) * (0.75 + 0.25 * n2), praia = 1 - smoothstep(1.2, 4.5, alt - mar);
+        m = clamp(m + 0.6 * rocha + 0.9 * praia, 0, 1); ft *= 1 - 0.5 * rocha;
+        c0 = 1 - 0.34 * rocha; c1 = 1 - 0.4 * rocha; c2 = 1 - 0.43 * rocha;
+      }
+      const v = 0.9 + 0.08 * n2, f = copaDeLonge(est, x, z);
+      cor[3 * k] = v * c0 * (1 + (TINTA[0] - 1) * f);
+      cor[3 * k + 1] = v * c1 * (1 + 0.03 * n1) * (1 + (TINTA[1] - 1) * f);
+      cor[3 * k + 2] = v * c2 * 0.96 * (1 + (TINTA[2] - 1) * f);
+      mis[k] = m; foto[k] = ft;
+    };
+    const pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), nor = new Float32Array(nx * nz * 3);
+    const cor = new Float32Array(nx * nz * 3), mis = new Float32Array(nx * nz), foto = new Float32Array(nx * nz);
     for (let gz = 0; gz < nz; gz++) {
       for (let gx = 0; gx < nx; gx++) {
-        const k = gz * nx + gx, x = x0 + gx * passo, z = z0 + gz * passo, y = Y[k];
-        pos[3 * k] = x; pos[3 * k + 1] = y; pos[3 * k + 2] = z;
+        const k = gz * nx + gx, x = x0 + gx * passo, z = z0 + gz * passo;
+        const a = Math.max(0, gx - 1), b = Math.min(nx - 1, gx + 1), c = Math.max(0, gz - 1), d = Math.min(nz - 1, gz + 1);
+        const incl = Math.hypot((dm[gz * nx + b] - dm[gz * nx + a]) / (b - a), (dm[d * nx + gx] - dm[c * nx + gx]) / (d - c)) / 10 / passo;
+        pinta(x, z, dm[k] / 10, incl, cor, mis, foto, k);
+      }
+    }
+    // os quadros finos: cor de cada ponto, com a inclinação medida na própria grade fina
+    const quadros = F ? F.blocos.map((b) => {
+      const L = F.lado + 1, q = { ...b, cor: new Float32Array(L * L * 3), mis: new Float32Array(L * L), foto: new Float32Array(L * L) };
+      for (let l = 0; l < L; l++) for (let c = 0; c < L; c++) {
+        const i = b.bx * F.lado + c, j = b.bz * F.lado + l, h = (ii, jj) => { const v = YF[clamp(jj, 0, fnz - 1) * fnx + clamp(ii, 0, fnx - 1)]; return Number.isNaN(v) ? YF[j * fnx + i] : v; };
+        const incl = Math.hypot(h(i + 1, j) - h(i - 1, j), h(i, j + 1) - h(i, j - 1)) / (2 * pf);
+        pinta(x0 + i * pf, z0 + j * pf, YF[j * fnx + i], incl, q.cor, q.mis, q.foto, l * L + c);
+      }
+      return q;
+    }) : [];
+    // A grade tem 60 m (20 m nos quadros finos): nos grampos e nos cortes do morro um
+    // triângulo dela passaria por cima da estrada. Cada vértice do terreno detalhado e da
+    // pista empurra para baixo os três vértices do triângulo da grade em que cai, o mínimo
+    // para ficar 1,5 m abaixo dele (como só desce, uma passada basta). Longe da estrada o
+    // relevo fica como o mapa.
+    const empurra = (G, gnx, gnz, p) => {
+      for (const P of perto) {
+        for (let q = 0; q < P.length; q += 3) {
+          const fx = (P[q] - x0) / p, fz = (P[q + 2] - z0) / p;
+          const gx = Math.floor(fx), gz = Math.floor(fz);
+          if (gx < 0 || gz < 0 || gx >= gnx - 1 || gz >= gnz - 1) continue;
+          const u = fx - gx, v = fz - gz, a = gz * gnx + gx;
+          // triângulos (a, c, b) e (b, c, d), divididos pela diagonal b-c
+          let k0, k1, k2, w0, w1, w2;
+          if (u + v <= 1) { k0 = a; k1 = a + 1; k2 = a + gnx; w0 = 1 - u - v; w1 = u; w2 = v; }
+          else { k0 = a + gnx + 1; k1 = a + gnx; k2 = a + 1; w0 = u + v - 1; w1 = 1 - u; w2 = 1 - v; }
+          const exc = w0 * G[k0] + w1 * G[k1] + w2 * G[k2] - (P[q + 1] - 1.5);
+          if (!(exc > 0)) continue;       // também pula onde não há grade fina (NaN)
+          const f = exc / (w0 * w0 + w1 * w1 + w2 * w2);
+          G[k0] -= f * w0; G[k1] -= f * w1; G[k2] -= f * w2;
+        }
+      }
+    };
+    empurra(Y, nx, nz, passo);
+    if (F) empurra(YF, fnx, fnz, pf);
+    // posição e normal (pela diferença das alturas vizinhas, igual nos dois lados de cada emenda)
+    const normal = (G, gnx, gnz, p, i, j, out, o) => {
+      const h0 = G[j * gnx + i], h = (ii, jj) => { const v = ii < 0 || jj < 0 || ii >= gnx || jj >= gnz ? NaN : G[jj * gnx + ii]; return Number.isNaN(v) ? h0 : v; };
+      const dx = h(i + 1, j) - h(i - 1, j), dz = h(i, j + 1) - h(i, j - 1), l = Math.hypot(dx, 2 * p, dz);
+      out[o] = -dx / l; out[o + 1] = 2 * p / l; out[o + 2] = -dz / l;
+    };
+    for (let gz = 0; gz < nz; gz++) {
+      for (let gx = 0; gx < nx; gx++) {
+        const k = gz * nx + gx, x = x0 + gx * passo, z = z0 + gz * passo;
+        pos[3 * k] = x; pos[3 * k + 1] = Y[k]; pos[3 * k + 2] = z;
         uv[2 * k] = x / 4.5; uv[2 * k + 1] = z / 4.5;
-        const n1 = ruido2(x / 700, z / 700, 21), n2 = ruido2(x / 180, z / 180, 22);
-        mis[k] = clamp(0.25 + 0.3 * n1 + 0.15 * n2, 0, 1);
-        if (est.laser) {
-          // pasto e tundra lisos, pedra ou barro à vista onde o morro é íngreme
-          const a = Math.max(0, gx - 1), b = Math.min(nx - 1, gx + 1), c = Math.max(0, gz - 1), d = Math.min(nz - 1, gz + 1);
-          const incl = Math.hypot((dm[gz * nx + b] - dm[gz * nx + a]) / (b - a), (dm[d * nx + gx] - dm[c * nx + gx]) / (d - c)) / 10 / passo;
-          const pikes = this.temaAtual === 'pikes';
-          mis[k] = clamp((pikes ? 0.4 : 0.06) + 0.25 * n1 + 0.12 * n2 + (pikes ? 0.7 : 0.5) * smoothstep(pikes ? 0.45 : 0.7, pikes ? 0.8 : 1.2, incl), 0, 1);
-        }
-        const v = 0.9 + 0.08 * n2;
-        const f = copaDeLonge(est, x, z);
-        cor[3 * k] = v * (1 + (TINTA[0] - 1) * f);
-        cor[3 * k + 1] = v * (1 + 0.03 * n1) * (1 + (TINTA[1] - 1) * f);
-        cor[3 * k + 2] = v * 0.96 * (1 + (TINTA[2] - 1) * f);
+        normal(Y, nx, nz, passo, gx, gz, nor, 3 * k);
       }
     }
-    const idx = [], idxMar = [];
-    for (let gz = 0; gz < nz - 1; gz++) {
-      for (let gx = 0; gx < nx - 1; gx++) {
-        const a = gz * nx + gx, b = a + 1, c = a + nx, d = c + 1;
-        if (agua[a] && agua[b] && agua[c] && agua[d]) idxMar.push(a, c, b, b, c, d);
-        else idx.push(a, c, b, b, c, d);
-      }
-    }
+    const A = { position: [pos, 3], color: [cor, 3], uv: [uv, 2], mistura: [mis, 1], foto: [foto, 1], normal: [nor, 3] };
+    for (const k of Object.keys(A)) A[k] = new THREE.BufferAttribute(...A[k]);
     const malhas = [];
-    // em pedaços, para a câmera desenhar só o que vê
-    const PED = 48;
-    for (let bz = 0; bz < nz - 1; bz += PED) {
-      for (let bx = 0; bx < nx - 1; bx += PED) {
-        const sel = [];
-        for (let gz = bz; gz < Math.min(nz - 1, bz + PED); gz++) {
-          for (let gx = bx; gx < Math.min(nx - 1, bx + PED); gx++) {
-            const a = gz * nx + gx, b = a + 1, c = a + nx, d = c + 1;
-            if (!(agua[a] && agua[b] && agua[c] && agua[d])) sel.push(a, c, b, b, c, d);
-          }
+    // malha de um retângulo de células da grade de 60 m (as que não são só mar), com a esfera
+    // de recorte dela (a geometria divide os pontos da grade inteira com as outras)
+    const pedaco = (ax, az, bx, bz, pula) => {
+      const sel = []; let lo = Infinity, hi = -Infinity;
+      for (let gz = az; gz < bz; gz++) {
+        for (let gx = ax; gx < bx; gx++) {
+          if (pula && pula(gx, gz)) continue;
+          const a = gz * nx + gx, b = a + 1, c = a + nx, d = c + 1;
+          if (agua[a] && agua[b] && agua[c] && agua[d]) continue;
+          sel.push(a, c, b, b, c, d);
+          lo = Math.min(lo, Y[a], Y[b], Y[c], Y[d]); hi = Math.max(hi, Y[a], Y[b], Y[c], Y[d]);
         }
-        if (!sel.length) continue;
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        geo.setAttribute('color', new THREE.BufferAttribute(cor, 3));
-        geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-        geo.setAttribute('mistura', new THREE.BufferAttribute(mis, 1));
-        geo.setAttribute('foto', new THREE.BufferAttribute(foto, 1));
-        geo.setIndex(sel);
-        geo.computeVertexNormals();
-        geo.computeBoundingSphere();
-        const m = new THREE.Mesh(geo, this.mat.terreno);
-        m.name = 'relevo';
-        m.layers.set(1);            // morros de longe: fora dos retrovisores (é a malha mais pesada)
-        malhas.push(m);
       }
-    }
-    if (idxMar.length) {
+      if (!sel.length) return null;
       const geo = new THREE.BufferGeometry();
-      const pm = Float32Array.from(pos);
-      for (let k = 0; k < nx * nz; k++) pm[3 * k + 1] = mar + 0.15;
-      geo.setAttribute('position', new THREE.BufferAttribute(pm, 3));
-      geo.setIndex(idxMar);
-      geo.computeVertexNormals();
-      malhas.push(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: COR_MAR })));
+      for (const k of Object.keys(A)) geo.setAttribute(k, A[k]);
+      geo.setIndex(sel);
+      const cx = x0 + (ax + bx) / 2 * passo, cz = z0 + (az + bz) / 2 * passo;
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, (lo + hi) / 2, cz), Math.hypot((bx - ax) * passo, hi - lo, (bz - az) * passo) / 2 + 1);
+      const m = new THREE.Mesh(geo, this.mat.terreno);
+      m.name = 'relevo';
+      m.layers.set(1);            // morros de longe: fora dos retrovisores (é a malha mais pesada)
+      malhas.push(m);
+      return m;
+    };
+    // em pedaços, para a câmera desenhar só o que vê; os quadros finos ficam de fora
+    const PED = 48, noFino = (gx, gz) => F && comFino[Math.floor(gz / Q) * qnx + Math.floor(gx / Q)];
+    for (let bz = 0; bz < nz - 1; bz += PED) {
+      for (let bx = 0; bx < nx - 1; bx += PED) pedaco(bx, bz, Math.min(nx - 1, bx + PED), Math.min(nz - 1, bz + PED), noFino);
+    }
+    // quadro fino: de perto a grade de 20 m, com uma saia na beira para tapar a fresta com o
+    // vizinho de 60 m; de longe o mesmo quadro na grade de 60 m
+    for (const q of quadros) {
+      const L = F.lado + 1, n = L * L, i0 = q.bx * F.lado, j0 = q.bz * F.lado;
+      const beira = []; for (let c = 0; c < L; c++) beira.push(c); for (let l = 1; l < L; l++) beira.push(l * L + L - 1);
+      for (let c = L - 2; c >= 0; c--) beira.push((L - 1) * L + c); for (let l = L - 2; l > 0; l--) beira.push(l * L);
+      const nb = beira.length, P = new Float32Array((n + nb) * 3), N = new Float32Array((n + nb) * 3), U = new Float32Array((n + nb) * 2);
+      const C = new Float32Array((n + nb) * 3), M = new Float32Array(n + nb), Ft = new Float32Array(n + nb);
+      let lo = Infinity, hi = -Infinity;
+      for (let l = 0; l < L; l++) for (let c = 0; c < L; c++) {
+        const k = l * L + c, x = x0 + (i0 + c) * pf, z = z0 + (j0 + l) * pf, y = YF[(j0 + l) * fnx + i0 + c];
+        P[3 * k] = x; P[3 * k + 1] = y; P[3 * k + 2] = z; U[2 * k] = x / 4.5; U[2 * k + 1] = z / 4.5;
+        normal(YF, fnx, fnz, pf, i0 + c, j0 + l, N, 3 * k);
+        lo = Math.min(lo, y); hi = Math.max(hi, y);
+      }
+      C.set(q.cor); M.set(q.mis); Ft.set(q.foto);
+      const idx = [];
+      for (let l = 0; l < L - 1; l++) for (let c = 0; c < L - 1; c++) {
+        const a = l * L + c, b = a + 1, c2 = a + L, d = c2 + 1;
+        if (P[3 * a + 1] < mar && P[3 * b + 1] < mar && P[3 * c2 + 1] < mar && P[3 * d + 1] < mar) continue;
+        idx.push(a, c2, b, b, c2, d);
+      }
+      if (!idx.length) continue;
+      beira.forEach((k, e) => {
+        const o = n + e;
+        P[3 * o] = P[3 * k]; P[3 * o + 1] = P[3 * k + 1] - 22; P[3 * o + 2] = P[3 * k + 2];
+        for (let c = 0; c < 3; c++) { N[3 * o + c] = N[3 * k + c]; C[3 * o + c] = C[3 * k + c]; }
+        U[2 * o] = U[2 * k]; U[2 * o + 1] = U[2 * k + 1] + 3; M[o] = M[k]; Ft[o] = Ft[k];
+        const k2 = beira[(e + 1) % nb], o2 = n + (e + 1) % nb;
+        if (P[3 * k + 1] > mar || P[3 * k2 + 1] > mar) idx.push(k, o, k2, k2, o, o2);
+      });
+      const geo = new THREE.BufferGeometry();
+      for (const [nome, arr, t] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3], ['mistura', M, 1], ['foto', Ft, 1]]) geo.setAttribute(nome, new THREE.BufferAttribute(arr, t));
+      geo.setIndex(idx);
+      const lado = F.lado * pf;
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + i0 * pf + lado / 2, (lo + hi) / 2, z0 + j0 * pf + lado / 2), Math.hypot(lado, hi - lo, lado) / 2 + 1);
+      const m = new THREE.Mesh(geo, this.mat.terreno);
+      m.name = 'relevo'; m.layers.set(1);
+      m.userData.alcance = ALCANCE.relevoFino;
+      m.userData.gemeo = pedaco(q.bx * Q, q.bz * Q, Math.min(nx - 1, (q.bx + 1) * Q), Math.min(nz - 1, (q.bz + 1) * Q));
+      if (m.userData.gemeo) m.userData.gemeo.visible = false;
+      malhas.push(m);
+    }
+    if (costa) malhas.push(this._mar(est, agua, YF, fnx, fnz, pf));
+    else {
+      const idxMar = [];
+      for (let gz = 0; gz < nz - 1; gz++) {
+        for (let gx = 0; gx < nx - 1; gx++) {
+          const a = gz * nx + gx, b = a + 1, c = a + nx, d = c + 1;
+          if (agua[a] && agua[b] && agua[c] && agua[d]) idxMar.push(a, c, b, b, c, d);
+        }
+      }
+      if (idxMar.length) {
+        const geo = new THREE.BufferGeometry();
+        const pm = Float32Array.from(pos);
+        for (let k = 0; k < nx * nz; k++) pm[3 * k + 1] = mar + 0.15;
+        geo.setAttribute('position', new THREE.BufferAttribute(pm, 3));
+        geo.setIndex(idxMar);
+        geo.computeVertexNormals();
+        malhas.push(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: COR_MAR })));
+      }
     }
     return malhas;
+  }
+
+  // Mar de verdade: um plano só, que acompanha a câmera. A cor é a da foto do satélite (o
+  // verde leitoso da arrebentação, o azul fundo ao largo, as manchas de areia em suspensão) e,
+  // além da foto, a do mar aberto. Por cima, as linhas de espuma andando para a costa (pela
+  // distância até a terra, guardada numa textura pequena), a ondulação e o reflexo do céu,
+  // mais forte quanto mais rasante o olhar.
+  _mar(est, agua, YF, fnx, fnz, pf) {
+    const R = est.relevo, { nx, nz, passo, x0, z0 } = R, mar = est.nivelMar, V = VISUAL[this.temaAtual];
+    // distância de cada ponto de mar até a terra, na área dos quadros finos (2 m por degrau, até 510 m)
+    let a0 = fnx, a1 = 0, b0 = fnz, b1 = 0; const r = Math.round(passo / pf), folga = Math.round(700 / pf);
+    for (const b of R.fino.blocos) { a0 = Math.min(a0, b.bx * R.fino.lado); a1 = Math.max(a1, (b.bx + 1) * R.fino.lado); b0 = Math.min(b0, b.bz * R.fino.lado); b1 = Math.max(b1, (b.bz + 1) * R.fino.lado); }
+    a0 = Math.max(0, a0 - folga); b0 = Math.max(0, b0 - folga); a1 = Math.min(fnx - 1, a1 + folga); b1 = Math.min(fnz - 1, b1 + folga);
+    const w = a1 - a0 + 1, h = b1 - b0 + 1, D = new Float32Array(w * h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const v = YF[(b0 + j) * fnx + a0 + i];
+      const terra = Number.isNaN(v) ? !agua[Math.min(nz - 1, Math.round((b0 + j) / r)) * nx + Math.min(nx - 1, Math.round((a0 + i) / r))] : v > mar;
+      D[j * w + i] = terra ? 0 : 1e6;
+    }
+    const passa = (i, j, di, dj, c) => { const q = D[(j + dj) * w + i + di] + c; if (q < D[j * w + i]) D[j * w + i] = q; };
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      if (i > 0) passa(i, j, -1, 0, 1); if (j > 0) { passa(i, j, 0, -1, 1); if (i > 0) passa(i, j, -1, -1, 1.414); if (i < w - 1) passa(i, j, 1, -1, 1.414); }
+    }
+    for (let j = h - 1; j >= 0; j--) for (let i = w - 1; i >= 0; i--) {
+      if (i < w - 1) passa(i, j, 1, 0, 1); if (j < h - 1) { passa(i, j, 0, 1, 1); if (i < w - 1) passa(i, j, 1, 1, 1.414); if (i > 0) passa(i, j, -1, 1, 1.414); }
+    }
+    const tex = new THREE.DataTexture(Uint8Array.from(D, (d) => Math.min(255, d * pf / 2)), w, h, THREE.RedFormat);
+    tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
+    const U = this.uMar = {
+      mapaCosta: { value: tex }, areaCosta: { value: new THREE.Vector4(x0 + (a0 - 0.5) * pf, z0 + (b0 - 0.5) * pf, w * pf, h * pf) },
+      mapaRuido: { value: this.tex.macro }, tempo: { value: 0 },
+      corFundo: { value: new THREE.Color().setRGB(...(est.mar?.fundo || [0.09, 0.19, 0.26]), THREE.SRGBColorSpace) },
+      corCeu: { value: new THREE.Color(V.zenite).lerp(new THREE.Color(V.horizonte), 0.5) },
+    };
+    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, this.uFoto, U);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vMundo;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundo = ( modelMatrix * vec4( position, 1.0 ) ).xyz;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+          uniform sampler2D mapaFoto; uniform vec4 areaFoto; uniform float ganhoFoto;
+          uniform sampler2D mapaCosta; uniform vec4 areaCosta; uniform sampler2D mapaRuido;
+          uniform vec3 corFundo; uniform vec3 corCeu; uniform float tempo;
+          varying vec3 vMundo;`)
+        .replace('#include <map_fragment>', `
+          vec2 pm = vMundo.xz;
+          vec2 uvF = vec2( ( pm.x - areaFoto.x ) / areaFoto.z, ( pm.y - areaFoto.y ) / areaFoto.w );
+          // além da foto, para o lado do mar aberto, a cor do largo
+          float largo = ganhoFoto > 0.0 ? 1.0 - smoothstep( 0.0, 0.06, uvF.x ) : 1.0;
+          vec3 corAgua = mix( texture2D( mapaFoto, vec2( clamp( uvF.x, 0.002, 0.998 ), 1.0 - clamp( uvF.y, 0.002, 0.998 ) ) ).rgb, corFundo, largo );
+          // ondulação: duas escalas de ruído que derivam devagar
+          float nA = texture2D( mapaRuido, pm * 0.0013 + tempo * vec2( 0.0016, 0.0009 ) ).r;
+          float nB = texture2D( mapaRuido, pm * 0.0105 + tempo * vec2( -0.0048, 0.0031 ) ).g;
+          float nC = texture2D( mapaRuido, pm * 0.047 + tempo * vec2( 0.011, -0.017 ) ).b;
+          corAgua *= 0.86 + 0.2 * nA + 0.12 * nB;
+          // espuma: a faixa branca que lambe a costa e as linhas de onda que andam para ela
+          vec2 uvC = ( pm - areaCosta.xy ) / areaCosta.zw;
+          vec2 bc = min( uvC, 1.0 - uvC );
+          float naCosta = smoothstep( 0.0, 0.02, min( bc.x, bc.y ) );
+          float dist = texture2D( mapaCosta, clamp( uvC, 0.0, 1.0 ) ).r * 510.0;
+          float fase = fract( dist / 47.0 + tempo * 0.085 + nA * 2.2 );
+          float linha = smoothstep( 0.0, 0.04, fase ) * ( 1.0 - smoothstep( 0.06, 0.55, fase ) );
+          float zona = 1.0 - smoothstep( 25.0, 230.0, dist );
+          float rasgo = smoothstep( 0.32, 0.6, nB * 0.6 + nC * 0.5 );
+          float orla = 1.0 - smoothstep( 3.0, 15.0 + 9.0 * sin( tempo * 0.45 + nA * 14.0 ), dist );
+          float espuma = naCosta * clamp( linha * zona * rasgo * 0.85 + orla * ( 0.55 + 0.45 * nC ), 0.0, 1.0 );
+          corAgua = mix( corAgua * max( ganhoFoto, 1.0 ), vec3( 0.9, 0.93, 0.92 ), espuma );
+          // reflexo do céu: quase nada olhando de cima, forte olhando rasante
+          vec3 olhar = normalize( cameraPosition - vMundo );
+          float reflete = ( 0.03 + 0.5 * pow( 1.0 - clamp( olhar.y, 0.0, 1.0 ), 4.0 ) ) * ( 1.0 - espuma );
+          diffuseColor.rgb *= corAgua * ( 1.0 - reflete );
+          totalEmissiveRadiance += corCeu * reflete * ( 0.9 + 0.2 * nB );`)
+        // a névoa não chega a apagar o mar: sobra a linha do horizonte
+        .replace('#include <fog_fragment>', `#ifdef USE_FOG
+          gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, smoothstep( fogNear, fogFar, vFogDepth ) * 0.8 );
+        #endif`);
+    };
+    mat.customProgramCacheKey = () => 'mar-costa';
+    const geo = new THREE.PlaneGeometry(2, 2); geo.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(geo, mat);
+    m.scale.set(9000, 1, 9000); m.position.y = mar + 0.15; m.frustumCulled = false;
+    m.name = 'mar'; m.userData.textura = tex;
+    m.renderOrder = 2;          // depois da terra: onde ela tapa o mar, a conta da água nem é feita
+    this.marMesh = m;
+    return m;
   }
 
   // Pedra angulosa: icosaedro subdividido e deformado por ruído, facetado, mais
@@ -1839,11 +2098,13 @@ export class Imagem {
     this.ceu.position.copy(cam.position);
     this.chaoLonge.position.x = cam.position.x;
     this.chaoLonge.position.z = cam.position.z;
+    if (this.marMesh) { this.marMesh.position.x = cam.position.x; this.marMesh.position.z = cam.position.z; this.uMar.tempo.value += dt; }
     if (this._comAlcance) {
       for (const m of this._comAlcance) {
         const b = m.boundingSphere || m.geometry.boundingSphere;
         const longe = cam.position.distanceTo(b.center) - b.radius;
         m.visible = longe < m.userData.alcance;
+        if (m.userData.gemeo) m.userData.gemeo.visible = !m.visible;   // de longe, o quadro na grade de 60 m
         if (m.userData.simples) m.geometry = longe < 15 ? m.userData.inteira : m.userData.simples;
       }
     }

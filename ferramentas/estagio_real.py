@@ -118,7 +118,7 @@ ESTAGIOS.update({
     # os barrancos são os da estrada
     'whaanga': dict(
         nome='Whaanga Coast', local='Raglan, Nova Zelândia', area='raglan', centro=(-37.865, 174.775),
-        caixa=(174.72, -38.05, 175.02, -37.76), tiles=[(-38, 174)], visual='zelandia', largura=5.2,
+        caixa=(174.72, -38.05, 175.02, -37.76), tiles=[(-38, 174)], visual='whaanga', largura=5.2,
         laser=('nz', ['waikato/waikato_2024', 'waikato/waikato_2021']), so_nome='Whaanga Road', mata_satelite=True,
         pontos=[(-37.90401, 174.7846), (-37.8572, 174.76491), (-37.82425, 174.80402)],
         inicio_no=0, recuo=-75, comprimento=17400, nome_invertido='Whaanga Coast (invertido)',

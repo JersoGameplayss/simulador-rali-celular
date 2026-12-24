@@ -73,6 +73,7 @@ class Malha {
 // Cores de parede e telhado de cada lugar (multiplicam a textura clara)
 const CASAS = {
   zelandia: { par: [[0.95, 0.94, 0.9], [0.82, 0.84, 0.8], [0.62, 0.68, 0.6], [0.8, 0.72, 0.6]], tel: [[0.42, 0.2, 0.17], [0.28, 0.36, 0.3], [0.5, 0.52, 0.53], [0.3, 0.32, 0.35]] },
+  get whaanga() { return this.zelandia; },
   finlandia: { par: [[0.56, 0.2, 0.15], [0.6, 0.24, 0.17], [0.86, 0.76, 0.5], [0.92, 0.91, 0.87]], tel: [[0.3, 0.3, 0.31], [0.42, 0.22, 0.17], [0.24, 0.25, 0.26]] },
   gales: { par: [[0.9, 0.89, 0.85], [0.5, 0.49, 0.47], [0.62, 0.6, 0.56]], tel: [[0.3, 0.32, 0.36], [0.26, 0.28, 0.31]] },
   grecia: { par: [[0.98, 0.96, 0.91], [0.95, 0.88, 0.74], [0.8, 0.74, 0.64]], tel: [[0.72, 0.4, 0.26], [0.66, 0.36, 0.25], [0.76, 0.46, 0.32]] },
@@ -122,7 +123,7 @@ function casas(est, visual, mat) {
       // beiral visto por baixo
       M.quad(P(sz * (a + bb), yt - cai - 0.05, sz * (b + bb)), P(-sz * (a + bb), yt - cai - 0.05, sz * (b + bb)), P(-sz * (a + bb), yt + empena - 0.05, 0), P(sz * (a + bb), yt + empena - 0.05, 0), [0.3, 0.28, 0.26], [0.004, 0.75, 0.04, 0.95]);
     }
-    if (!galpao && !casinha && visual !== 'zelandia') {                         // chaminé
+    if (!galpao && !casinha && visual !== 'zelandia' && visual !== 'whaanga') {   // chaminé
       const M2 = new Malha(), q = a * 0.45;
       M2.caixa(q - 0.35, q + 0.35, yt + empena * 0.4, yt + empena + 0.8, -0.6, 0.1, [0.5, 0.4, 0.35]);
       for (let j = 0; j < M2.pos.length; j += 3) {
