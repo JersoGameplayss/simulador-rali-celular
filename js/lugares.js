@@ -10,6 +10,7 @@ import { Malha, geoMureta, pano, alturaDoChao, naBeira, sorteio, placasDeMetros,
 import { SUECIA } from './suecia.js';
 import { ORME } from './orme.js';
 import { TURINI } from './turini.js';
+import { GRACIOSA } from './graciosa.js';
 
 const noSentido = (est, s) => (est.invertido ? est.n - 1 - s : s);      // m do traçado de ida -> estação deste sentido
 
@@ -276,6 +277,7 @@ export const LUGARES = {
   suecia: SUECIA,
   orme: ORME,
   turini: TURINI,
+  graciosa: GRACIOSA,
   // Fafe em maio: sol entre cúmulos, serra verde e castanha, estrada de saibro bege
   fafe: {
     tema: { horizonte: 0xcddae6, zenite: 0x4a86c6, neblina: [90, 450], real: [400, 8500], ceu: 0xe6eef6, chao: 0x6a5c42, hemi: 1.3, sol: 0xfff1d8,

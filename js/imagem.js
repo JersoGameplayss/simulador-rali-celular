@@ -92,7 +92,9 @@ const ALCANCE = { arvore: 1500, arvoreGales: 800, samambaia: 350, arbusto: 600, 
 // Cor média de uma textura desenhada em canvas, em luz linear
 function corMedia(t) {
   if (t.userData.media) return t.userData.media;
-  const { width: w, height: h } = t.image, p = t.image.getContext('2d').getImageData(0, 0, w, h).data, s = [0, 0, 0];
+  let c = t.image;
+  if (!c.getContext) { c = document.createElement('canvas'); c.width = c.height = 64; c.getContext('2d').drawImage(t.image, 0, 0, 64, 64); }       // figura baixada, e não desenhada aqui
+  const { width: w, height: h } = c, p = c.getContext('2d').getImageData(0, 0, w, h).data, s = [0, 0, 0];
   let n = 0;
   for (let k = 0; k < p.length; k += 4 * 7) { for (let c = 0; c < 3; c++) s[c] += (p[k + c] / 255) ** 2.2; n++; }
   return (t.userData.media = s.map((v) => v / n));
@@ -408,6 +410,7 @@ export class Imagem {
   aplicarTema(tema) {
     if (!VISUAL[tema]) tema = 'misto';
     if (tema === this.temaAtual) return;
+    LUGARES[this.temaAtual]?.solta?.();           // solta da placa de vídeo as figuras grandes do lugar de antes
     this.temaAtual = tema;
     const V = VISUAL[tema];
     if (!this.texTema[tema]) {
@@ -439,6 +442,9 @@ export class Imagem {
     }
     this._ceu(V);
   }
+
+  // O que o lugar do estágio precisa baixar antes de ser montado (as figuras da Graciosa)
+  async preparar(est) { await LUGARES[est.visual || est.tema]?.preparar?.(); }
 
   // ---------- Estágio ----------
   montarEstagio(est) {
@@ -553,6 +559,7 @@ export class Imagem {
     g.add(this._portico(est, est.inicio, 0x1d4ed8, 'LARGADA'));
     g.add(this._portico(est, est.fim, 0xc81e1e, 'CHEGADA'));
     lugar?.luz?.(this, g);
+    this.alturaFina = null;
     this.scene.add(g);
   }
 
@@ -1937,6 +1944,12 @@ export class Imagem {
     };
     empurra(Y, nx, nz, passo);
     if (F) empurra(YF, fnx, fnz, pf);
+    // a altura desta grade num ponto qualquer, para quem planta em cima dela (NaN fora dos quadros finos); vale enquanto a cena é montada
+    this.alturaFina = !F ? null : (x, z) => {
+      const fx = (x - x0) / pf, fz = (z - z0) / pf, gx = Math.floor(fx), gz = Math.floor(fz), u = fx - gx, v = fz - gz, a = gz * fnx + gx;
+      if (gx < 0 || gz < 0 || gx >= fnx - 1 || gz >= fnz - 1) return NaN;
+      return u + v <= 1 ? YF[a] * (1 - u - v) + YF[a + 1] * u + YF[a + fnx] * v : YF[a + fnx + 1] * (u + v - 1) + YF[a + fnx] * (1 - u) + YF[a + 1] * (1 - v);
+    };
     // posição e normal (pela diferença das alturas vizinhas, igual nos dois lados de cada emenda)
     const normal = (G, gnx, gnz, p, i, j, out, o) => {
       const h0 = G[j * gnx + i], h = (ii, jj) => { const v = ii < 0 || jj < 0 || ii >= gnx || jj >= gnz ? NaN : G[jj * gnx + ii]; return Number.isNaN(v) ? h0 : v; };
@@ -2363,8 +2376,8 @@ export class Imagem {
     const cp = this.camera.position;
     const v = carro.velocidade;
     for (const r of [carro.rodas[2], carro.rodas[3], carro.rodas[0], carro.rodas[1]]) {
-      if (!r.contato || r.sup === 'asfalto') continue;
-      const taxa = (v * 0.6 + Math.abs(r.e.sx) * 40 + Math.abs(r.e.sy) * 30) * dt * (r.sup === 'asfalto_molhado' ? 0.35 : 1);      // no molhado, só o borrifo
+      if (!r.contato || r.sup === 'asfalto' || r.sup === 'paralelepipedo') continue;
+      const taxa = (v * 0.6 + Math.abs(r.e.sx) * 40 + Math.abs(r.e.sy) * 30) * dt * (r.sup.endsWith('_molhado') ? 0.35 : 1);      // no molhado, só o borrifo
       let n = Math.floor(taxa + Math.random());
       while (n-- > 0) {
         const k = this.pProx; this.pProx = (this.pProx + 1) % N;

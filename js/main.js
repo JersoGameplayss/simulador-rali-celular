@@ -108,7 +108,7 @@ import { desenharMapa } from './mapa.js';
   const fmtKm = (m) => (m / 1000).toFixed(1).replace('.', ',') + ' km';
   let timerEstagio = 0;
   // estradas de verdade, na ordem do "Próximo estágio"
-  const REAIS = ['turini', 'orme', 'vargasen', 'fafe', 'djupavatn', 'whaanga', 'motu', 'pikes', 'ouninpohja', 'condor', 'loutraki', 'elatia', 'cwmbiga', 'bidno'];
+  const REAIS = ['graciosa', 'turini', 'orme', 'vargasen', 'fafe', 'djupavatn', 'whaanga', 'motu', 'pikes', 'ouninpohja', 'condor', 'loutraki', 'elatia', 'cwmbiga', 'bidno'];
   const ehTreino = () => !!TREINOS[aj.regiao];
   const ehReal = () => aj.regiao === 'grecia' && aj.estrada !== 'gerado';
   // as escolhas do menu: as estradas de verdade, os dois tipos de sorteio e os treinos
@@ -167,6 +167,8 @@ import { desenharMapa } from './mapa.js';
     mostrarEstagio(est, notas, falhou);
     await pintar(); await espera(250);
     if (meu !== pedidoEstagio) return;
+    await imagem.preparar(est);
+    if (meu !== pedidoEstagio) return;
     jogo.est = est;
     jogo.notas = notas;
     jogo.copiloto = new Copiloto(notas);
@@ -192,9 +194,9 @@ import { desenharMapa } from './mapa.js';
     $('fonte-estagio').hidden = !est.real;
     if (est.real) {
       $('nome-pista').textContent = est.nome;
-      $('porta-pista').textContent = `${est.nome}, ${fmtKm(total)} de ${est.inverno ? 'asfalto e neve' : est.piso || (est.laser || est.tema === 'gales' || est.id === 'condor' ? 'cascalho' : 'terra')}`;
+      $('porta-pista').textContent = `${est.nome}, ${fmtKm(total)} de ${est.inverno?.neve ? 'asfalto e neve' : est.piso || (est.laser || est.tema === 'gales' || est.id === 'condor' ? 'cascalho' : 'terra')}`;
       $('info-estagio').textContent = est.descricao.split(':')[0] + '.';
-      $('fonte-estagio').textContent = est.visual === 'turini' ? 'Mapa e fotos aéreas: IGN (Licence Ouverte 2.0)' : 'Mapa: © OpenStreetMap, Copernicus, Meta/WRI, Overture' +
+      $('fonte-estagio').textContent = est.visual === 'turini' ? 'Mapa e fotos aéreas: IGN (Licence Ouverte 2.0)' : est.visual === 'graciosa' ? 'Mapa: © OpenStreetMap, Overture, Copernicus, ANADEM (UFRGS/ANA), Meta/WRI. Plantas e pedras: Poly Haven (CC0)' : 'Mapa: © OpenStreetMap, Copernicus, Meta/WRI, Overture' +
         (est.visual === 'finlandia' ? ', Maanmittauslaitos (CC BY 4.0)' : est.tema === 'gales' ? ', Welsh Government (OGL)' : est.visual === 'zelandia' || est.visual === 'whaanga' ? ', LINZ (CC BY 4.0)' : est.visual === 'pikes' ? ', USGS' : est.visual === 'islandia' || est.visual === 'suecia' ? ', ArcticDEM/PGC (CC BY 4.0)' : est.visual === 'orme' ? ', Welsh Government e Natural Resources Wales (OGL)' : '');
     } else if (est.treino) {
       $('nome-pista').textContent = est.nome;
@@ -494,7 +496,7 @@ import { desenharMapa } from './mapa.js';
   // ---------- painel ----------
   const elNotas = $('notas'), elGiro = $('giro-barra'), barras = [...document.querySelectorAll('#escorregamento i')];
   const NOME_MARCHA = (m) => (m < 0 ? 'R' : m === 0 ? 'N' : String(m));
-  const SUP_CURTA = { asfalto: 'asf', cascalho: 'casc', cascalho_solto: 'solto', grama: 'grama', neve: 'neve', neve_funda: 'neve funda', asfalto_molhado: 'molhado', neve_pisada: 'neve pisada' };
+  const SUP_CURTA = { asfalto: 'asf', cascalho: 'casc', cascalho_solto: 'solto', grama: 'grama', neve: 'neve', neve_funda: 'neve funda', asfalto_molhado: 'molhado', neve_pisada: 'neve pisada', paralelepipedo: 'pedra', paralelepipedo_molhado: 'pedra molhada' };
   function atualizarHud(dt) {
     const c = jogo.carro, est = jogo.est;
     elGiro.style.transform = `scaleX(${Math.min(1, c.rpm / 8000).toFixed(3)})`;

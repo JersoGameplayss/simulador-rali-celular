@@ -39,11 +39,19 @@ function pessoa(ctx, r, o) {
   const m = r() < 0.5 ? 0 : 1, pe = [c - 9 - (m ? 8 : 2) * r(), c + 9 + (m ? 2 : 8) * r()], joelho = [c - 11 - (m ? 4 : 0) + 2 * r(), c + 11 + (m ? 0 : 4) - 2 * r()];
   for (const k of [1, 0]) {
     const s = k ? 1 : -1; ctx.fillStyle = o.sapato || '#1a1715'; ctx.beginPath(); ctx.ellipse(pe[k] + s * 2, 249, 8.4, 4, 0, 0, 7); ctx.fill(); ctx.fillRect(pe[k] + s * 2 - 8.4, 247, 16.8, 3.4);
+    if (o.bermuda) {
+      volume(ctx, () => membro(ctx, [[c + s * 9, 160], [joelho[k], 192], [pe[k], 246]], 14, 9.5), tom(o.pele, 0.94), c + s * 10 - 9, c + s * 10 + 8, 0.9)(); ctx.fillStyle = '#d9d8d2'; ctx.fillRect(pe[k] - 5.4, 236, 10.8, 9);
+      const f = volume(ctx, () => membro(ctx, [[c + s * 9.5, 136], [(c + s * 9.5 + joelho[k]) / 2, 162], [joelho[k], 184]], 24, 21), o.calca, c + s * 10 - 12, c + s * 10 + 11, 0.9); dobras(ctx, r, joelho[k] - 7, joelho[k] + 7, 160, 184, 4, 0.8); f(); continue;
+    }
     const fim = volume(ctx, () => membro(ctx, [[c + s * 9.5, 136], [joelho[k], 190], [pe[k], 246]], 23, 12), o.calca, c + s * 10 - 12, c + s * 10 + 11, 0.9); dobras(ctx, r, pe[k] - 6, pe[k] + 6, 184, 198, 3); dobras(ctx, r, pe[k] - 5, pe[k] + 5, 230, 243, 3); fim();
   }
   ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(c - 2, 146, 3.4, 46);
   const maos = [], tras = (o.bracos || []).filter((b) => b.tras), frente = (o.bracos || []).filter((b) => !b.tras);
-  const braco = (b) => { const x0 = Math.min(...b.p.map((p) => p[0])) - 7, x1 = Math.max(...b.p.map((p) => p[0])) + 7; const m = b.p[b.p.length - 1]; if (!b.bolso) { ctx.fillStyle = tom(o.pele, 0.93); ctx.beginPath(); ctx.ellipse(m[0] + (b.mx || 0), m[1] + (b.my ?? 4), 4.6, 5.8, b.ma || 0, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(70,30,20,0.4)'; ctx.lineWidth = 0.8; for (let k = -1; k < 2; k++) { ctx.beginPath(); ctx.moveTo(m[0] + (b.mx || 0) + k * 2, m[1] + (b.my ?? 4)); ctx.lineTo(m[0] + (b.mx || 0) + k * 2.2, m[1] + (b.my ?? 4) + (b.my < 0 ? -5 : 5)); ctx.stroke(); } } const fim = volume(ctx, () => membro(ctx, b.p, 16.5, 11.5), o.manga || o.casaco, x0, x1, 1.05), j = b.p[1]; dobras(ctx, r, j[0] - 5, j[0] + 5, j[1] - 7, j[1] + 7, 4, b.incl ?? 0.4); ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1.4; ctx.beginPath(); membro(ctx, b.p, 16.5, 11.5); ctx.stroke(); fim(); maos.push(m); };
+  const braco = (b) => { const x0 = Math.min(...b.p.map((p) => p[0])) - 7, x1 = Math.max(...b.p.map((p) => p[0])) + 7; const m = b.p[b.p.length - 1]; if (!b.bolso) { ctx.fillStyle = tom(o.pele, 0.93); ctx.beginPath(); ctx.ellipse(m[0] + (b.mx || 0), m[1] + (b.my ?? 4), 4.6, 5.8, b.ma || 0, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(70,30,20,0.4)'; ctx.lineWidth = 0.8; for (let k = -1; k < 2; k++) { ctx.beginPath(); ctx.moveTo(m[0] + (b.mx || 0) + k * 2, m[1] + (b.my ?? 4)); ctx.lineTo(m[0] + (b.mx || 0) + k * 2.2, m[1] + (b.my ?? 4) + (b.my < 0 ? -5 : 5)); ctx.stroke(); } } 
+    if (o.camiseta) {        // o braço de fora e a manga curta por cima
+      const [A, B] = b.p; volume(ctx, () => membro(ctx, b.p, 11.6, 8.6), tom(o.pele, 0.97), x0, x1, 1.05)(); volume(ctx, () => membro(ctx, [A, [A[0] + (B[0] - A[0]) * 0.72, A[1] + (B[1] - A[1]) * 0.72]], 17, 16), o.casaco, x0, x1, 1.05)(); maos.push(m); return;
+    }
+    const fim = volume(ctx, () => membro(ctx, b.p, 16.5, 11.5), o.manga || o.casaco, x0, x1, 1.05), j = b.p[1]; dobras(ctx, r, j[0] - 5, j[0] + 5, j[1] - 7, j[1] + 7, 4, b.incl ?? 0.4); ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1.4; ctx.beginPath(); membro(ctx, b.p, 16.5, 11.5); ctx.stroke(); fim(); maos.push(m); };
   tras.forEach(braco);
   // capuz caído atrás do pescoço e o corpo do casaco
   if (o.capuz) { ctx.fillStyle = tom(o.casaco, 0.62); ctx.beginPath(); ctx.ellipse(c, 57, 17, 9, 0, 0, 7); ctx.fill(); }
@@ -54,8 +62,8 @@ function pessoa(ctx, r, o) {
   if (o.colete) { for (const y of [92, 116]) { ctx.fillStyle = '#d9dcd6'; ctx.fillRect(c - 32, y, 64, 7); ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(c - 32, y + 2, 64, 2); } for (const s of [-1, 1]) { ctx.fillStyle = '#d9dcd6'; ctx.fillRect(c + s * 13 - 3, topo - 10, 6, 34); } }
   if (o.gomos) for (let y = topo + 12; y < barra; y += 10.5) { ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 1.7; ctx.beginPath(); ctx.moveTo(c - 32, y); ctx.quadraticCurveTo(c, y + 4, c + 32, y); ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(c - 32, y + 4); ctx.quadraticCurveTo(c, y + 8, c + 14, y + 6); ctx.stroke(); }
   else dobras(ctx, r, c - 18, c + 18, topo + 20, barra - 6, 11, 0.25);
-  ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(c + gira * 5, topo - 6); ctx.quadraticCurveTo(c + gira * 7 + 1, 100, c + gira * 5, barra + 3); ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(c + gira * 5 - 1.5, topo - 5); ctx.quadraticCurveTo(c + gira * 7 - 0.5, 100, c + gira * 5 - 1.5, barra + 3); ctx.stroke();
-  for (const s of [-1, 1]) { ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(c + s * 9, 118); ctx.lineTo(c + s * 17, 130); ctx.stroke(); }
+  if (!o.camiseta) { ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(c + gira * 5, topo - 6); ctx.quadraticCurveTo(c + gira * 7 + 1, 100, c + gira * 5, barra + 3); ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(c + gira * 5 - 1.5, topo - 5); ctx.quadraticCurveTo(c + gira * 7 - 0.5, 100, c + gira * 5 - 1.5, barra + 3); ctx.stroke(); }
+  if (!o.camiseta) for (const s of [-1, 1]) { ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(c + s * 9, 118); ctx.lineTo(c + s * 17, 130); ctx.stroke(); }
   ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(c - 30, barra - 3, 60, 5);
   if (o.mochila) for (const s of [-1, 1]) { ctx.strokeStyle = '#141518'; ctx.lineWidth = 4.4; ctx.beginPath(); ctx.moveTo(c + s * 12, topo - 5); ctx.quadraticCurveTo(c + s * 17, 78, c + s * 19, 106); ctx.stroke(); }
   if (o.bolsa) { ctx.strokeStyle = o.bolsa; ctx.lineWidth = 2.8; ctx.beginPath(); ctx.moveTo(c - 14, topo - 4); ctx.lineTo(c + 20, 128); ctx.stroke(); }
@@ -65,7 +73,8 @@ function pessoa(ctx, r, o) {
   const hx = c + gira * 2.5 + inclina, hy = 33, rx = 10.4, ry = 13.6;
   if (o.longoCabelo) { const f = volume(ctx, () => { ctx.moveTo(hx - 12, hy - 4); ctx.quadraticCurveTo(hx - 16, 52, hx - 13, 74); ctx.quadraticCurveTo(hx, 80, hx + 13, 73); ctx.quadraticCurveTo(hx + 16, 52, hx + 12, hy - 4); ctx.closePath(); }, o.cabelo, hx - 14, hx + 14, 0.8); f(); }
   ctx.fillStyle = tom(o.pele, 0.6); ctx.beginPath(); ctx.moveTo(hx - 6, 40); ctx.lineTo(hx + 6, 40); ctx.lineTo(c + 7, 58); ctx.lineTo(c - 7, 58); ctx.fill();
-  for (const s of [-1, 1]) { const f = volume(ctx, () => { ctx.moveTo(c + s * 1.5, 61); ctx.lineTo(c + s * 13, 57); ctx.quadraticCurveTo(c + s * 12, 48.5, c + s * 8.6, 47.5); ctx.quadraticCurveTo(c + s * 6, 54, c + s * 1.5, 61); ctx.closePath(); }, tom(o.pala || o.casaco, s < 0 ? 1.06 : 0.8), c - 13, c + 13, 0.8); f(); }
+  if (o.camiseta) { ctx.fillStyle = tom(o.pele, 0.8); ctx.beginPath(); ctx.ellipse(c, 54.5, 8.6, 5.4, 0, 0, 7); ctx.fill(); ctx.strokeStyle = tom(o.casaco, 0.7); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.ellipse(c, 54.5, 9.2, 6, 0, 0.1, 3.04); ctx.stroke(); }
+  else for (const s of [-1, 1]) { const f = volume(ctx, () => { ctx.moveTo(c + s * 1.5, 61); ctx.lineTo(c + s * 13, 57); ctx.quadraticCurveTo(c + s * 12, 48.5, c + s * 8.6, 47.5); ctx.quadraticCurveTo(c + s * 6, 54, c + s * 1.5, 61); ctx.closePath(); }, tom(o.pala || o.casaco, s < 0 ? 1.06 : 0.8), c - 13, c + 13, 0.8); f(); }
   for (const s of [-1, 1]) if (!(gira && s === gira)) { ctx.fillStyle = tom(o.pele, s < 0 ? 0.92 : 0.66); ctx.beginPath(); ctx.ellipse(hx + s * 10.4, hy + 1.5, 2.2, 3.8, 0, 0, 7); ctx.fill(); }
   { const f = volume(ctx, () => { ctx.moveTo(hx - rx, hy - 4); ctx.bezierCurveTo(hx - rx, hy + 8, hx - 6, hy + ry + 1, hx, hy + ry + 1); ctx.bezierCurveTo(hx + 6, hy + ry + 1, hx + rx, hy + 8, hx + rx, hy - 4); ctx.bezierCurveTo(hx + rx, hy - 18, hx - rx, hy - 18, hx - rx, hy - 4); }, o.pele, hx - 12, hx + 12, 0.95), g = gira * 3;
     ctx.fillStyle = 'rgba(70,32,22,0.30)'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(hx + g + s * 4.5, hy - 0.8, 3.1, 2.1, 0, 0, 7); ctx.fill(); } ctx.fillStyle = 'rgba(28,18,14,0.9)'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(hx + g + s * 4.4, hy - 0.2, 1.35, 0.95, 0, 0, 7); ctx.fill(); }
@@ -93,8 +102,12 @@ export function bandeiraGales(ctx, x, y, w, h, onda = 3) {
   ctx.fillStyle = '#c2202a'; ctx.beginPath(); for (const [a, b] of [[7, 37], [13, 29], [20, 27], [24, 33], [30, 43], [37, 42], [31, 13], [43, 23], [51, 9], [56, 23], [66, 15], [63, 30], [58, 42], [70, 45], [80, 47], [87, 40], [85, 30], [78, 31], [85, 19], [94, 26], [91, 31], [94, 42], [86, 55], [75, 59], [79, 72], [76, 88], [66, 88], [69, 80], [61, 67], [47, 66], [44, 78], [46, 89], [35, 89], [35, 67], [27, 59], [20, 66], [13, 74], [8, 70], [17, 58], [26, 50], [20, 40], [12, 43]]) ctx.lineTo(x + w * a / 100, Y(a / 100) + h * b / 100); ctx.fill();
 }
 
-/** `pano`: a bandeira que um deles segura aberta na frente do corpo. */
-export function texGente(semente = 2018, pano = bandeiraGales) {
+// A mesma gente no calor: camiseta, bermuda e boné; dois ficam de agasalho fino
+const CAMISETAS = ['#e6e5df', '#c23b3b', '#3c5f93', '#66743f', '#26282c', '#8fa6b8', '#d65a1c', '#d79aa6', '#eccb34', '#2f7a4b', '#b9c2c8', '#45506a', '#e0a21a', '#7b3f66', '#3a3d44', '#d3d7d4'], BONES = ['#1d2536', '#7a2027', '#e4e2da', '#2f5a3c'];
+const noCalor = (o, k) => ({ ...o, casaco: CAMISETAS[k], camiseta: k !== 5 && k !== 14, bermuda: [0, 1, 3, 4, 8, 9, 11, 12, 15].includes(k), calca: ['#4b5a72', '#7d735c', '#2d3340', '#5e6a52'][k % 4], bone: o.bone || o.gorro ? BONES[k % 4] : undefined, pala: undefined, gomos: false, capuz: false, capuzCima: false, gorro: undefined, cachecol: undefined, longo: false, camisa: undefined });
+
+/** `pano`: a bandeira que um deles segura aberta na frente do corpo; `calor`: de camiseta e bermuda. */
+export function texGente(semente = 2018, pano = bandeiraGales, calor = false) {
   const cv = document.createElement('canvas'); cv.width = W * GENTE.colunas; cv.height = H * GENTE.linhas; const ctx = cv.getContext('2d'), r = sorteador(semente);
   const P = ['#dca888', '#e3b899', '#cf9a7a', '#e8c2a6', '#8a5c42', '#d8a283'], C = ['#2b1d14', '#4a3322', '#6d4a2c', '#1a1512', '#8d8a86', '#a8793f'];
   const baixo = (s, x = 27, fora = 34) => ({ p: [[64 + s * 18, 69], [64 + s * fora, 101], [64 + s * x, 131]] }), bolso = (s) => ({ p: [[64 + s * 18, 69], [64 + s * 35, 100], [64 + s * 24, 126]], bolso: true });
@@ -117,6 +130,6 @@ export function texGente(semente = 2018, pano = bandeiraGales) {
     { casaco: '#20242b', calca: '#1f2a3a', gira: 1, bracos: [baixo(-1, 24), bolso(1)], cabelo: C[1], camisa: '#9aa2aa', oculos: '#0f1114' },
     { casaco: '#8c939a', gomos: true, calca: '#262a31', gira: -1, bracos: [bolso(-1), baixo(1, 24)], gorro: '#1c6b3c', cachecol: '#1d2536', barba: 0.6, cabelo: C[0] },
   ];
-  L.forEach((o, k) => { ctx.save(); ctx.translate((k % GENTE.colunas) * W, Math.floor(k / GENTE.colunas) * H); ctx.beginPath(); ctx.rect(1, 1, W - 2, H - 2); ctx.clip(); pessoa(ctx, r, { pele: P[k % P.length], cabelo: C[k % C.length], ...o }); ctx.restore(); });
+  L.forEach((o, k) => { ctx.save(); ctx.translate((k % GENTE.colunas) * W, Math.floor(k / GENTE.colunas) * H); ctx.beginPath(); ctx.rect(1, 1, W - 2, H - 2); ctx.clip(); pessoa(ctx, r, { pele: P[k % P.length], cabelo: C[k % C.length], ...(calor ? noCalor(o, k) : o) }); ctx.restore(); });
   const t = textura(cv, false); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; return t;
 }

@@ -539,6 +539,7 @@ export const FAIXAS = {
   fafe: [['FAFE', '#f3f3ef', '#12693f', '#c0231d'], ['CONFURCO', '#12693f', '#ffffff', '#f0c419'], ['PEDRA SENTADA', '#c0231d', '#ffffff', '#f0c419'], ['FAFE', '#1b2a4a', '#ffffff', '#c0231d']],
   orme: [['LLANDUDNO', '#f3f4f4', '#15478a', '#c22a26'], ['GREAT ORME', '#15478a', '#ffffff', '#f0bd1a'], ['Y GOGARTH', '#f3f4f4', '#1c6b3c', '#c22a26'], ['CYMRU', '#c0231d', '#ffffff', '#1c6b3c']],
   turini: [['COL DE TURINI', '#f3f4f4', '#15356e', '#c22a26'], ['LA BOLLÈNE-VÉSUBIE', '#c0231d', '#ffffff', '#f3f4f4'], ['ALPES-MARITIMES', '#15356e', '#ffffff', '#f0bd1a'], ['1607 m', '#1d2126', '#ffffff', '#c22a26']],
+  graciosa: [['SERRA DA GRACIOSA', '#f3f4f4', '#14603a', '#f0bd1a'], ['MORRETES', '#14603a', '#ffffff', '#f0bd1a'], ['QUATRO BARRAS', '#1a3f86', '#ffffff', '#f3f4f4'], ['PARANÁ', '#f0bd1a', '#14603a', '#1a3f86']],
   suecia: [["COLIN'S CREST", '#15478a', '#ffffff', '#f0bd1a'], ['VÄRMLAND', '#f0bd1a', '#15325e', '#15478a'], ['VARGÅSEN', '#f2f3f4', '#15478a', '#c22a26'], ['HAGFORS', '#22262c', '#ffffff', '#f0bd1a']],
 };
 export function texFaixas(lista, w = 512, h = 110) {

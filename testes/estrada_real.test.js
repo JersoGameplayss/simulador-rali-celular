@@ -1,4 +1,4 @@
-// Estágios da Grécia, do País de Gales, da Finlândia, da Argentina, da Nova Zelândia, do Colorado, de Portugal, da Islândia, da Suécia e da França. Os das estradas de verdade (dados/estagios/*.json) carregam rápido, têm o
+// Estágios da Grécia, do País de Gales, da Finlândia, da Argentina, da Nova Zelândia, do Colorado, de Portugal, da Islândia, da Suécia, da França e do Brasil. Os das estradas de verdade (dados/estagios/*.json) carregam rápido, têm o
 // comprimento e a altitude da estrada real, terreno contínuo, e o piloto automático
 // completa os dois sentidos; os gerados são só de terra. Rode com `node --test testes/*.test.js`
 import test from 'node:test';
@@ -30,6 +30,8 @@ const ESPERADO = {
   orme: { km: 7.98, min: 5, max: 129, degrau: 9 },
   // garganta com viaduto, pontes de 25 m de altura e túnel; os grampos mais fechados são os de La Bollène e de Camp de Millo
   turini: { km: 15.5, min: 535, max: 1607, degrau: 60, raio: 5.4, piloto: { aFreio: 2 } },
+  // serra de paralelepípedo e asfalto; o degrau é o da beira das pontes
+  graciosa: { km: 16.74, min: 159, max: 904, degrau: 5.5 },
 };
 
 for (const [id, esp] of Object.entries(ESPERADO)) {
@@ -68,7 +70,7 @@ for (const [id, esp] of Object.entries(ESPERADO)) {
       // pista: cascalho no meio, altura igual à da linha central
       const p = est.pontoCentral(est.inicio + 300, 0), out = {};
       est.consulta(p.x, p.z, { i: est.inicio + 300 }, out);
-      assert.ok(est.inverno ? /^(asfalto|neve_pisada)/.test(out.sup) : est.piso ? out.sup === est.piso : out.sup === 'cascalho' || out.sup === 'cascalho_solto', out.sup);
+      assert.ok(est.inverno ? /^(asfalto|neve_pisada|paralelepipedo)/.test(out.sup) : est.piso ? out.sup === est.piso : out.sup === 'cascalho' || out.sup === 'cascalho_solto', out.sup);
       assert.ok(Math.abs(out.y - est.py[est.inicio + 300]) < 0.1);
     }
   });
@@ -389,6 +391,34 @@ test('Col de Turini: seco embaixo, neve em cima, túnel por dentro do morro, cas
   // batidas de lado: parapeito, defensas de metal e de madeira, arrimo, túnel e a grade do Pont du Véséou
   for (const [S, lado, v, ang] of [[5700, 1, 30, 25], [6500, 1, 35, 12], [7900, -1, 30, 25], [11100, -1, 30, 25], [5420, -1, 30, 25], [5285, 1, 25, 8], [5285, -1, 30, 25], [2225, 1, 12, 30]]) {
     const r = await bate(ida, S, lado, v, ang); assert.ok(r.entrou < -0.3 && r.alto < 2.6, `em ${S} (${lado}) o meio do carro chegou a ${r.entrou.toFixed(2)} m da parede e a ${r.alto.toFixed(1)} m de altura`);
+  }
+});
+
+test('Estrada da Graciosa: paralelepípedo e asfalto no lugar, seco e molhado, rios por baixo das pontes, muretas que seguram o carro', async () => {
+  const sup = await ler('dados/superficies.json'), pneus = await ler('dados/pneus.json'), D = await ler('dados/estagios/graciosa.json');
+  assert.ok(/Meta e World Resources Institute/.test(D.fonte) && /ANADEM/.test(D.fonte) && /Copernicus/.test(D.fonte), D.fonte);
+  const ida = new Estagio(0, sup, { real: D }), volta = new Estagio(0, sup, { real: D, invertido: true }), vistos = new Set();
+  for (const est of [ida, volta]) for (let S = 20; S < est.n - 20; S += 7) for (const d of [-1.8, 0, 1.8]) {
+    const i = est === volta ? est.n - 1 - S : S, p = est.pontoCentral(i, d), o = {}; est.consulta(p.x, p.z, { i }, o); vistos.add(o.sup);
+    if (D.pedra.some(([a, b]) => S > a + 3 && S < b - 3)) assert.ok(/^paralelepipedo/.test(o.sup), `${o.sup} em ${S}`); else if (!D.pedra.some(([a, b]) => S > a - 3 && S < b + 3)) assert.ok(/^asfalto/.test(o.sup), `${o.sup} em ${S}`);
+  }
+  assert.deepEqual([...vistos].sort(), ['asfalto', 'asfalto_molhado', 'paralelepipedo', 'paralelepipedo_molhado']);
+  // cada piso existe na física, para todos os pneus, e a pedra segura menos que o asfalto, ainda mais molhada
+  for (const nome of vistos) { assert.ok(sup[nome], nome); for (const [id, P] of Object.entries(pneus).filter(([, P]) => P?.superficies)) assert.ok(P.superficies[nome], `${id} não conhece ${nome}`); }
+  // o copiloto avisa a troca de piso, na ordem de quem passa, e não fala de neve
+  for (const est of [ida, volta]) assert.deepEqual(gerarNotas(est).filter((n) => n.tipoNota === 'superficie').map((n) => n.texto), ['COBBLES', 'TARMAC', 'COBBLES', 'TARMAC']);
+  // sobe do pé da serra ao planalto
+  assert.ok(ida.py[ida.fim] - ida.py[ida.inicio] > 650);
+  // debaixo de cada ponte o rio corre abaixo da pista, e o chão ao lado dela também
+  const { portal, pontes } = D.marcos; assert.equal(Object.keys(pontes).length, 6); assert.ok(portal > ida.inicio && portal < ida.fim && ida.larg[portal] > 4.6);
+  for (const [nome, [a, b]] of Object.entries(pontes)) {
+    const m = Math.round((a + b) / 2), rio = D.rios.find((r) => r.nome === nome); let agua = Infinity, perto = 1e9; for (let k = 0; k < rio.p.length; k += 3) { const d = Math.hypot(rio.p[k] - ida.px[m], rio.p[k + 2] - ida.pz[m]); if (d < perto) { perto = d; agua = rio.p[k + 1]; } }
+    assert.ok(perto < 12 && agua < ida.py[m] - 1.8, `${nome}: água a ${(ida.py[m] - agua).toFixed(1)} m da pista, a ${perto.toFixed(0)} m`);
+    const vao = [1, -1].map((lado) => ida.py[m] - ida.alturaSD(m, 0, lado * (ida.larg[m] / 2 + 1), false)); assert.ok(Math.max(...vao) > 2 && (b - a < 12 || Math.min(...vao) > 2), `${nome}: vão de ${vao.map((v) => v.toFixed(1))} m`);        // (nos grotões a água chega pela encosta)
+  }
+  // batidas de lado: muretas de pedra e defensas de metal
+  for (const [S, lado, v, ang] of [[4300, 1, 25, 25], [4900, 1, 30, 15], [6000, -1, 25, 25], [3400, -1, 25, 20], [8430, 1, 30, 20], [8870, 1, 25, 25]]) {
+    const r = await bate(ida, S, lado, v, ang); assert.ok(r.entrou > -9 && r.entrou < -0.3 && r.alto < 2.6, `em ${S} (${lado}) o meio do carro chegou a ${r.entrou.toFixed(2)} m da mureta e a ${r.alto.toFixed(1)} m de altura`);
   }
 });
 

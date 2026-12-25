@@ -45,8 +45,8 @@ export function ruido2(x, y, s = 0) {
   return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
 }
 
-const SUP_ASFALTO = 0, SUP_CASCALHO = 1, SUP_SOLTO = 2, SUP_NEVE = 3;
-export const NOMES_SUP = ['asfalto', 'cascalho', 'cascalho_solto', 'neve'];
+const SUP_ASFALTO = 0, SUP_CASCALHO = 1, SUP_SOLTO = 2, SUP_NEVE = 3, SUP_PEDRA = 4;
+export const NOMES_SUP = ['asfalto', 'cascalho', 'cascalho_solto', 'neve', 'paralelepipedo'];
 // Estrada nevada: profundidade (m) da neve da mata ao lado da pista, quanto o carro afunda nela e que parte da altura
 // do banco a roda sente (o resto ela corta)
 const NEVE_FUNDA = 0.36, NEVE_AFUNDA = 0.17, NEVE_FIRME = 0.55;
@@ -443,12 +443,15 @@ export class Estagio {
         const q = Math.min((inv ? N - 1 - i : i) / W.passo, txt.length - 1.001), k = Math.floor(q), v = (j) => parseInt(txt[j], 36) / 35;
         return v(k) + (v(k + 1) - v(k)) * (q - k);
       });
-      this.inverno = { umido: le(W.umido), pista: le(W.pista), beira: le(W.beira) };
+      // `neve`: falso na serra úmida, onde a água é a que não seca debaixo da mata
+      this.inverno = { umido: le(W.umido), pista: le(W.pista), beira: le(W.beira), neve: /[^0]/.test(W.pista + W.beira) };
     }
     const inteiros = (T, k) => (T ? { ...T, [k]: new Int16Array(bytes(T[k]).buffer) } : null);
+    this.rios = D.rios || [];                           // [{ nome, w (largura), p: [x, y da água, z, …] de 4 em 4 m }]
     this.predios = D.predios || []; this.telhados = D.telhados || null; this.vias = D.vias || []; this.veseou = D.pontes_pedra?.[0] || null; this.postes = D.postes || []; this.caixas = inteiros(D.caixas, 'b'); this.longe = inteiros(D.longe, 'h'); this.fotoPerto = D.foto_perto || null;
     // até que altura vai a sombra da mata ao longo da estrada (ver `sombraEm`)
     this.sombra = D.sombra ? { ...D.sombra, inv, m: D.sombra.dist.length, h: Float32Array.from(D.sombra.d, (c) => parseInt(c, 36) * (D.sombra.q || 1)) } : null;
+    this.fechada = D.fechada ? { ...D.fechada, inv, v: Float32Array.from(D.fechada.d, (c) => parseInt(c, 36) / 35) } : null;       // quanto a copa fecha por cima da pista (ver `fechadaEm`)
     this.linhaArvores = D.linha_arvores ?? Infinity;    // altura (sobre a largada) onde a mata acaba
     this.nivelMar = D.nivel_mar; this.altitudeLargada = D.altitude_largada;
     const n = D.px.length;
@@ -465,6 +468,9 @@ export class Estagio {
     const sup = Uint8Array.from(ordem(D.sup), (c) => (this.nevado ? SUP_NEVE : +c === 2 ? SUP_SOLTO : SUP_CASCALHO));
     this.asfalto = (D.asfalto || []).map(([a, b]) => (inv ? [n - 1 - b, n - 1 - a] : [a, b])).sort((a, b) => a[0] - b[0]);
     for (const [a, b] of this.asfalto) sup.fill(SUP_ASFALTO, Math.max(0, a), Math.min(n, b + 1));
+    // calçamento de pedra: [começo, fim]
+    this.pedra = (D.pedra || []).map(([a, b]) => (inv ? [n - 1 - b, n - 1 - a] : [a, b])).sort((a, b) => a[0] - b[0]);
+    for (const [a, b] of this.pedra) sup.fill(SUP_PEDRA, Math.max(0, a), Math.min(n, b + 1));
     // direção (diferença central) e curvatura (variação do rumo, média de ±3 m)
     const tx = new Float64Array(n), tz = new Float64Array(n), psi = new Float64Array(n);
     for (let i = 0; i < n; i++) {
@@ -587,7 +593,7 @@ export class Estagio {
       }
     }
     this.taludeD = taludeD; this.taludeE = taludeE;
-    if (this.nevado || this.inverno) {
+    if (this.nevado || this.inverno?.neve) {
       this.bancoD = Float32Array.from({ length: n }, (_, i) => this._bancoDeNeve(i, 1));
       this.bancoE = Float32Array.from({ length: n }, (_, i) => this._bancoDeNeve(i, -1));
     }
@@ -622,6 +628,12 @@ export class Estagio {
     return (S.h[a] * (1 - f) + S.h[a + 1] * f) * (1 - t) + (S.h[b] * (1 - f) + S.h[b + 1] * f) * t;
   }
 
+  /** Quanto as copas das árvores fecham por cima da pista em s, de 0 (céu aberto) a 1. */
+  fechadaEm(s) {
+    const F = this.fechada; if (!F) return 0;
+    const q = clamp((F.inv ? this.n - 1 - s : s) / F.passo, 0, F.v.length - 1.001), k = Math.floor(q); return F.v[k] + (F.v[k + 1] - F.v[k]) * (q - k);
+  }
+
   // Altura do terreno natural (relevo) no lado 'lado' a 'o' metros do eixo, em relação ao eixo
   _secao(s, lado, o) {
     const S = this.secoes, no = S.no, ofs = S.ofs;
@@ -650,7 +662,7 @@ export class Estagio {
     if (this.muro) {
       const p = this.passeio(i, u, lado, e);
       if (p > 0) return yEdge + 0.09 * smoothstep(0, 0.12, e) + 0.012 * e;        // a guia e o passeio, até o muro
-      if (e < this.degrau(i, u, lado)) return yS + 0.02 * Math.min(1, ee) + (this.inverno ? this.inverno.beira[i] * this._alturaNeve(i, u, d, lado, ee, comRuido) : 0);       // o acostamento até a parede, que esconde o degrau do terreno
+      if (e < this.degrau(i, u, lado)) return yS + 0.02 * Math.min(1, ee) + (this.inverno?.neve ? this.inverno.beira[i] * this._alturaNeve(i, u, d, lado, ee, comRuido) : 0);       // o acostamento até a parede, que esconde o degrau do terreno
     }
     let nat = yc + this._secao(s, lado, Math.abs(d));
     const [f0, f1] = this.muro ? [70, 130] : [22, 50];
@@ -983,7 +995,7 @@ export class Estagio {
     if (ad <= hw) {
       let y = yc - b * d;
       if (comRuido) {
-        const amp = this.superficies[NOMES_SUP[supRoad]].irregularidade_m * (supRoad === SUP_ASFALTO ? 1 : this.fatorIrreg);
+        const amp = this.superficies[NOMES_SUP[supRoad]].irregularidade_m * (supRoad === SUP_ASFALTO || supRoad === SUP_PEDRA ? 1 : this.fatorIrreg);
         const taper = 1 - smoothstep(hw - 0.3, hw, ad);
         y += amp * taper * (0.65 * ruido2(s / 3.0, d / 1.6, 7) + 0.35 * ruido2(s / 0.9, d / 0.7, 11));
       }
@@ -1062,7 +1074,7 @@ export class Estagio {
     const ad = Math.abs(d);
     if (ad <= w) {
       let nome = NOMES_SUP[this.sup[i]];
-      if (this.inverno) nome = this.neveNaPista(i, d) > 0.5 ? 'neve_pisada' : this.inverno.umido[i] + 0.35 * ruido2((i + u) / 23, d / 3, 92) > 0.5 ? 'asfalto_molhado' : nome;
+      if (this.inverno) nome = this.neveNaPista(i, d) > 0.5 ? 'neve_pisada' : this.inverno.umido[i] + 0.35 * ruido2((i + u) / 23, d / 3, 92) > 0.5 ? nome + '_molhado' : nome;
       out.sup = nome;
       const det = nome === 'cascalho' && this.detritos !== null ? this.detritos : (this.superficies[nome].detritos_borda || 0);
       out.grip = 1 - det * smoothstep(w - 1.0, w, ad);

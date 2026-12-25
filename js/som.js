@@ -70,6 +70,10 @@ export class Som {
     this.fRola = ctx.createBiquadFilter(); this.fRola.type = 'lowpass'; this.fRola.frequency.value = 400;
     this.gRola = ctx.createGain(); this.gRola.gain.value = 0;
     ruido().connect(this.fRola).connect(this.gRola).connect(master);
+    // paralelepípedo: a rolagem treme na batida das juntas (uma a cada 12 cm)
+    this.oscPedra = ctx.createOscillator(); this.oscPedra.type = 'triangle';
+    this.gPedra = ctx.createGain(); this.gPedra.gain.value = 0;
+    this.oscPedra.connect(this.gPedra).connect(this.gRola.gain); this.oscPedra.start();
     this.fVento = ctx.createBiquadFilter(); this.fVento.type = 'bandpass'; this.fVento.frequency.value = 600; this.fVento.Q.value = 0.5;
     this.gVento = ctx.createGain(); this.gVento.gain.value = 0;
     ruido().connect(this.fVento).connect(this.gVento).connect(master);
@@ -144,13 +148,14 @@ export class Som {
     this.aceleradorAntes = acel;
 
     // Pneus: quanto passa do pico (rho > 1 = além do pico)
-    let chiado = 0, casc = 0, rola = 0, neve = 0;
+    let chiado = 0, casc = 0, rola = 0, neve = 0, pedra = 0;
     const v = carro.velocidade;
     for (const r of carro.rodas) {
       if (!r.contato) continue;
       const alem = smoothstep(0.75, 1.35, r.e.rho) * clamp(r.Fz / 3000, 0, 1.5);
       if (r.sup === 'asfalto') { chiado += alem * clamp(v / 4, 0, 1); rola += clamp(v / 30, 0, 1); }
       else if (r.sup === 'asfalto_molhado') { chiado += 0.3 * alem * clamp(v / 4, 0, 1); rola += 1.7 * clamp(v / 30, 0, 1); }        // no molhado o pneu quase não canta e a água chia
+      else if (r.sup.startsWith('paralelepipedo')) { chiado += (r.sup === 'paralelepipedo' ? 0.55 : 0.2) * alem * clamp(v / 4, 0, 1); pedra += 0.25 * clamp(v / 14, 0, 1.3); }
       else if (r.sup.startsWith('neve')) { neve += 0.25; casc += clamp(v / 25, 0, 1.2) * (r.sup === 'neve_funda' ? 0.9 : 0.36 + 0.6 * alem); }   // a neve abafa: sem pedra batendo no fundo
       else { casc += clamp(v / 25, 0, 1.2) * (0.5 + alem); }
     }
@@ -158,7 +163,9 @@ export class Som {
     rp(this.fChiado.frequency, 750 + 350 * clamp(chiado / 2, 0, 1));
     rp(this.gCasc.gain, 0.06 * casc, 0.03);
     rp(this.fCasc.frequency, (500 + 900 * clamp(casc / 3, 0, 1)) * (1 - 0.42 * neve));
-    rp(this.gRola.gain, 0.03 * rola);
+    rp(this.gRola.gain, 0.03 * rola + 0.11 * pedra);
+    rp(this.gPedra.gain, 0.10 * pedra);
+    rp(this.oscPedra.frequency, clamp(v / 0.12, 8, 420));
     rp(this.gVento.gain, 0.12 * clamp(v / 50, 0, 1) ** 2);
     rp(this.fVento.frequency, 300 + v * 15);
 

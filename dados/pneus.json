@@ -21,6 +21,8 @@
       "neve": { "mu": 0.85, "pico_graus": 15, "pico_long": 0.14, "queda": 0.86, "queda_long": 0.84, "fator_longitudinal": 0.88, "arado": 0.03, "arado_long": 0.01, "rolamento": 0.018 },
       "neve_funda": { "mu": 0.5, "pico_graus": 14, "pico_long": 0.2, "queda": 0.92, "fator_longitudinal": 0.9 },
       "asfalto_molhado": { "mu": 0.8, "pico_graus": 8.5, "pico_long": 0.12, "queda": 0.8, "fator_longitudinal": 1.05 },
+      "paralelepipedo": { "mu": 0.82, "pico_graus": 9, "pico_long": 0.13, "queda": 0.84, "fator_longitudinal": 1.05 },
+      "paralelepipedo_molhado": { "mu": 0.62, "pico_graus": 9.5, "pico_long": 0.13, "queda": 0.84, "fator_longitudinal": 1.05 },
       "neve_pisada": { "mu": 0.54, "pico_graus": 12, "pico_long": 0.13, "queda": 0.88, "fator_longitudinal": 0.95 }
     }
   },
@@ -42,6 +44,8 @@
       "neve": { "mu": 0.76, "pico_graus": 8.5, "pico_long": 0.13, "queda": 0.85, "fator_longitudinal": 1.0 },
       "neve_funda": { "mu": 0.46, "pico_graus": 10, "pico_long": 0.17, "queda": 0.92, "fator_longitudinal": 1.0 },
       "asfalto_molhado": { "mu": 0.78, "pico_graus": 8.5, "pico_long": 0.12, "queda": 0.8 },
+      "paralelepipedo": { "mu": 0.81, "pico_graus": 9, "pico_long": 0.13, "queda": 0.84 },
+      "paralelepipedo_molhado": { "mu": 0.6, "pico_graus": 9.5, "pico_long": 0.13, "queda": 0.84 },
       "neve_pisada": { "mu": 0.5, "pico_graus": 9.5, "pico_long": 0.13, "queda": 0.88, "fator_longitudinal": 1.0 }
     }
   },
@@ -63,6 +67,8 @@
       "neve": { "mu": 0.72, "pico_graus": 7, "pico_long": 0.11, "queda": 0.8 },
       "neve_funda": { "mu": 0.42, "pico_graus": 8, "pico_long": 0.15, "queda": 0.88 },
       "asfalto_molhado": { "mu": 0.95, "pico_graus": 7, "pico_long": 0.1, "queda": 0.75 },
+      "paralelepipedo": { "mu": 1.02, "pico_graus": 7.6, "pico_long": 0.11, "queda": 0.8 },
+      "paralelepipedo_molhado": { "mu": 0.74, "pico_graus": 8, "pico_long": 0.11, "queda": 0.8 },
       "neve_pisada": { "mu": 0.38, "pico_graus": 7, "pico_long": 0.11, "queda": 0.82 }
     }
   }

@@ -50,6 +50,9 @@ A cena da garagem está em `js/garagem.js` e o mapa em `js/mapa.js`.
   - **Só curvas 3:** raio de 39 a 50 m.
   - **Só curvas 4:** raio de 61 a 78 m.
   - **Alternando 3 e 4:** uma de cada; na metade repete uma, para a 3 passar para o outro lado.
+- **Brasil (asfalto e paralelepípedo): Estrada da Graciosa**, 16,7 km no Paraná, do Rio Mãe Catira ao Portal, de 159 a 904 m: a subida da Serra
+  do Mar debaixo da Mata Atlântica, com 7,3 km de paralelepípedo, muretas de pedra, hortênsias, a Ponte de Ferro e os recantos com público. A pedra
+  segura menos que o asfalto, faz o carro tremer e, molhada, escorrega. A especial do Rally da Graciosa de 2024 tinha 25,1 km e começava antes, na baixada.
 - **Monte Carlo (asfalto e neve): Col de Turini**, 15,5 km nos Alpes Marítimos franceses, de 535 a 1.607 m, no traçado do Rali de Monte
   Carlo de 2023: caminhos estreitos de Camp de Millo a La Bollène-Vésubie, o túnel na rocha e os grampos da M70 até o passo. Em janeiro:
   seco embaixo, molhado no meio e neve pisada em cima, e cada um segura de um jeito.
@@ -123,6 +126,13 @@ pista ocupa todo o vão entre as grades. Os dois grampos mais fechados dos camin
 de 6 m um do outro, e os carros viram usando o largo da rua. No jogo a curva é mais aberta, até uns 6 m para fora da de verdade ali e 3 m no outro grampo, e a casa
 da esquina perdeu o canto que cairia na pista (`ferramentas/turini.py`).
 
+**Estrada da Graciosa** não tem laser aberto (`ferramentas/graciosa.py`). O traçado do mapa foi levado para o meio do vão que a estrada abre na mata, no mapa de
+altura de copa de 1 m; as subidas são as do ANADEM, o relevo brasileiro de 30 m já sem a altura das árvores, alisadas para a estrada não ter degrau. Onde há
+paralelepípedo, as pontes, os rios, os recantos e as construções são os do mapa. A posição e a altura de 33 mil árvores vêm do mapa de copa, que funde copas vizinhas
+da mata fechada: 13 mil são picos que ele mostra, e as outras preenchem o que há entre eles. Modelados por fotos e vídeos: o corte do barranco, em que lances há
+mureta ou defensa, as placas, o Portal, os quiosques e as casas. A largura (de 6,2 a 7,1 m) e o quanto a pedra segura, seca e molhada, foram
+estimados; onde a pista está úmida segue a sombra das copas e os regatos.
+
 **Great Orme** é a mais medida depois dele. O laser de 1 m do governo de Gales tem o chão e o que está em cima dele, e a
 diferença entre os dois mostra o muro de pedra do lado do mar: é por ele que o traçado do mapa foi levado para o meio da pista (1,3 m na
 média, até 6 m; `ferramentas/orme.py`). Do laser também vêm o paredão, em seções a cada 2 m, a altura do muro, a dos prédios, as moitas e árvores, os
@@ -179,6 +189,12 @@ O que cobre o chão também é do lugar, posto por `ferramentas/cobertura.py`:
   estrada (terra batida clara de granito), do barranco, da tundra e do céu seguem a foto aérea e
   miniaturas de vídeos do trecho (as subidas de 1987 e 1988, ainda na terra, e gravações atuais) e foram
   acertadas a olho.
+- **Estrada da Graciosa** (`js/graciosa.js`, `js/graciosa_mata.js`, `js/graciosa_obras.js`, `js/graciosa_vila.js`, `js/texturas_graciosa.js`): as plantas (figueira,
+  jacatirão, embaúba, juçara, araucária, samambaiaçu, caeté, bambu, hortênsia) são montadas em 3D com folhas, cascas e galhos escaneados do Poly Haven e viram figuras
+  com a luz já dentro (`ferramentas/plantas/`, `ferramentas/graciosa_texturas.py`); as espécies são escolhidas pela altura de cada árvore e pela altitude, não
+  medidas. No jogo cada uma é um retângulo virado para quem passa, juntado aos vizinhos num desenho só. A mais de uns 40 m da estrada a mata é uma superfície na
+  altura das copas, com a cor do Sentinel-2. O sol que passa entre as folhas, a mureta com musgo, a faixa amarela gasta e as folhas caídas são desenhados. O ponto
+  exato de cada pessoa, carro parado e bandeira é inventado, e as faixas só têm nomes de lugar.
 - **Col de Turini** (`js/turini.js`, `js/turini_mata.js`, `js/turini_muros.js`, `js/turini_vila.js`, `js/turini_rua.js`): as árvores são as que o laser vê, com a
   altura medida; a espécie (faia, carvalho, pinheiro-silvestre, abeto, pícea) vem do mapa florestal do IGN e da cor da foto aérea. A foto é de verão: a cor
   dela foi levada para o inverno, com as folhosas sem folha, e a neve entra por cima conforme a altitude, a inclinação e a sombra. As casas têm o contorno do mapa e o telhado
@@ -235,6 +251,7 @@ Fontes e licenças:
 - Relevo a laser de Ouninpohja: modelo de elevação de 2 m do Maanmittauslaitos (National Land Survey
   of Finland), pelo Paituli (CSC), CC BY 4.0.
 - Relevo a laser de Cwmbiga, Bidno e Great Orme (este também com a superfície): © Welsh Government, DataMapWales, Open Government Licence v3.0.
+- Relevo da Estrada da Graciosa: ANADEM v1, UFRGS e ANA, e, nas montanhas de longe, o Copernicus. Folhas, cascas, pedras e pisos: Poly Haven, CC0.
 - Col de Turini: © IGN, LiDAR HD, RGE ALTI, BD TOPO, BD ORTHO e BD Forêt, Licence Ouverte Etalab 2.0, adaptados (a foto aérea foi levada do verão para o
   inverno). O trecho segue o mapa oficial do Rali de Monte Carlo de 2023.
 - Vegetação de Great Orme: mapa Phase 1, Open Government Licence v3.0. "Contains Natural Resources Wales information © Natural Resources Wales
@@ -253,7 +270,7 @@ Fontes e licenças:
   a comunidade GIS). A foto não faz parte do jogo. Em Whaanga a mesma foto serviu só de referência para
   conferir as cores e a posição das árvores, e quadros de vídeos do trecho no YouTube, para as cores do
   capim, da estrada e do céu. Em Pikes Peak, a foto aérea e miniaturas de vídeos do trecho serviram do
-  mesmo jeito, só de referência, e em Fafe, Djúpavatn, Vargåsen, Great Orme e Col de Turini também. Nada desses vídeos faz parte do jogo.
+  mesmo jeito, só de referência, e em Fafe, Djúpavatn, Vargåsen, Great Orme, Col de Turini e Estrada da Graciosa também. Nada desses vídeos faz parte do jogo.
 - Construções, eólicas, muros e lagos: Overture Maps (temas buildings e base), com dados do OpenStreetMap, ODbL 1.0.
 
 Para montar de novo ou acrescentar outra estrada (Python com requests, numpy,
@@ -267,6 +284,8 @@ python ferramentas/penas.py condor                        # granito da beira da 
 python ferramentas/relevo_laser.py whaanga pikes fafe djupavatn vargasen   # relevo ao redor mais fino (em Whaanga, também árvores e mar; depois do cobertura.py)
 python ferramentas/orme.py                               # Great Orme: muros, seções, prédios, plantas e fotos do chão (depois do estagio_real.py orme)
 python ferramentas/turini.py                             # Col de Turini: tudo (baixa uns 2 GB do IGN)
+python ferramentas/graciosa.py                           # Estrada da Graciosa: tudo, menos as figuras
+ASSADO=... PH=... python ferramentas/graciosa_texturas.py  # as figuras das plantas e os pisos (ver ferramentas/plantas/assa.mjs)
 ```
 
 Na primeira vez baixa as estradas da área (uns 4 MB) e os quadrados do relevo
