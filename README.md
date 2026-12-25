@@ -128,10 +128,11 @@ da esquina perdeu o canto que cairia na pista (`ferramentas/turini.py`).
 
 **Estrada da Graciosa** não tem laser aberto (`ferramentas/graciosa.py`). O traçado do mapa foi levado para o meio do vão que a estrada abre na mata, no mapa de
 altura de copa de 1 m; as subidas são as do ANADEM, o relevo brasileiro de 30 m já sem a altura das árvores, alisadas para a estrada não ter degrau. Onde há
-paralelepípedo, as pontes, os rios, os recantos e as construções são os do mapa. A posição e a altura de 33 mil árvores vêm do mapa de copa, que funde copas vizinhas
-da mata fechada: 13 mil são picos que ele mostra, e as outras preenchem o que há entre eles. Modelados por fotos e vídeos: o corte do barranco, em que lances há
-mureta ou defensa, as placas, o Portal, os quiosques e as casas. A largura (de 6,2 a 7,1 m) e o quanto a pedra segura, seca e molhada, foram
-estimados; onde a pista está úmida segue a sombra das copas e os regatos.
+paralelepípedo, as pontes, os rios, os recantos e as construções são os do mapa. A posição e a altura de 33 mil árvores vêm do mapa de copa, que funde copas
+vizinhas da mata fechada: 13 mil são picos que ele mostra, e as outras preenchem o que há entre eles. Por dentro das curvas, a planta que taparia a pista de
+quem vem é baixada até a linha de visão do piloto ou dá lugar a uma de tronco limpo (`js/visada.js`): ali a altura não é a medida. Modelados por fotos e vídeos:
+o corte do barranco, em que lances há mureta ou defensa, as placas, o Portal, os quiosques e as casas. A largura (de 6,2 a 7,1 m) e o quanto a pedra segura,
+seca e molhada, foram estimados; onde a pista está úmida segue a sombra das copas e os regatos.
 
 **Great Orme** é a mais medida depois dele. O laser de 1 m do governo de Gales tem o chão e o que está em cima dele, e a
 diferença entre os dois mostra o muro de pedra do lado do mar: é por ele que o traçado do mapa foi levado para o meio da pista (1,3 m na

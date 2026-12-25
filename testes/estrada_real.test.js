@@ -7,6 +7,7 @@ import { novoCarro, ler } from './util.js';
 import { criarPiloto } from './piloto.js';
 import { Estagio } from '../js/estagio.js';
 import { gerarNotas } from '../js/copiloto.js';
+import { Visada } from '../js/visada.js';
 
 const ESPERADO = {
   // comprimento (km) e faixa de altitude (m) das estradas reais
@@ -419,6 +420,34 @@ test('Estrada da Graciosa: paralelepípedo e asfalto no lugar, seco e molhado, r
   // batidas de lado: muretas de pedra e defensas de metal
   for (const [S, lado, v, ang] of [[4300, 1, 25, 25], [4900, 1, 30, 15], [6000, -1, 25, 25], [3400, -1, 25, 20], [8430, 1, 30, 20], [8870, 1, 25, 25]]) {
     const r = await bate(ida, S, lado, v, ang); assert.ok(r.entrou > -9 && r.entrou < -0.3 && r.alto < 2.6, `em ${S} (${lado}) o meio do carro chegou a ${r.entrou.toFixed(2)} m da mureta e a ${r.alto.toFixed(1)} m de altura`);
+  }
+});
+
+test('Estrada da Graciosa: planta nenhuma tampa a pista de quem vem, no capô e na câmera de trás', async () => {
+  const sup = await ler('dados/superficies.json'), D = await ler('dados/estagios/graciosa.json');
+  for (const invertido of [false, true]) {
+    const est = new Estagio(0, sup, { real: D, invertido }), v = new Visada(est), dica = { i: 0 }; let linhas = 0, passam = 0, retas = 0;
+    for (let s = est.inicio + 10; s < est.fim - 90; s += 7) for (const [tras, h, ate] of [[0, 1.08, 30], [5.6, 2.2, 45]]) {
+      // uma linha dos olhos até o meio da pista adiante: se o barranco a deixa passar, a planta mais alta que cabe em cada ponto fica abaixo dela
+      const a = s + ate, x0 = est.px[s] - est.tx[s] * tras, z0 = est.pz[s] - est.tz[s] * tras, y0 = est.py[s] + h, vx = est.px[a] - x0, vz = est.pz[a] - z0, vy = est.py[a] + 0.3 - y0, pontos = [];
+      if (vx * est.tx[s] + vz * est.tz[s] < 0.75 * Math.hypot(vx, vz)) continue;
+      dica.i = s; let livre = true;
+      for (let t = 0.12; t < 0.9 && livre; t += 0.04) {
+        const { i, u, d } = est._localizar(x0 + vx * t, z0 + vz * t, dica); if (Math.abs(d) < est.larg[i] / 2 + 0.5) continue;
+        const chao = est.alturaVista(i, u, d), y = y0 + vy * t; if (chao > y - 0.15) livre = false; else pontos.push([i, d, chao, y]);
+      }
+      if (!livre || !pontos.length) continue;
+      linhas++; if (pontos.some(([i, d, chao, y]) => chao + v.cabe(i, d, chao, 5, 0.15) > y + 0.5)) passam++;
+    }
+    // (sobram as que atravessam um cotovelo e olham para o outro braço dele)
+    assert.ok(linhas > 150 && passam < 0.02 * linhas, `${passam} de ${linhas} linhas de visão ficam tampadas`);
+    // na reta nada é baixado; e uma árvore de copa alta fica, mesmo por dentro da curva
+    for (let i = est.inicio + 100; i < est.fim - 150; i += 11) {
+      let k = 0; for (let j = i - 10; j < i + 140; j += 5) k = Math.max(k, Math.abs(est.kap[j])); const hw = est.larg[i] / 2;
+      if (k < 1 / 1500) { retas++; for (const l of [1, -1]) assert.equal(v.cabe(i, l * (hw + 3), est.py[i], 4, 0.4), 4); }
+    }
+    assert.ok(retas > 5, `${retas} pontos em reta`);
+    for (let i = est.inicio + 100; i < est.fim - 100; i += 53) for (const l of [1, -1]) assert.equal(v.cabe(i, l * (est.larg[i] / 2 + 4), est.py[i], 15, 0.2, 0.66), 15);
   }
 });
 

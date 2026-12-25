@@ -7,18 +7,23 @@ import { clamp, smoothstep } from './fisica/vetor.js';
 import { ruido2 } from './estagio.js';
 import { sorteio } from './beira.js';
 import { ARVORES, BAIXAS } from './graciosa_atlas.js';
-import { SOL, PLANALTO, noTracado } from './graciosa.js';
+import { SOL, PLANALTO, noTracado, ateAPista } from './graciosa.js';
 import { depois } from './suecia.js';
+import { Visada } from './visada.js';
 import { PANOS } from './graciosa_vila.js';
 
 const PLANO = [0, 0], CELA = 150, N = 14;            // m de lado de cada monte de figuras e números por figura
 const ARAUCARIA = 4, PINHEIRO = 5;   // tipos de ferramentas/graciosa.py
+const TRONCO = { alta1: 0.42, alta2: 0.46, ilha1: 0.40, ilha2: 0.62, embauba: 0.66, embauba2: 0.62, jucara: 0.78, jucara2: 0.74, arauc: 0.64, jaca: 0.12, quares: 0.12 };      // a parte de baixo que é só tronco
 
 /** Figuras de uma folha, juntadas por lugar: cada monte é uma chamada de desenho. */
 class Monte {
-  constructor(folha) { this.folha = folha; this.m = new Map(); this.n = 0; }
-  /** `alt`: altura em m; `de`: que parte de baixo da figura fica de fora; `sombra`: até que altura, a partir do pé, o sol não bate; `tom`: 0 a 1; `rampa`: quanto o chão sobe para x e para z. */
-  poe(nome, x, y, z, alt, { espelha = false, sombra = 0, tom = 0.5, de = 0, larg = 1, rampa = PLANO } = {}) {
+  constructor(folha, visada) { this.folha = folha; this.visada = visada; this.m = new Map(); this.n = 0; this.baixadas = this.fora = 0; }
+  /** Que altura a planta pode ter em `onde` ([i, d] na estrada) sem tampar a pista de quem vem. */
+  cabe(nome, onde, y, alt) { const [, , , , w, h, p] = this.folha[nome]; return this.visada.cabe(onde[0], onde[1], y, alt, 0.8 * Math.max(p, 1 - p) * w / h, TRONCO[nome] || 0); }
+  /** `onde`: onde ela está na estrada, para ser baixada se tampar a pista (e nem entrar, se tiver de encolher demais); `alt`: altura em m; `de`: que parte de baixo da figura fica de fora; `sombra`: até que altura, a partir do pé, o sol não bate; `tom`: 0 a 1; `rampa`: quanto o chão sobe para x e para z. */
+  poe(nome, x, y, z, alt, { onde, espelha = false, sombra = 0, tom = 0.5, de = 0, larg = 1, rampa = PLANO } = {}) {
+    if (onde) { const c = this.cabe(nome, onde, y, alt); if (c < alt - 0.02) { if (c < Math.max(0.2, alt * 0.38)) { this.fora++; return; } alt = c; this.baixadas++; } }
     const [a, v0, b, v1, w, h, p] = this.folha[nome], k = Math.floor(x / CELA) * 65536 + Math.floor(z / CELA), base = v0 + (v1 - v0) * de;
     let L = this.m.get(k); if (!L) this.m.set(k, L = []);
     L.push(x, y + alt * de, z, alt * (1 - de), espelha ? b : a, 1 - base, espelha ? a : b, 1 - v1, alt / h * w * larg, espelha ? 1 - p : p, sombra - alt * de, tom, rampa[0], rampa[1]); this.n++;
@@ -68,9 +73,12 @@ export function materialFigura(im, folha, chave, em = 2048) {
 function materialFundo(im, folha) {
   const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, vertexColors: true });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.folha = { value: folha };
+    sh.uniforms.folha = { value: folha }; sh.uniforms.mapaMacro = { value: im.tex.macro };
     sh.vertexShader = depois(depois(sh.vertexShader, 'common', 'attribute vec2 uv; varying vec2 vFig;'), 'begin_vertex', 'vFig = uv;').replace('attribute vec2 uv; varying', 'varying');
-    sh.fragmentShader = depois(sh.fragmentShader, 'common', 'uniform sampler2D folha; varying vec2 vFig;').replace('#include <map_fragment>', 'vec4 f = texture2D( folha, vFig ); if ( f.a < 0.5 ) discard; diffuseColor.rgb = f.rgb;');
+    sh.fragmentShader = depois(sh.fragmentShader, 'common', 'uniform sampler2D folha; uniform sampler2D mapaMacro; varying vec2 vFig;').replace('#include <map_fragment>', `vec4 f = texture2D( folha, vFig );
+        // o alto dele é recortado em copas, para nunca aparecer reto contra o céu
+        float copas = 0.62 * texture2D( mapaMacro, vec2( vFig.x * 2.3, 0.37 ) ).r + 0.30 * texture2D( mapaMacro, vec2( vFig.x * 9.0, vFig.y * 1.5 ) ).g + 0.16 * texture2D( mapaMacro, vec2( vFig.x * 41.0, vFig.y * 6.0 ) ).b;
+        if ( f.a < 0.5 || vFig.y < copas - 0.22 ) discard; diffuseColor.rgb = f.rgb * ( 1.0 + 0.7 * smoothstep( 0.30, 0.0, vFig.y - copas + 0.22 ) );`);
   };
   m.customProgramCacheKey = () => 'graciosa-fundo'; return m;
 }
@@ -78,7 +86,7 @@ function materialFundo(im, folha) {
 const COPAS = [['alta1', 0.51], ['alta2', 0.50], ['ilha1', 0.50], ['alta1', 0.55], ['jaca', 0.34], ['ilha2', 0.69]];      // e a parte de baixo que sai quando só interessa a copa
 
 export function mata(im, est) {
-  const T = im.texTema.graciosa, r = sorteio(est.semente * 31 + 23), A = est.arvores, alta = new Monte(ARVORES), baixa = new Monte(BAIXAS), n = est.n, PASSO = 4;
+  const T = im.texTema.graciosa, r = sorteio(est.semente * 31 + 23), A = est.arvores, visada = new Visada(est), alta = new Monte(ARVORES, visada), baixa = new Monte(BAIXAS, visada), n = est.n, PASSO = 4;
   const noAlto = (i) => smoothstep(PLANALTO - 300, PLANALTO + 1100, noTracado(est, i)), pontes = Object.values(est.marcos.pontes || {}).map(([a, b]) => (est.invertido ? [n - 1 - b, n - 1 - a] : [a, b]));
   const naPonte = (s, folga) => pontes.some(([a, b]) => s > a - folga && s < b + folga);
   // clareiras: [começo, fim, lado, largura além da beira]
@@ -96,41 +104,52 @@ export function mata(im, est) {
 
   // ---------- as árvores do mapa ----------
   const altura = [1, -1].map(() => new Float32Array(Math.ceil(n / PASSO) + 1)), conta = [1, -1].map(() => new Uint8Array(Math.ceil(n / PASSO) + 1));      // a mata que há em cada lance, para o pano do fundo
+  // a árvore que taparia a pista dá lugar a uma de tronco limpo, com a copa por cima da visão, se houver altura para isso
+  const deTronco = (nome, onde, pe, alt, H, sorte) => {
+    if (H < 7 || alta.cabe(nome, onde, pe, alt) >= 0.75 * alt) return null;
+    const k = Math.floor(sorte * 97); for (let q = 0; q < 5; q++) { const t = ['alta1', 'embauba', 'ilha1', 'jucara', 'ilha2'][(k + q) % 5]; if (alta.cabe(t, onde, pe, H) >= H) return t; }
+    return null;
+  };
   const arvore = (x, y, z, h, incl, fora, i, sombra, d, q, naGrade) => {
     const inclina = (e, max) => (naGrade ? ladeira(i, d, e, max, x, z) : ladeira(i, d, e, max));
     const ad = Math.abs(d), lado = d > 0 ? 1 : -1, W = lado > 0 ? est.muro.d : est.muro.e; const alem = RECUO[lado > 0 ? 0 : 1][i]; if (ad > 47 + alem || (W.t[i] && ad < W.o[i] + 0.8) || naPonte(i, 5) && ad < 11 || fora < aberto(i, lado) + 0.8) return;
-    const ss = smoothstep(33, 50, ad - alem), pe = y - ss * h * 0.9 - 0.15, alto = noAlto(i), t = A.tipo[q], sorte = r(), o = { espelha: r() < 0.5, sombra, tom: r() }, H = h * (0.95 + 0.14 * r());
+    const ss = smoothstep(33, 50, ad - alem), pe = y - ss * h * 0.9 - 0.15, alto = noAlto(i), t = A.tipo[q], sorte = r(), o = { onde: [i, d], espelha: r() < 0.5, sombra, tom: r() }, H = h * (0.95 + 0.14 * r());
     if (fora > 3 && fora < Math.max(24, aberto(i, lado) + 14) && h > 5) { const k = Math.round(i / PASSO), l = lado > 0 ? 0 : 1; altura[l][k] = Math.max(altura[l][k], h); conta[l][k]++; }
     if (t === ARAUCARIA && H > 9) return alta.poe('arauc', x, pe, z, H * 1.05, o);
     if (h < 3.2) { if (fora > 1.6) baixa.poe(['touceira1', 'touceira2', 'feto2', 'caete'][Math.floor(sorte * 4)], x, pe, z, Math.min(3.4, H), { ...o, rampa: inclina(1, 0.9) }); return; }
     // perto da pista a figura cheia, que desce até o chão, só entra se couber; senão vai uma árvore de tronco, com a copa por cima da estrada
     const cabe = 2 * (fora + 0.5), atras = fora > 15, cheia = Math.min(H, cabe / 0.75);
-    if (cheia > 5.2 && sorte < (atras ? 0.74 : 0.52) * (1 - 0.35 * alto)) return alta.poe('borda' + Math.floor(r() * 3), x, pe, z, cheia, { ...o, de: atras && !naGrade ? 0.34 : 0, rampa: inclina(2, 0.6) });
+    if (cheia > 5.2 && sorte < (atras ? 0.74 : 0.52) * (1 - 0.35 * alto)) {
+      const nome = 'borda' + Math.floor(r() * 3), outra = deTronco(nome, o.onde, pe, cheia, H, sorte);
+      if (outra) return alta.poe(outra, x, pe, z, H, o);
+      return alta.poe(nome, x, pe, z, cheia, { ...o, de: atras && !naGrade ? 0.34 : 0, rampa: inclina(2, 0.6) });
+    }
     if (h < 6.5 || (H < 8.5 && fora < 3)) { if (sorte < 0.62) baixa.poe(sorte < 0.3 ? 'feto' : sorte < 0.45 ? 'feto2' : 'touceira1', x, pe, z, Math.min(4.6, H * 0.9), { ...o, rampa: inclina(1, 0.9) }); else if (fora > 3.4) alta.poe(sorte < 0.8 ? 'bambu' : 'quares', x, pe, z, Math.min(H, cabe / 1.3), o); return; }
     const p = r(), nome = t === PINHEIRO ? 'alta1' : p < 0.10 * (1 - alto) ? 'jucara' + (r() < 0.5 ? '' : '2') : p < 0.21 ? 'embauba' + (r() < 0.5 ? '' : '2') : p < 0.26 ? 'quares' : p < 0.48 ? 'alta1' : p < 0.64 ? 'alta2' : p < 0.84 ? 'ilha1' : p < 0.94 ? 'ilha2' : 'jaca';
-    alta.poe(nome, x, pe, z, nome === 'quares' ? Math.min(H, 9.5) : H, { ...o, de: atras && nome[0] !== 'j' ? 0.2 : 0 });
+    const a = nome === 'quares' ? Math.min(H, 9.5) : H, outra = deTronco(nome, o.onde, pe, a, H, sorte); if (outra) return alta.poe(outra, x, pe, z, H, o);
+    alta.poe(nome, x, pe, z, a, { ...o, de: atras && nome[0] !== 'j' ? 0.2 : 0 });
   };
   im._noChao(est, A, 1.2, arvore);
   // por dentro das curvas fechadas a faixa do terreno para antes do centro, e dali em diante o chão é o da grade de 15 m: a mata entre os
   // braços dos cotovelos vai em cima dela, com as árvores do mapa e o mato entre elas
   if (F) for (let q = 0; q < A.n; q++) {
-    const x = A.x[q], z = A.z[q], { i, d } = est._localizar(x, z, dica), ad = Math.abs(d); if (!(d * est.kap[i] > 0 && ad > im.raioMin[i] * 0.85)) continue;
+    const x = A.x[q], z = A.z[q], { i, d } = est._localizar(x, z, dica), ad = Math.abs(d); if (!(d * est.kap[i] > 0 && ad > im.raioMin[i] * 0.85) || ateAPista(est, x, z) < est.larg[i] / 2 + 1.5) continue;
     const y = F(x, z); if (y === y) arvore(x, y, z, A.v[q], 0, ad - est.larg[i] / 2, i, 3 + 0.3 * A.v[q], d, q, true);
   }
 
   // ---------- o pano do fundo ----------
   const pos = [], uv = [], cor = [], idx = [], malhas = [], PEDACO = 60, matFundo = (im.matFundo ||= materialFundo(im, T.fundo)); matFundo.name = 'fundo';
   const solta = () => { if (!idx.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(cor, 3)); g.setIndex(idx); g.computeBoundingSphere(); const m = new THREE.Mesh(g, matFundo); m.name = 'fundo'; m.userData.alcance = 420; malhas.push(m); pos.length = uv.length = cor.length = idx.length = 0; };
-  const liso = altura.map((V, l) => V.map((_, k) => { let h = 0, c = 0; for (let q = Math.max(0, k - 3); q <= Math.min(V.length - 1, k + 3); q++) { h = Math.max(h, V[q]); c += conta[l][q]; } return c > 2 ? h : 0; }));
+  const liso = altura.map((V, l) => V.map((_, k) => { let h = 0, c = 0; for (let q = Math.max(0, k - 3); q <= Math.min(V.length - 1, k + 3); q++) { h = Math.max(h, V[q]); c += conta[l][q]; } return c > 6 ? h * (0.55 + 0.45 * smoothstep(6, 16, c)) : 0; }));      // (só onde a mata é densa)
   for (const [l, lado] of [[0, 1], [1, -1]]) {
     let ant = null, comp = 0; const vale = (k, w) => liso[l][k] >= 5 && !naPonte(k * PASSO, 9) && aberto(k * PASSO, lado) === w;
     for (let s = 0, k = 0; s < n - 2; s += PASSO, k++) {
       const hw = est.larg[s] / 2, L = im.limLado[lado > 0 ? 1 : 0][s], w = aberto(s, lado), d = Math.min(hw + Math.max(w + 2.5, 9.5 + 2.2 * ruido2(s / 37, lado * 3, 171) + 1.1 * ruido2(s / 9, lado * 3, 172)), L - 0.4), x = est.px[s] - est.tz[s] * lado * d, z = est.pz[s] + est.tx[s] * lado * d;
       if (k % PEDACO === 0 && k) { solta(); ant = null; }
       if (liso[l][k] < 5 || d < hw + 6 || naPonte(s, 9) || est.pertoDeOutroTrecho(x, z, s, d, 3)) { ant = null; continue; }
-      const ponta = Math.min(...[1, 2, 3, 4].map((q) => (vale(k - q, w) && vale(k + q, w) ? 1 : (q - 1) / 4))), alto = clamp(liso[l][k] * 0.72, 4, 9) * (0.18 + 0.82 * ponta) * (0.9 + 0.2 * ruido2(s / 11, lado * 4, 178)), y = est.alturaVista(s, 0, lado * d) - 0.5, luz = 0.62 + 0.4 * ruido2(s / 23, lado * 2, 173) * 0.5 + 0.34 * (1 - smoothstep(0, 6, est.sombraEm(s, lado * (d - 2)))), b = pos.length / 3;
+      const ponta = Math.min(...[1, 2, 3, 4].map((q) => (vale(k - q, w) && vale(k + q, w) ? 1 : (q - 1) / 4))), alto = clamp(liso[l][k] * 0.72, 4, 9) * (0.18 + 0.82 * ponta) * (0.9 + 0.2 * ruido2(s / 11, lado * 4, 178)), y = est.alturaVista(s, 0, lado * d) - 0.5, topo = Math.max(0.4, visada.cabe(s, lado * d, y, alto, 0.2)), luz = 0.62 + 0.4 * ruido2(s / 23, lado * 2, 173) * 0.5 + 0.34 * (1 - smoothstep(0, 6, est.sombraEm(s, lado * (d - 2)))), b = pos.length / 3;
       if (ant) comp += Math.hypot(x - ant.x, z - ant.z) / 32;
-      pos.push(x, y, z, x, y + alto, z); uv.push(comp, 0.998, comp, 0.002); cor.push(luz, luz, luz, luz * 1.1, luz * 1.1, luz);
+      pos.push(x, y, z, x, y + topo, z); uv.push(comp, 0.998, comp, 0.002); cor.push(luz, luz, luz, luz * 1.1, luz * 1.1, luz);
       if (ant) idx.push(b - 2, b, b + 1, b - 2, b + 1, b - 1);
       ant = { x, z };
     }
@@ -141,9 +160,9 @@ export function mata(im, est) {
     const i = Math.floor(s), L = im.limLado[lado > 0 ? 1 : 0][i], hw = est.larg[i] / 2; if (L > 42 || naPonte(s, 12)) continue;
     for (let k = 0; k < 3; k++) {
       const ad = L - 1 + (Math.max(32, Math.min(47, L + 18)) - L) * r(), d = lado * ad, x = est.px[i] - est.tz[i] * d, z = est.pz[i] + est.tx[i] * d; if (r() > 1 - d * est.kap[i] || ad < hw + aberto(i, lado) + 2) continue;
-      dica.i = i; if (Math.abs(est._localizar(x, z, dica).d) < ad - 1 || est.pertoDeOutroTrecho(x, z, i, d, 4)) continue;
+      if (ateAPista(est, x, z) < ad - 1) continue;       // (ali já é a beira do outro braço da curva)
       const y = F(x, z), p = r(); if (y !== y) continue;
-      const o = { espelha: r() < 0.5, sombra: 2 + 5 * r(), tom: r(), rampa: ladeira(i, d, 1, 0.9, x, z) };
+      const o = { onde: [i, d], espelha: r() < 0.5, sombra: 2 + 5 * r(), tom: r(), rampa: ladeira(i, d, 1, 0.9, x, z) };
       if (p < (ad > 24 ? 0.34 : 0.16) && ad > hw + 5) alta.poe('borda' + Math.floor(r() * 3), x, y - 0.6, z, 5 + 5 * r(), o); else baixa.poe(['feto', 'feto2', 'touceira1', 'touceira2', 'caete', 'samam', 'samam2'][Math.floor(r() * 7)], x, y - 0.25, z, 1.1 + 2.2 * r(), o);
     }
   }
@@ -152,7 +171,7 @@ export function mata(im, est) {
   for (const [a, b, lado, w] of clareiras) if (w > 8) for (let s = a - 4; s < b + 4; s += 3.4) for (const e of [2.2, 6.5]) {
     const i = clamp(Math.round(s), 0, n - 3), dentro = clamp(Math.min(s - a, b - s) / Math.min(9, (b - a) / 3), 0, 1), d = lado * (est.larg[i] / 2 + Math.max(5.5, w * Math.sqrt(dentro)) + e + r() * 2.4); if (naPonte(s, 7) || Math.abs(d) > im.limLado[lado > 0 ? 1 : 0][i] - 1.5) continue;
     const x = est.px[i] - est.tz[i] * d, z = est.pz[i] + est.tx[i] * d; if (est.pertoDeOutroTrecho(x, z, i, d, 5)) continue;
-    alta.poe('borda' + Math.floor(r() * 3), x, est.alturaVista(i, 0, d) - 0.2, z, e < 3 ? 5.5 + 3 * r() : 8 + 4 * r(), { espelha: r() < 0.5, sombra: est.sombraEm(s, d), tom: r(), rampa: ladeira(i, d, 2, 0.6) });
+    alta.poe('borda' + Math.floor(r() * 3), x, est.alturaVista(i, 0, d) - 0.2, z, e < 3 ? 5.5 + 3 * r() : 8 + 4 * r(), { onde: [i, d], espelha: r() < 0.5, sombra: est.sombraEm(s, d), tom: r(), rampa: ladeira(i, d, 2, 0.6) });
   }
 
   // ---------- a copa por cima da pista ----------
@@ -166,7 +185,7 @@ export function mata(im, est) {
   const planta = (M, nome, s, d, alt, tom = r()) => {
     const i = Math.min(n - 3, Math.floor(s)), ad = Math.abs(d), lado = d > 0 ? 1 : -1; if (ad > im.limLado[lado > 0 ? 1 : 0][i] - 0.5) return;
     const u = s - i, x = est.px[i] + est.tx[i] * u - est.tz[i] * d, z = est.pz[i] + est.tz[i] * u + est.tx[i] * d; if (est.pertoDeOutroTrecho(x, z, i, d, 1.2)) return;
-    M.poe(nome, x, est.alturaVista(i, u, d) - 0.05 * alt, z, alt, { espelha: r() < 0.5, sombra: est.sombraEm(s, d), tom, rampa: ladeira(i, d, 0.5, 1.0) });
+    M.poe(nome, x, est.alturaVista(i, u, d) - 0.05 * alt, z, alt, { onde: [i, d], espelha: r() < 0.5, sombra: est.sombraEm(s, d), tom, rampa: ladeira(i, d, 0.5, 1.0) });
   };
   // o mato debaixo das árvores, nas encostas que se veem da pista
   const noRio = (x, z) => est.rios.some((q) => { for (let k = 0; k < q.p.length; k += 3) if ((q.p[k] - x) ** 2 + (q.p[k + 2] - z) ** 2 < (q.w / 2 + 2.4) ** 2) return true; return false; });
@@ -201,6 +220,6 @@ export function mata(im, est) {
     }
   }
   const mA = (im.matFolhas ||= materialFigura(im, T.arvores, 'alta')), mB = (im.matBaixas ||= materialFigura(im, T.baixas, 'baixa'));
-  im.contaGraciosa = { altas: alta.n, baixas: baixa.n, montes: alta.m.size + baixa.m.size, fundo: malhas.length };
+  im.contaGraciosa = { baixadas: alta.baixadas + baixa.baixadas, fora: alta.fora + baixa.fora, altas: alta.n, baixas: baixa.n, montes: alta.m.size + baixa.m.size, fundo: malhas.length };
   return [...malhas, ...alta.malhas(mA, 560, 'arvores'), ...baixa.malhas(mB, 230, 'baixas', 1)];
 }

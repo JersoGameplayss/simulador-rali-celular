@@ -13,7 +13,7 @@ import { obras } from './graciosa_obras.js';
 export const SOL = [0.5374, 0.7314, -0.4199];     // rumo 52°, 47° acima do horizonte: o mesmo da sombra medida (o sol daqui anda pelo norte)
 export const PLANALTO = 11350;                    // onde a subida acaba e começa o planalto, em m do traçado de ida
 // distância até a pista, contada até 60 m
-function ateAPista(est, x, z) {
+export function ateAPista(est, x, z) {
   est._indexar(); const C = est._celulas, cx = Math.floor(x / 20), cz = Math.floor(z / 20); let V = est._porPerto;
   if (!V) { V = est._porPerto = new Set(); for (const c of C.keys()) for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) V.add(c + a * 65536 + b); }
   if (!V.has(cx * 65536 + cz)) return 60;
