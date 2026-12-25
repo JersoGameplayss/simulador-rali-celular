@@ -5,7 +5,7 @@ import * as THREE from 'three';
 const PASTA = 'dados/graciosa/', PISOS = ['pedra', 'pedra_n', 'asfalto', 'asfalto_n', 'folhas', 'rocha', 'muro', 'portal', 'telha', 'relva', 'copas'];
 let T = null, vem = null;
 
-const figura = (nome) => new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => erro(new Error(`${PASTA}${nome}.webp não abriu`)); i.src = `${PASTA}${nome}.webp`; });
+const figura = (nome) => new Promise((ok, erro) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => erro(new Error(`${PASTA}${nome}.webp não abriu`)); i.src = `${PASTA}${nome}.webp`; });
 
 function pontos(i, w = i.width, h = i.height) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
