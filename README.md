@@ -33,6 +33,8 @@ câmbio de seis marchas é o da ficha de homologação). Nada aqui vem dos arqui
    ••• ao lado do endereço, Compartilhar, Adicionar à Tela de Início (com "Abrir
    como App Web" ligado) e jogue pelo ícone Rali. No Android, iPad e computador,
    o botão Tela cheia do menu e da pausa já resolve.
+   Para jogar **sem internet**, abra pelo ícone Rali ainda com internet e toque em **Baixar para jogar sem internet**
+   (46 MB, melhor no wi-fi). Ver [Sem internet](#sem-internet).
 6. Câmbio: Manual ou Automático em Ajustes (e na pausa).
 
 ## Menu
@@ -345,6 +347,20 @@ carros (Delta de fábrica, Audi do museu Petersen, Impreza da Prodrive), que nã
 
 Também funciona com controle Bluetooth (RT/LT, analógico esquerdo) e teclado
 (setas ou WASD, espaço, E/Q, C, R, Esc).
+
+## Sem internet
+
+O botão **Baixar para jogar sem internet**, na tela inicial, guarda o jogo inteiro no aparelho: carros, pistas, o motor 3D
+(`js/terceiros/`, three.js 0.170) e as letras (`fontes/`). No iPhone, o que o Safari guarda não vale para o ícone da Tela de
+Início, por isso o download é feito pelo ícone. Se a conexão cair, ele continua de onde parou; durante a corrida, espera.
+Ajustes mostra o estado da cópia e tem **Apagar a cópia**.
+
+Com internet, o jogo confere a versão do site ao abrir. Se saiu uma nova, abre a do site e baixa para a cópia só os arquivos que
+mudaram. Sem internet, ou se o site não responde em 2,5 s, abre a cópia. As duas nunca se misturam (`sw.js` e `js/offline.js`).
+
+**Antes de publicar qualquer mudança**, rode `node ferramentas/offline.mjs`: ele refaz `offline.json`, a lista de arquivos com
+o resumo de cada um. Sem isso, quem baixou o jogo continua na versão antiga, mesmo com internet. `testes/offline.test.js` acusa
+a lista vencida. O jogo não pode buscar nada em outro site.
 
 ## Testes da física
 

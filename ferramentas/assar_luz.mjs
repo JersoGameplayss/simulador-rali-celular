@@ -9,8 +9,7 @@
 // essa peça rebate, com a cor dela, em várias voltas. Sai daí o escuro embaixo do painel e
 // dos bancos, a sombra suave dos tubos da gaiola e o tom que a pintura dá ao resto.
 //
-// Precisa do playwright (para montar o carro como o jogo monta) e, sem internet, de uma
-// cópia do three em THREE_LOCAL (pasta build). Rode de novo sempre que a malha da cabine
+// Precisa do playwright (para montar o carro como o jogo monta). Rode de novo sempre que a malha da cabine
 // mudar: o jogo confere o número de vértices e, se não bater, volta para a luz simples.
 import { createRequire } from 'node:module';
 import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path';
@@ -134,10 +133,6 @@ async function malhasDoJogo(idCarro, grade) {
   }, [idCarro, grade === true ? true : { ...grade, bits: [...grade.bits] }]);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.error('[página]', e.message));
-  if (process.env.THREE_LOCAL) {
-    await page.route('https://cdn.jsdelivr.net/npm/three@*/build/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript',
-      body: fs.readFileSync(path.join(process.env.THREE_LOCAL, r.request().url().split('/build/')[1])) }));
-  }
   await page.goto(`http://localhost:${srv.address().port}/`);
   await page.waitForFunction(() => !document.getElementById('largar').disabled && window.__rali?.imagem?.interior, null, { timeout: 90000 });
   const dados = await page.evaluate(async () => {

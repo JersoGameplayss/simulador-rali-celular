@@ -1,0 +1,601 @@
+{
+ "versao": "fc9aded983c0bed4d883",
+ "arquivos": {
+  "dados/carros/audi_s1_e2/carro.json": [
+   "db7f1b0d26ea07f3e779",
+   2308
+  ],
+  "dados/carros/audi_s1_e2/marchas.json": [
+   "5407b1dc43b83797f873",
+   245
+  ],
+  "dados/carros/audi_s1_e2/motor.json": [
+   "3e293b7416cd64584dc7",
+   878
+  ],
+  "dados/carros/audi_s1_e2/rodas.json": [
+   "867960735690a38b22a7",
+   437
+  ],
+  "dados/carros/audi_s1_e2/setup_padrao.json": [
+   "9e5a1d6537d1d51f2b62",
+   399
+  ],
+  "dados/carros/audi_s1_e2/suspensao_dianteira.json": [
+   "e9304573dd7fa8e19cd6",
+   968
+  ],
+  "dados/carros/audi_s1_e2/suspensao_traseira.json": [
+   "618b9bddee54fe8db6f9",
+   967
+  ],
+  "dados/carros/delta_integrale/carro.json": [
+   "fe5108930868123d4a1e",
+   2641
+  ],
+  "dados/carros/delta_integrale/marchas.json": [
+   "55e005df7553f73c2839",
+   464
+  ],
+  "dados/carros/delta_integrale/motor.json": [
+   "8ac7542b29441c707c19",
+   935
+  ],
+  "dados/carros/delta_integrale/rodas.json": [
+   "15c23714e672a2787cb5",
+   466
+  ],
+  "dados/carros/delta_integrale/setup_padrao.json": [
+   "9e5a1d6537d1d51f2b62",
+   399
+  ],
+  "dados/carros/delta_integrale/suspensao_dianteira.json": [
+   "c70b63de3f00f2c11c8e",
+   968
+  ],
+  "dados/carros/delta_integrale/suspensao_traseira.json": [
+   "d99c30708d0e0c95fcfc",
+   876
+  ],
+  "dados/carros/impreza_s3/carro.json": [
+   "8330c8feebd2ad152527",
+   2475
+  ],
+  "dados/carros/impreza_s3/marchas.json": [
+   "82a749b9fadbe107d9cf",
+   338
+  ],
+  "dados/carros/impreza_s3/motor.json": [
+   "22f6d67f10a920b5a74e",
+   833
+  ],
+  "dados/carros/impreza_s3/rodas.json": [
+   "1731a458711157f94268",
+   506
+  ],
+  "dados/carros/impreza_s3/setup_padrao.json": [
+   "1b4a0950a7ea62421333",
+   393
+  ],
+  "dados/carros/impreza_s3/suspensao_dianteira.json": [
+   "b64f1d3907fc6fc10be3",
+   968
+  ],
+  "dados/carros/impreza_s3/suspensao_traseira.json": [
+   "593eccd8cdab23aee01d",
+   730
+  ],
+  "dados/estagios/bidno.jpg": [
+   "3b0a8699a806b4dd8b42",
+   186287
+  ],
+  "dados/estagios/bidno.json": [
+   "1d88f7beb95a2c3e1759",
+   739841
+  ],
+  "dados/estagios/condor.jpg": [
+   "78283fb3061420f28f09",
+   465313
+  ],
+  "dados/estagios/condor.json": [
+   "d0d1bd1661e33b64fad0",
+   2153575
+  ],
+  "dados/estagios/cwmbiga.jpg": [
+   "7a806230fe8c4df95a9c",
+   193721
+  ],
+  "dados/estagios/cwmbiga.json": [
+   "9eb91691cb2ebdcd8c44",
+   1535500
+  ],
+  "dados/estagios/djupavatn.jpg": [
+   "65a2da5ddf20dbc33b21",
+   618771
+  ],
+  "dados/estagios/djupavatn.json": [
+   "ebca62e77de0fae83058",
+   2774878
+  ],
+  "dados/estagios/elatia.jpg": [
+   "e258ee8afe90eaa0f0b3",
+   431711
+  ],
+  "dados/estagios/elatia.json": [
+   "d48442887912f5f7074f",
+   1223239
+  ],
+  "dados/estagios/fafe.jpg": [
+   "d52eb73d0eb8c944be97",
+   421000
+  ],
+  "dados/estagios/fafe.json": [
+   "a9070c55d0ff21497f7b",
+   1398406
+  ],
+  "dados/estagios/graciosa.jpg": [
+   "d1048420c010964f0d6e",
+   355030
+  ],
+  "dados/estagios/graciosa.json": [
+   "9c812690b17e261db01d",
+   2578934
+  ],
+  "dados/estagios/loutraki.jpg": [
+   "18ac49531f64c04e333e",
+   368626
+  ],
+  "dados/estagios/loutraki.json": [
+   "01b55a56567445f203f1",
+   978490
+  ],
+  "dados/estagios/motu.jpg": [
+   "888cac10d16ea64fb896",
+   370181
+  ],
+  "dados/estagios/motu.json": [
+   "c9bfab38cae2c579a0f7",
+   1720645
+  ],
+  "dados/estagios/orme.jpg": [
+   "c55c0565bb7371577dca",
+   121804
+  ],
+  "dados/estagios/orme.json": [
+   "2d57e0cf31734ad54aee",
+   1581221
+  ],
+  "dados/estagios/orme_perto.jpg": [
+   "b854b065041ee50a6d00",
+   224059
+  ],
+  "dados/estagios/ouninpohja.jpg": [
+   "342591fe5ac0d4ed6d53",
+   353912
+  ],
+  "dados/estagios/ouninpohja.json": [
+   "01dbcef1cb3f91f51853",
+   1674644
+  ],
+  "dados/estagios/pikes.jpg": [
+   "ff5469f104ae57c1bc1e",
+   537642
+  ],
+  "dados/estagios/pikes.json": [
+   "662ce8cea9a58aedde7f",
+   2582594
+  ],
+  "dados/estagios/turini.jpg": [
+   "0926ef71fa4d62e7c611",
+   404500
+  ],
+  "dados/estagios/turini.json": [
+   "d514ecdcdc3cfc6310f7",
+   2945088
+  ],
+  "dados/estagios/turini_perto.jpg": [
+   "c2e61fa7aef78d1e7fcb",
+   574900
+  ],
+  "dados/estagios/vargasen.jpg": [
+   "a64650ae03e11362d4d3",
+   716989
+  ],
+  "dados/estagios/vargasen.json": [
+   "f769f34cd266b0b4ee1f",
+   2011580
+  ],
+  "dados/estagios/whaanga.jpg": [
+   "7545321677ecbd010707",
+   282574
+  ],
+  "dados/estagios/whaanga.json": [
+   "6cc87d76b094ee0d3ffd",
+   2141788
+  ],
+  "dados/graciosa/arvores.webp": [
+   "337ec7a5be4add2c4940",
+   487914
+  ],
+  "dados/graciosa/arvores_a.webp": [
+   "7ef05d6f7b2463d865bb",
+   424316
+  ],
+  "dados/graciosa/asfalto.webp": [
+   "cc9473cf670960c45f25",
+   213738
+  ],
+  "dados/graciosa/asfalto_n.webp": [
+   "75824f6af5d36c0c2e1c",
+   13516
+  ],
+  "dados/graciosa/baixas.webp": [
+   "e3afba7ad36d79bd9bfe",
+   471840
+  ],
+  "dados/graciosa/baixas_a.webp": [
+   "fc90d2066f071dacc6db",
+   376792
+  ],
+  "dados/graciosa/copas.webp": [
+   "45e08cafcf90c5ed88f1",
+   376088
+  ],
+  "dados/graciosa/folhas.webp": [
+   "39ff009113ddc812a7ae",
+   171362
+  ],
+  "dados/graciosa/fundo.webp": [
+   "78dc5d5fe329a2a6f1aa",
+   265286
+  ],
+  "dados/graciosa/fundo_a.webp": [
+   "5f887641e2fc5a60ed17",
+   31970
+  ],
+  "dados/graciosa/muro.webp": [
+   "8fd9083977d94ffbc870",
+   52374
+  ],
+  "dados/graciosa/pedra.webp": [
+   "f0ba06c9acaa5430d7da",
+   199322
+  ],
+  "dados/graciosa/pedra_n.webp": [
+   "d96e99db38e6477bec8f",
+   208050
+  ],
+  "dados/graciosa/portal.webp": [
+   "c6262ff2fddb6e3b34d8",
+   27978
+  ],
+  "dados/graciosa/relva.webp": [
+   "2090240626788e8bfb2a",
+   215876
+  ],
+  "dados/graciosa/rocha.webp": [
+   "01c0f5b02c5aad6bdb12",
+   63592
+  ],
+  "dados/graciosa/telha.webp": [
+   "51bccfaafe79baa94ea8",
+   43068
+  ],
+  "dados/luz/audi_s1_e2.bin": [
+   "c3278ca198a43dabaacd",
+   495026
+  ],
+  "dados/luz/delta_integrale.bin": [
+   "320c5c221a5fa21907c6",
+   412926
+  ],
+  "dados/luz/impreza_s3.bin": [
+   "36bd203da2f658c0d11c",
+   518718
+  ],
+  "dados/pneus.json": [
+   "7b0ad1890a8b67a1376f",
+   5915
+  ],
+  "dados/superficies.json": [
+   "663a4d3252e222823a4b",
+   1561
+  ],
+  "estilo.css": [
+   "39f53833e4a002c05a76",
+   22293
+  ],
+  "fontes/saira-condensed-500.woff2": [
+   "f3e29f770fe0027d2a95",
+   12336
+  ],
+  "fontes/saira-condensed-700.woff2": [
+   "4773efcf48db56fc2297",
+   12192
+  ],
+  "fontes/saira-condensed-800.woff2": [
+   "beaa0d6579b72dc76744",
+   12060
+  ],
+  "fontes/saira.woff2": [
+   "d00e219103120bc74dee",
+   32988
+  ],
+  "icones/icone-180.png": [
+   "d699089c88c9516a936f",
+   25563
+  ],
+  "icones/icone-192.png": [
+   "a6caecd10e6a29a5b8d0",
+   28179
+  ],
+  "icones/icone-512-mascara.png": [
+   "e8896751184ef4453092",
+   90897
+  ],
+  "icones/icone-512.png": [
+   "800bd6e647eb688b65ea",
+   105010
+  ],
+  "imagens/carro.webp": [
+   "a7582299779d7245368b",
+   306316
+  ],
+  "imagens/delta.webp": [
+   "df70f037d2231ad17a28",
+   210914
+  ],
+  "imagens/perfil_delta.webp": [
+   "2c66b4910fe5abfa8450",
+   20792
+  ],
+  "imagens/perfil_impreza.webp": [
+   "f364cd830f2506e0274f",
+   21064
+  ],
+  "imagens/perfil_quattro.webp": [
+   "44fa228221222337df23",
+   19480
+  ],
+  "imagens/quattro.webp": [
+   "c2fc109f340235ab5846",
+   214462
+  ],
+  "index.html": [
+   "3eab5ecec2f30c70cf25",
+   19211
+  ],
+  "js/agua.js": [
+   "1c5659b5458aa5bb4dc6",
+   10085
+  ],
+  "js/beira.js": [
+   "7fc2d923a2db72dad61a",
+   48217
+  ],
+  "js/cabine.js": [
+   "e93dc2048faa42b2acfd",
+   71756
+  ],
+  "js/cabine_delta.js": [
+   "3310fda4ae9fcc1d1b7a",
+   64275
+  ],
+  "js/cabine_quattro.js": [
+   "c522ed6bef7dd2422dd2",
+   71618
+  ],
+  "js/carro_parado.js": [
+   "1faa98efed16b10bd544",
+   6080
+  ],
+  "js/copiloto.js": [
+   "ef60a2dd5c1e7da711ad",
+   8085
+  ],
+  "js/dados.js": [
+   "40ebbde9dbf1d250cf9a",
+   1594
+  ],
+  "js/detalhes_delta.js": [
+   "6b8dfb729e9d72433b53",
+   21969
+  ],
+  "js/detalhes_quattro.js": [
+   "02b7c4795ad3f4fa1155",
+   12032
+  ],
+  "js/entrada.js": [
+   "8d60ff4588f630519719",
+   11355
+  ],
+  "js/estagio.js": [
+   "4e68d6ecf7904a252aeb",
+   64801
+  ],
+  "js/fisica/carro.js": [
+   "8b185b68387c65e18af4",
+   31789
+  ],
+  "js/fisica/pneu.js": [
+   "d0d1666620e4223030bd",
+   9043
+  ],
+  "js/fisica/vetor.js": [
+   "5bbfe837d7d24d7ec991",
+   3488
+  ],
+  "js/garagem.js": [
+   "8dd78e7f1e194f89c913",
+   19947
+  ],
+  "js/giro.js": [
+   "b85f9b63b946323c569a",
+   8734
+  ],
+  "js/graciosa.js": [
+   "c77a02a61b8febf9d253",
+   17445
+  ],
+  "js/graciosa_atlas.js": [
+   "f164f38c423a1a497785",
+   2111
+  ],
+  "js/graciosa_mata.js": [
+   "5680cb3668004a1897db",
+   24100
+  ],
+  "js/graciosa_obras.js": [
+   "82a55c54f5ea1d4edeca",
+   19381
+  ],
+  "js/graciosa_vila.js": [
+   "35e380a90f80977e1039",
+   33539
+  ],
+  "js/imagem.js": [
+   "7b258178277a8439e476",
+   161056
+  ],
+  "js/llandudno.js": [
+   "1b79e20c521c88da9d1a",
+   17373
+  ],
+  "js/llandudno_rua.js": [
+   "76810561cdd713ba5c76",
+   25712
+  ],
+  "js/lugares.js": [
+   "a4f99d020e990e3c9eeb",
+   31191
+  ],
+  "js/main.js": [
+   "ddd542f1fe30253a1224",
+   47100
+  ],
+  "js/malha.js": [
+   "8c15f64d2468178b1e1e",
+   1242899
+  ],
+  "js/malha_delta.js": [
+   "d602d1f4af071946e585",
+   1005561
+  ],
+  "js/malha_quattro.js": [
+   "68de10b6047b27df36b9",
+   1004765
+  ],
+  "js/mapa.js": [
+   "96fcbd8e245cafc163ac",
+   10973
+  ],
+  "js/modelo.js": [
+   "7593bc3e2a85f51d280d",
+   20679
+  ],
+  "js/modelo_delta.js": [
+   "0a07ce5db60147e1183e",
+   20668
+  ],
+  "js/modelo_quattro.js": [
+   "dea57bb722ebcffa666d",
+   19300
+  ],
+  "js/offline.js": [
+   "2682a40d1d2682d4ae22",
+   6419
+  ],
+  "js/orme.js": [
+   "991bc8371b9c06979992",
+   27214
+  ],
+  "js/orme_detalhes.js": [
+   "3fe6d6b1c0a3ab9dc9fc",
+   13455
+  ],
+  "js/pecas_carro.js": [
+   "9d5a501631528b1bf9b5",
+   7737
+  ],
+  "js/penas.js": [
+   "80ee6da9540b933e0ad8",
+   3774
+  ],
+  "js/som.js": [
+   "04396b4bd5cae40e7837",
+   8616
+  ],
+  "js/suecia.js": [
+   "28fd199c2cc3f7054a88",
+   23632
+  ],
+  "js/telemetria.js": [
+   "675a2738a0c69277b18f",
+   4273
+  ],
+  "js/terceiros/three.module.min.js": [
+   "08fd7545d13d2c7fb65a",
+   691648
+  ],
+  "js/texturas.js": [
+   "64a94ce772b4fd7d9f36",
+   104209
+  ],
+  "js/texturas_gente.js": [
+   "f22c6f811be47c60027f",
+   21711
+  ],
+  "js/texturas_graciosa.js": [
+   "1e565805a3f66a9c1ff0",
+   14952
+  ],
+  "js/texturas_lugares.js": [
+   "5f041c0c87c9525bd9e0",
+   49680
+  ],
+  "js/texturas_orme.js": [
+   "834de11dc2e31ec74ce8",
+   31387
+  ],
+  "js/texturas_turini.js": [
+   "109497315648e9b2fa68",
+   18160
+  ],
+  "js/texturas_vila.js": [
+   "99ee9659c1512d6200a5",
+   25551
+  ],
+  "js/trama.js": [
+   "24bc5bf69ccab60d718e",
+   16907
+  ],
+  "js/turini.js": [
+   "544a6409edb47d66e08f",
+   20712
+  ],
+  "js/turini_mata.js": [
+   "66a69da09ce46a6128a1",
+   6240
+  ],
+  "js/turini_muros.js": [
+   "f85c21b63630c4b763e6",
+   19881
+  ],
+  "js/turini_rua.js": [
+   "e4034e39df29361f998d",
+   28139
+  ],
+  "js/turini_vila.js": [
+   "881d02879e0098fd9320",
+   14469
+  ],
+  "js/visada.js": [
+   "1e934ae16c5fc39c4998",
+   4188
+  ],
+  "manifest.webmanifest": [
+   "442294cc384a3e303491",
+   662
+  ]
+ }
+}

@@ -12,6 +12,7 @@ import { Telemetria } from './telemetria.js';
 import { gerarNotas, Copiloto } from './copiloto.js';
 import { Giro } from './giro.js';
 import { desenharMapa } from './mapa.js';
+import { ligarOffline } from './offline.js';
 
 {
   const $ = (id) => document.getElementById(id);
@@ -715,12 +716,15 @@ import { desenharMapa } from './mapa.js';
     }
     mostrarAjudaTela();
   }
-  function mostrarAjudaTela() {
+  const AJUDA = { info: $('ajuda-tela-info').innerHTML, fim: $('passo-fim').innerHTML };
+  function mostrarAjudaTela(offline = false) {
     const foraDoSafari = emMoldura || !ehIOS;
     $('passo-safari').hidden = !foraDoSafari;
     $('ajuda-copiar').hidden = !foraDoSafari;
     $('ajuda-copiar').textContent = 'Copiar o endereço';
-    $('ajuda-tela-titulo').textContent = ehIOS ? 'Tela cheia no iPhone' : 'Tela cheia';
+    $('ajuda-tela-info').innerHTML = offline ? 'No iPhone, o jogo guardado fica no ícone da Tela de Início. Faça isto uma vez, com internet:' : AJUDA.info;
+    $('passo-fim').innerHTML = offline ? 'Abra pelo ícone <b>Rali</b> e toque em <b>Baixar para jogar sem internet</b>.' : AJUDA.fim;
+    $('ajuda-tela-titulo').textContent = offline ? 'Jogar sem internet' : ehIOS ? 'Tela cheia no iPhone' : 'Tela cheia';
     $('ajuda-tela').hidden = false;
     $('ajuda-tela').querySelector('.cartao').scrollTop = 0;
     $('ajuda-fechar').focus({ preventScroll: true });
@@ -728,6 +732,13 @@ import { desenharMapa } from './mapa.js';
   document.addEventListener('fullscreenchange', () => { atualizarBotoesTela(); larguraAntes = 0; });
   document.addEventListener('webkitfullscreenchange', () => { atualizarBotoesTela(); larguraAntes = 0; });
   atualizarBotoesTela();
+
+  // ---------- sem internet ----------
+  // dentro do Claude não há como guardar o jogo; no iPhone, o Safari e o ícone da Tela de Início não dividem o que guardam
+  if (!emMoldura) {
+    ligarOffline({ botao: $('offline-botao'), texto: $('offline-texto'), apagar: $('offline-apagar'),
+      livre: () => ['menu', 'pausa', 'chegada'].includes(jogo.estado), instalar: ehIOS && !comoApp ? () => mostrarAjudaTela(true) : null });
+  }
 
   // ---------- botões ----------
   $('largar').addEventListener('click', largar);
