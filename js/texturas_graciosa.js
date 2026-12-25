@@ -2,10 +2,18 @@
 // escaneadas e pisos fotografados. Elas só são baixadas quando a especial é escolhida, antes de o cenário ser montado.
 import * as THREE from 'three';
 
-const PASTA = 'dados/graciosa/', PISOS = ['pedra', 'pedra_n', 'asfalto', 'asfalto_n', 'folhas', 'rocha', 'muro', 'portal', 'telha', 'relva', 'copas'];
+const PASTA = 'dados/graciosa/', PLANTAS = ['arvores', 'baixas', 'fundo'];
+// os pisos, com a cor lisa que fica no lugar enquanto a figura não chega
+const PISOS = { pedra: '#969188', asfalto: '#5f5c5e', folhas: '#3a3220', rocha: '#606454', muro: '#464236', portal: '#604228', telha: '#964e2c', relva: '#4e682a', copas: '#344622', pedra_n: '#8080ff', asfalto_n: '#8080ff' };
+const falta = new Set([...Object.keys(PISOS), ...PLANTAS]);
 let T = null, vem = null;
 
-const figura = (nome) => new Promise((ok, erro) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => erro(new Error(`${PASTA}${nome}.webp não abriu`)); i.src = `${PASTA}${nome}.webp`; });
+/** Baixa uma figura. No celular uma das dezessete pode falhar no caminho, então insiste três vezes. */
+async function figura(nome) {
+  for (let vez = 1; ; vez++) try {
+    return await new Promise((ok, erro) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => erro(new Error(`${PASTA}${nome}.webp não abriu`)); i.src = `${PASTA}${nome}.webp`; });
+  } catch (e) { if (vez === 3) throw e; await new Promise((r) => setTimeout(r, 500 * vez)); }
+}
 
 function pontos(i, w = i.width, h = i.height) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -14,42 +22,38 @@ function pontos(i, w = i.width, h = i.height) {
 }
 
 /** Uma folha de plantas: a cor de um arquivo e o recorte de outro. A primeira linha da figura é v = 0. */
-async function plantas(nome, repete = false) {
+async function plantas(nome) {
   const [c, a] = await Promise.all([figura(nome), figura(nome + '_a')]), C = pontos(c), A = pontos(a, c.width, c.height);
   for (let k = 3; k < C.length; k += 4) C[k] = A[k - 3];
-  const t = new THREE.DataTexture(new Uint8Array(C.buffer), c.width, c.height, THREE.RGBAFormat);
-  t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 2;
-  if (repete) t.wrapS = THREE.RepeatWrapping;
-  t.needsUpdate = true; return t;
+  return { data: new Uint8Array(C.buffer), width: c.width, height: c.height };
 }
 
-function piso(i, nome) {
-  const t = new THREE.Texture(i); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-  if (!nome.endsWith('_n')) t.colorSpace = THREE.SRGBColorSpace;
-  t.needsUpdate = true; return t;
-}
-
-/** Baixa o que falta. Sem rede a especial abre assim mesmo, com cores lisas no lugar das figuras. */
-export function prepararGraciosa() {
-  return (vem ||= (async () => {
-    try {
-      const [P, arvores, baixas, fundo] = await Promise.all([Promise.all(PISOS.map(figura)), plantas('arvores'), plantas('baixas'), plantas('fundo', true)]);
-      T = { arvores, baixas, fundo }; PISOS.forEach((n, k) => { T[n] = piso(P[k], n); });
-    } catch (e) { console.warn('Graciosa:', e.message); vem = null; T ||= lisas(); }
-  })());
-}
-
-function lisas() {
-  const cor = (r, g, b, a = 255) => { const c = document.createElement('canvas'); c.width = c.height = 4; const x = c.getContext('2d'); x.fillStyle = `rgba(${r},${g},${b},${a / 255})`; x.fillRect(0, 0, 4, 4); return c; };
-  const L = { pedra: cor(150, 145, 138), asfalto: cor(95, 92, 94), folhas: cor(58, 50, 32), rocha: cor(96, 100, 84), muro: cor(70, 66, 54), portal: cor(96, 66, 40), telha: cor(150, 78, 44), relva: cor(78, 104, 42), copas: cor(52, 70, 34), pedra_n: cor(128, 128, 255), asfalto_n: cor(128, 128, 255) }, S = {};
-  for (const n of PISOS) S[n] = piso(L[n], n);
-  for (const n of ['arvores', 'baixas', 'fundo']) S[n] = piso(cor(40, 60, 28), n);
+// Sem figura, o piso fica liso e a planta fica transparente.
+function vazias() {
+  const S = {};
+  for (const [n, cor] of Object.entries(PISOS)) {
+    const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 4; x.fillStyle = cor; x.fillRect(0, 0, 4, 4);
+    const t = S[n] = new THREE.Texture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (!n.endsWith('_n')) t.colorSpace = THREE.SRGBColorSpace;
+  }
+  for (const n of PLANTAS) {
+    const t = S[n] = new THREE.DataTexture(new Uint8Array(64), 4, 4, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 2;
+    t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; if (n === 'fundo') t.wrapS = THREE.RepeatWrapping;
+  }
+  for (const t of Object.values(S)) t.needsUpdate = true;
   return S;
+}
+
+/** Baixa o que falta, para dentro das mesmas texturas. O que não vier é pedido de novo na próxima vez que a especial for escolhida. */
+export function prepararGraciosa() {
+  T ||= vazias();
+  return (vem ||= Promise.all([...falta].map(async (n) => {
+    try { const i = await (PISOS[n] ? figura(n) : plantas(n)), t = T[n]; t.dispose(); t.image = i; t.needsUpdate = true; falta.delete(n); } catch (e) { console.warn('Graciosa:', e.message); }
+  })).then(() => { vem = null; }));
 }
 
 /** As texturas no formato que imagem.js espera de um lugar, mais as daqui. */
 export function texturasGraciosa() {
-  const Q = T || (T = lisas()); Q.pedra.normal = Q.pedra_n; Q.asfalto.normal = Q.asfalto_n;
+  const Q = T ||= vazias(); Q.pedra.normal = Q.pedra_n; Q.asfalto.normal = Q.asfalto_n;
   return { grama: Q.relva, terra: Q.folhas, cascalho: Q.pedra, betume: Q.asfalto, arvores: Q.arvores, capim: Q.baixas, rocha: Q.rocha, baixas: Q.baixas, fundo: Q.fundo, copas: Q.copas, muro: Q.muro, portal: Q.portal, telha: Q.telha };
 }
 
