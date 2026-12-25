@@ -481,7 +481,10 @@ export class Carro {
       cross(t.r, this.wW, t.c);
       add(t.r, t.r, this.vel);
       const vn = dot(t.r, t.n);
-      let Fn = clamp(3e5 * Math.min(pen, 0.3) - 1.5e4 * clamp(vn, -8, 8), 0, 2.5e5);
+      // neve funda cede em vez de bater: a lataria entra nela, e só o chão debaixo é duro
+      const mole = P.superficies[Q.sup]?.maciez ?? 1;
+      let Fn = mole < 1 ? clamp(3e5 * (mole * Math.min(pen, 0.8) + Math.max(0, Math.min(pen, 0.8) - 0.45)) - 1.5e4 * 0.3 * clamp(vn, -8, 8), 0, 2.5e5)
+        : clamp(3e5 * Math.min(pen, 0.3) - 1.5e4 * clamp(vn, -8, 8), 0, 2.5e5);
       // atrito
       addScaled(t.f, t.r, t.n, -vn);
       const vt = Math.sqrt(t.f.x * t.f.x + t.f.y * t.f.y + t.f.z * t.f.z);

@@ -108,7 +108,7 @@ import { desenharMapa } from './mapa.js';
   const fmtKm = (m) => (m / 1000).toFixed(1).replace('.', ',') + ' km';
   let timerEstagio = 0;
   // estradas de verdade, na ordem do "Próximo estágio"
-  const REAIS = ['fafe', 'djupavatn', 'whaanga', 'motu', 'pikes', 'ouninpohja', 'condor', 'loutraki', 'elatia', 'cwmbiga', 'bidno'];
+  const REAIS = ['vargasen', 'fafe', 'djupavatn', 'whaanga', 'motu', 'pikes', 'ouninpohja', 'condor', 'loutraki', 'elatia', 'cwmbiga', 'bidno'];
   const ehTreino = () => !!TREINOS[aj.regiao];
   const ehReal = () => aj.regiao === 'grecia' && aj.estrada !== 'gerado';
   // as escolhas do menu: as estradas de verdade, os dois tipos de sorteio e os treinos
@@ -170,7 +170,7 @@ import { desenharMapa } from './mapa.js';
     jogo.est = est;
     jogo.notas = notas;
     jogo.copiloto = new Copiloto(notas);
-    imagem.montarEstagio(est);
+    imagem.montarEstagio(est); document.body.classList.toggle('neve', !!est.nevado);
     colocarNaLargada();
     aplicarAjustes();
     if (jogo.estado === 'menu') aquecer();
@@ -494,7 +494,7 @@ import { desenharMapa } from './mapa.js';
   // ---------- painel ----------
   const elNotas = $('notas'), elGiro = $('giro-barra'), barras = [...document.querySelectorAll('#escorregamento i')];
   const NOME_MARCHA = (m) => (m < 0 ? 'R' : m === 0 ? 'N' : String(m));
-  const SUP_CURTA = { asfalto: 'asf', cascalho: 'casc', cascalho_solto: 'solto', grama: 'grama' };
+  const SUP_CURTA = { asfalto: 'asf', cascalho: 'casc', cascalho_solto: 'solto', grama: 'grama', neve: 'neve', neve_funda: 'neve funda' };
   function atualizarHud(dt) {
     const c = jogo.carro, est = jogo.est;
     elGiro.style.transform = `scaleX(${Math.min(1, c.rpm / 8000).toFixed(3)})`;

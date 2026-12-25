@@ -188,14 +188,15 @@ def baixar_objetos(area, caixa, pasta, versao=None):
 
 class Lagos:
     """Os lagos da caixa: o relevo os mostra como chão. Aqui o fundo desce um pouco abaixo do nível da água
-    (que é o do próprio relevo) e a margem fica um pouco acima dele, para a água do jogo ter onde encostar."""
-    def __init__(self, area, caixa, pasta, proj, relevo, minimo=1500):
+    (que é o do próprio relevo) e a margem fica um pouco acima dele, para a água do jogo ter onde encostar.
+    Com `gelo` o lago está congelado e coberto de neve: é só chão plano, no nível da água."""
+    def __init__(self, area, caixa, pasta, proj, relevo, minimo=1500, gelo=False):
         from shapely import wkb, prepare
         from shapely.affinity import affine_transform
         from shapely.ops import unary_union
         arq = os.path.join(pasta, f'agua_{area}.json')
         if not os.path.exists(arq): baixar_agua(area, caixa, pasta)
-        self.proj, self.lagos = proj, []
+        self.proj, self.lagos, self.gelo = proj, [], gelo
         for nome, h in json.load(open(arq)):
             g = wkb.loads(bytes.fromhex(h)); g = affine_transform(g, [proj.kx, 0, 0, proj.ky, -proj.lon0 * proj.kx, -proj.lat0 * proj.ky])
             for p in (g.geoms if g.geom_type == 'MultiPolygon' else [g]):
@@ -213,7 +214,7 @@ class Lagos:
             p = g['forma']; x0, y0, x1, y1 = p.bounds; m = (x > x0 - 30) & (x < x1 + 30) & (y > y0 - 30) & (y < y1 + 30)
             if not m.any(): continue
             prepare(p); q = points(x[m], y[m]); dentro = contains_xy(p, x[m], y[m]); d = distance(p.exterior, q); v = z[m]
-            v = np.where(dentro, g['nivel'] - 0.25 - np.minimum(d * 0.12, 2.2), np.where(d < 30, np.maximum(v, g['nivel'] + 0.12 + d * 0.02), v)); z[m] = v
+            v = np.where(dentro, g['nivel'] - (0 if self.gelo else 0.25 + np.minimum(d * 0.12, 2.2)), np.where(d < 30, np.maximum(v, g['nivel'] + 0.12 + d * 0.02), v)); z[m] = v
         return z
 
     def saida(self, x0, y0, z0, perto):

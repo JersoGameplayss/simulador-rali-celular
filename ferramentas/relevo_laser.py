@@ -2,7 +2,7 @@
 Relevo ao redor da estrada e árvores tirados do laser, no lugar do satélite de 30 m e do mapa
 mundial de copa:
 
-  python ferramentas/relevo_laser.py whaanga pikes djupavatn fafe     (depois do estagio_real.py e do cobertura.py)
+  python ferramentas/relevo_laser.py whaanga pikes djupavatn fafe vargasen     (depois do estagio_real.py e do cobertura.py)
 
 O Copernicus de 30 m alisa as falésias e as grotas do litoral, e a altura dele não bate com a
 do laser na beira da faixa detalhada. Aqui a grade de 60 m do estágio é refeita com o modelo
@@ -18,8 +18,8 @@ só o relevo muda. O USGS publica o chão e não a superfície com as copas, e p
 continuam as do cobertura.py; onde nenhum levantamento chega fica o Copernicus que já estava.
 
 Em Djúpavatn a malha é a do ArcticDEM (2 m, lido nas visões de 8 e 16 m), o mar é o do Copernicus (altura
-zero) e os lagos são os do mapa. Em Fafe não há malha melhor que a do Copernicus: a grade de 20 m sai
-do chão alisado do modelado.py, para a encosta perto da estrada não ter as facetas dos 60 m.
+zero) e os lagos são os do mapa. Em Fafe e em Vargåsen não há laser: a grade de 20 m sai do chão alisado
+do modelado.py, para a encosta perto da estrada não ter as facetas dos 60 m.
 """
 import base64, json, os, sys
 import numpy as np
@@ -36,6 +36,7 @@ AREAS = {
 }
 AREAS['djupavatn'] = dict(pais='artico', levs=['v4.1'], geoide=66.3, epsg=3413, perto=900)
 AREAS['fafe'] = dict(pais='modelo', epsg=32629, perto=700)
+AREAS['vargasen'] = dict(pais='modelo', epsg=32633, perto=700)
 FINO, QUADRO, Q = 20.0, 16, 0.5      # passo da grade fina (m), células de 60 m por quadro, degrau de altura (m)
 
 
@@ -195,12 +196,13 @@ def fazer(ident):
         from modelado import Modelado
         chao = Modelado(cfg['area'], cfg, proj, DEM(cfg['tiles'], GEO), GEO, px + float(e0), float(n0) - pz)
     if artico: mapa = DEM(sorted({(int(np.floor(a)), int(np.floor(b))) for a, b in zip(*(v.ravel()[::97] for v in ll(GX, GZ)))} | set(cfg['tiles'])), GEO)
-    lagos = Lagos(cfg['area'], cfg['caixa'], GEO, proj, Laser(*cfg['laser'][:2], GEO, *cfg['laser'][2:])) if cfg.get('lagos') else None
+    lagos = Lagos(cfg['area'], cfg['caixa'], GEO, proj, chao if modelo else Laser(*cfg['laser'][:2], GEO, *cfg['laser'][2:]), gelo=cfg['lagos'] == 'gelo') if cfg.get('lagos') else None
 
     # ---- grade de 60 m ----
     antes = np.frombuffer(base64.b64decode(R['dm']), '<i2').reshape(nz, nx) / 10 + y0
     if modelo:
         H = chao.longe(*ll(GX, GZ), antes); agua = np.zeros(H.shape, bool); sem = agua
+        if lagos: H = lagos.ajustar(*ll(GX, GZ), H)
     else: H, w = amostrar(*mos(4), E, N, 1.2)
     if modelo: pass
     elif artico:                              # o mar do ArcticDEM é um plano com ruído: vale o zero do Copernicus
@@ -230,7 +232,8 @@ def fazer(ident):
             fx, fz = np.meshgrid(xa + FINO * np.arange(lado + 1), za + FINO * np.arange(lado + 1)); e, n = nztm(fx, fz)
             if modelo: h = chao.chao(fx + float(e0), float(n0) - fz)
             else: h, wq = amostrar(*M3, e, n, 0.9)
-            if modelo: pass
+            if modelo:
+                if lagos: h = lagos.ajustar(*ll(fx, fz), h)
             elif artico:
                 h = np.where(np.nan_to_num(mapa.alt(*ll(fx, fz)), nan=0.0) < 0.3, -3.0, np.maximum(h, 0.7))
                 if (h < 0).all(): continue

@@ -2,9 +2,8 @@
 
 Simulador de rali para o navegador, feito para o iPhone: Subaru Impreza 555 de
 Grupo A (1995-96), física a 1 ms por passo, estágios de asfalto e cascalho
-gerados por número, pistas de treino, estradas de terra de verdade da Finlândia, da Argentina,
-da Grécia e do País de Gales, notas do copiloto e
-cabine do carro de rali.
+gerados por número, pistas de treino, estradas de verdade de trechos de rali, de terra, de cascalho e
+de neve, notas do copiloto e cabine do carro de rali.
 
 Projeto pessoal, sem fins comerciais. O Impreza foi medido na telemetria de uma
 sessão no Assetto Corsa Rally (Impreza S3, cascalho, Cwmbiga): massa, suspensão,
@@ -51,6 +50,9 @@ A cena da garagem está em `js/garagem.js` e o mapa em `js/mapa.js`.
   - **Só curvas 3:** raio de 39 a 50 m.
   - **Só curvas 4:** raio de 61 a 78 m.
   - **Alternando 3 e 4:** uma de cada; na metade repete uma, para a 3 passar para o outro lado.
+- **Suécia (neve): Vargåsen**, 14,2 km de estrada de floresta em Värmland, do Rali da Suécia, de 188 a 376 m, com o
+  salto Colin's Crest a 1,5 km da chegada. É a única de neve: pista batida, com os pneus valendo como os de prego, e neve
+  funda fora dela, que segura e afunda o carro.
 - **Portugal (cascalho): Fafe**, 11,1 km de serra, de 462 a 740 m: as eólicas, a Casa do Penedo, o asfalto do
   Confurco e o salto da Pedra Sentada, do Rali de Portugal.
 - **Islândia (cascalho): Djúpavatn**, 23,4 km da estrada 428, do Rali de Reykjavík, de 27 a 230 m: escória escura entre a
@@ -105,6 +107,13 @@ que ele não mostra (os barrancos, a pista afundada, a rampa e o arredondado de 
 fotos e vídeos do trecho (`ferramentas/modelado.py`). O traçado do mapa cai em cima da estrada da foto aérea, com uns 2 m
 de diferença. O asfalto da largada, da aldeia e do Confurco está onde o mapa diz.
 
+**Vargåsen** também não tem laser aberto. O chão é a média de dois relevos de satélite (ArcticDEM de 2 m e Copernicus de
+30 m) menos a altura das copas, que os dois contam como chão; depois disso eles ainda diferem em 2,6 m. O traçado do mapa
+errava 5 m na média (até 14 m) e foi levado para o meio do corredor entre as árvores. A subida e a descida longas são as do
+satélite. A ondulação, os bancos de neve (de 5 a 70 cm) e a crista do Colin's Crest são modelados: o satélite não mostra a
+crista, e ela tem 3,7 m e uma mudança de rampa de 11%, a conta que dá o recorde de lá, 45 m a 165 km/h. A aderência na
+neve foi escolhida para o tempo do piloto de teste ficar perto do dos carros do rali (90 a 105 km/h de média), não medida.
+
 O que cobre o chão também é do lugar, posto por `ferramentas/cobertura.py`:
 
 - **Árvores:** cada uma a até 125 m da estrada, na posição e com a altura do mapa de altura de copa
@@ -148,6 +157,13 @@ O que cobre o chão também é do lugar, posto por `ferramentas/cobertura.py`:
   estrada (terra batida clara de granito), do barranco, da tundra e do céu seguem a foto aérea e
   miniaturas de vídeos do trecho (as subidas de 1987 e 1988, ainda na terra, e gravações atuais) e foram
   acertadas a olho.
+- **Vargåsen** (`js/suecia.js`): as 33 mil árvores são as do mapa de altura de copa. O jogo calcula a sombra de cada uma com o
+  sol do meio-dia de fevereiro (17,5° acima do horizonte, ao sul): ela tapa 85% da pista, e o sol só entra nas falhas da
+  mata. A espécie (espruce, pinheiro, bétula) é sorteada em talhões, com mais bétula onde o satélite vê menos copa verde. A
+  foto do chão é a do Sentinel-2 de 7 de março de 2024; os campos já sem neve e o gelo dos lagos foram pintados de branco.
+  As casas estão no lugar do mapa, com o desenho genérico de madeira vermelha. O público, o arco, as tendas, as faixas (só
+  nomes de lugar), as fogueiras e as plaquinhas de distância do Colin's Crest seguem fotos do rali, mas o lugar exato de
+  cada coisa é inventado.
 - **Fafe** (`js/lugares.js`): as árvores são as do mapa de altura de copa; a espécie (eucalipto, pinheiro-bravo, carvalho)
   é escolhida pela altura e por talhões sorteados. Os penedos de granito são os que o satélite mostra. As casas, os muros
   de pedra e as 52 eólicas estão no lugar do mapa; as eólicas têm o rotor de 87 m do parque, e os 78 m de torre são
@@ -169,7 +185,7 @@ genérico), cercas onde não é mata, placas nas curvas fechadas e público atr�
 com bandeiras, barracas e muretas de pedra na beira do barranco. As cercas, as placas, as muretas e o público são inventados e nada disso entra na física (`js/beira.js`).
 
 As estradas são as estradas reais, ponto a ponto: o traçado vem
-do OpenStreetMap e a altitude do laser, do ArcticDEM ou, em El Cóndor, Loutraki, Elatia e Fafe, do relevo Copernicus (30 m). As curvas e o perfil
+do OpenStreetMap e a altitude do laser, do ArcticDEM (Djúpavatn e Vargåsen) ou, em El Cóndor, Loutraki, Elatia e Fafe, do relevo Copernicus (30 m). As curvas e o perfil
 foram só suavizados (o mapa é uma linha de pontos e o relevo tem um ponto a cada
 30 m). O terreno dos dois lados e os morros e o mar ao redor vêm do mesmo relevo.
 
@@ -189,7 +205,7 @@ Fontes e licenças:
   Waikato 2021, modelos de chão e de superfície de 1 m). De Pikes Peak: USGS 3DEP, domínio público
   (modelos de 1 m da estrada e do relevo ao redor e a nuvem de pontos El Paso 2018, usada só para
   acertar a altura das árvores).
-- Relevo de Djúpavatn: ArcticDEM v4.1, mosaico de 2 m, CC BY 4.0. "DEMs provided by the Polar Geospatial Center under
+- Relevo de Djúpavatn e, com o Copernicus, de Vargåsen: ArcticDEM v4.1, mosaico de 2 m, CC BY 4.0. "DEMs provided by the Polar Geospatial Center under
   NSF-OPP awards 1043681, 1559691, 1542736, 1810976, and 2129685" ([doi:10.7910/DVN/3VDC4W](https://doi.org/10.7910/DVN/3VDC4W)).
 - Mata em volta de Ouninpohja, Motu, Pikes Peak e Fafe: ESA WorldCover, via Overture Maps, CC BY 4.0.
 - Árvores (menos as de Whaanga): mapa de altura de copa v2, Meta e World Resources Institute, CC BY 4.0.
@@ -198,18 +214,18 @@ Fontes e licenças:
   a comunidade GIS). A foto não faz parte do jogo. Em Whaanga a mesma foto serviu só de referência para
   conferir as cores e a posição das árvores, e quadros de vídeos do trecho no YouTube, para as cores do
   capim, da estrada e do céu. Em Pikes Peak, a foto aérea e miniaturas de vídeos do trecho serviram do
-  mesmo jeito, só de referência, e em Fafe e Djúpavatn também. Nada desses vídeos faz parte do jogo.
+  mesmo jeito, só de referência, e em Fafe, Djúpavatn e Vargåsen também. Nada desses vídeos faz parte do jogo.
 - Construções, eólicas, muros e lagos: Overture Maps (temas buildings e base), com dados do OpenStreetMap, ODbL 1.0.
 
 Para montar de novo ou acrescentar outra estrada (Python com requests, numpy,
 scipy, pyarrow, shapely, tifffile, imagecodecs e pyproj):
 
 ```
-python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja condor whaanga motu pikes fafe djupavatn
+python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja condor whaanga motu pikes fafe djupavatn vargasen
 python ferramentas/estagio_real.py --casas loutraki      # só refaz as construções
 python ferramentas/cobertura.py loutraki                  # árvores, pedras e foto do chão (depois do outro)
 python ferramentas/penas.py condor                        # granito da beira da estrada (por último)
-python ferramentas/relevo_laser.py whaanga pikes fafe djupavatn   # relevo ao redor mais fino (em Whaanga, também árvores e mar; depois do cobertura.py)
+python ferramentas/relevo_laser.py whaanga pikes fafe djupavatn vargasen   # relevo ao redor mais fino (em Whaanga, também árvores e mar; depois do cobertura.py)
 ```
 
 Na primeira vez baixa as estradas da área (uns 4 MB) e os quadrados do relevo

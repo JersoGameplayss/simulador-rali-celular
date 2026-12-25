@@ -1,4 +1,4 @@
-// Estágios da Grécia, do País de Gales, da Finlândia, da Argentina, da Nova Zelândia, do Colorado, de Portugal e da Islândia. Os das estradas de verdade (dados/estagios/*.json) carregam rápido, têm o
+// Estágios da Grécia, do País de Gales, da Finlândia, da Argentina, da Nova Zelândia, do Colorado, de Portugal, da Islândia e da Suécia. Os das estradas de verdade (dados/estagios/*.json) carregam rápido, têm o
 // comprimento e a altitude da estrada real, terreno contínuo, e o piloto automático
 // completa os dois sentidos; os gerados são só de terra. Rode com `node --test testes/*.test.js`
 import test from 'node:test';
@@ -23,6 +23,8 @@ const ESPERADO = {
   fafe: { km: 11.15, min: 462, max: 740, degrau: 1.2 },
   // cristas cegas emendadas em curva: o piloto do teste, que não as vê, precisa de folga
   djupavatn: { km: 23.4, min: 27, max: 230, degrau: 1.4, piloto: { muTerra: 0.34, vMax: 30 } },
+  // neve: o banco da beira conta como degrau
+  vargasen: { km: 14.2, min: 188, max: 376, degrau: 1.35 },
 };
 
 for (const [id, esp] of Object.entries(ESPERADO)) {
@@ -61,7 +63,7 @@ for (const [id, esp] of Object.entries(ESPERADO)) {
       // pista: cascalho no meio, altura igual à da linha central
       const p = est.pontoCentral(est.inicio + 300, 0), out = {};
       est.consulta(p.x, p.z, { i: est.inicio + 300 }, out);
-      assert.ok(out.sup === 'cascalho' || out.sup === 'cascalho_solto', out.sup);
+      assert.ok(est.nevado ? out.sup === 'neve' : out.sup === 'cascalho' || out.sup === 'cascalho_solto', out.sup);
       assert.ok(Math.abs(out.y - est.py[est.inicio + 300]) < 0.1);
     }
   });

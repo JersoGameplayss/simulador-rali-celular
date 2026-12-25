@@ -687,6 +687,14 @@ export function texMontanhas(w = 1024, h = 256, nevoa = 0xc9d8e6, cores = null, 
   return t;
 }
 
+/** Sol baixo na bruma: o disco estourado e o clarão quente em volta, para somar à cor do céu. */
+export function texSol(tam = 128) {
+  const [c, ctx] = tela(tam, tam), g = ctx.createRadialGradient(tam / 2, tam / 2, 0, tam / 2, tam / 2, tam / 2);
+  for (let k = 0; k <= 24; k++) { const t = k / 24, v = 1.1 * Math.exp(-((t / 0.045) ** 2)) + 0.36 * Math.exp(-t / 0.11) + 0.12 * (1 - t) ** 3; g.addColorStop(t, `rgb(${Math.min(255, 255 * v) | 0},${Math.min(255, 236 * v) | 0},${Math.min(255, 205 * v) | 0})`); }
+  ctx.fillStyle = g; ctx.fillRect(0, 0, tam, tam);
+  return textura(c, false);
+}
+
 // Sombra suave sob o carro: retângulo arredondado do tamanho da carroceria,
 // com a borda esfumada. A imagem cobre 5,4 x 2,6 m (o plano da sombra na cena).
 export function texSombra(w = 128, h = 64) {
@@ -1657,12 +1665,13 @@ export function texPublico(w = 64, h = 160, pais = 'ar') {
   ctx.clearRect(0, 0, w * PESSOAS, h);
   const r = rngDe(1013);
   const pt = pais === 'pt';        // Portugal em maio: mais claro, com vermelho e verde na torcida
-  const roupas = pt ? ['#b02a2c', '#2f5288', '#e2e2de', '#24272d', '#c9cccf', '#d9a02e', '#8a9096', '#4f7f9c', '#b5262b', '#d6d9dc', '#23653d', '#b5262b']
+  const frio = pais === 'se';      // Suécia em fevereiro: casaco grosso, gorro e cachecol
+  const roupas = frio ? ['#a8262a', '#1f3f78', '#d9701c', '#24272d', '#2f6a48', '#d9dadb', '#3b3e45', '#74305f', '#1d5fa3', '#e3a712', '#23262c', '#b52a28'] : pt ? ['#b02a2c', '#2f5288', '#e2e2de', '#24272d', '#c9cccf', '#d9a02e', '#8a9096', '#4f7f9c', '#b5262b', '#d6d9dc', '#23653d', '#b5262b']
     : ['#8f2f2b', '#2d4a73', '#3e5a3c', '#22262d', '#3a3d42', '#b9bcc0', '#a5562c', '#546a80', '#7fb2dc', '#c8cdd2', '#7fb2dc', '#9c3a30'];
   const pernas = ['#2b3442', '#3a3a3c', '#4d4436', '#27303c', '#5b5347', '#2f3338', '#343c4c', '#403a34', '#2b3442', '#3a3a3c', '#4d4436', '#27303c'];
   const peles = ['#d9a986', '#c68f6a', '#e0b797', '#8d5f43', '#d3a27e', '#b98260', '#e2bb9d', '#a06f50', '#d3a27e', '#c68f6a', '#e0b797', '#b98260'];
   for (let k = 0; k < PESSOAS; k++) {
-    const cx = w * (k + 0.5), lado = k % 2 ? 1 : -1, ombro = 12 + r() * 2.5, quadril = 9.5 + r() * 2;
+    const cx = w * (k + 0.5), lado = k % 2 ? 1 : -1, ombro = 12 + r() * 2.5, quadril = 9.5 + r() * 2 + (frio ? 1 : 0);
     // pernas e botas
     for (const s of [-1, 1]) {
       const g = ctx.createLinearGradient(cx - 10, 0, cx + 12, 0);
@@ -1702,6 +1711,11 @@ export function texPublico(w = 64, h = 160, pais = 'ar') {
       const y = (t) => 44 + 5 * Math.sin(t * Math.PI), n = 14;
       for (let q = 0; q < n; q++) { ctx.fillStyle = q / n < 0.4 ? '#0b5a2e' : '#b41f24'; ctx.fillRect(cx - 28 + 56 * q / n, y(q / n), 56 / n + 0.6, 37); }
       ctx.fillStyle = '#e2b523'; ctx.beginPath(); ctx.arc(cx - 5.6, 66, 6.2, 0, 7); ctx.fill(); ctx.fillStyle = '#b41f24'; ctx.fillRect(cx - 8.2, 62.5, 5.2, 6.4); ctx.fillStyle = '#f1f1ee'; ctx.fillRect(cx - 6.9, 63.6, 2.6, 4);
+    } else if (pose === 4 && frio) {   // cruz nórdica: a da Suécia e a da Noruega
+      const y = (t) => 44 + 5 * Math.sin(t * Math.PI), n = 28, se = k === 9, faixa = (a, b, f0, f1, cor) => { ctx.fillStyle = cor; for (let q = Math.round(a * n); q < Math.round(b * n); q++) ctx.fillRect(cx - 28 + 56 * q / n, y(q / n) + 36 * f0, 56 / n + 0.5, 36 * (f1 - f0)); };
+      faixa(0, 1, 0, 1, se ? '#15548f' : '#b3222c');
+      if (!se) { faixa(0.25, 0.5, 0, 1, '#eef0f0'); faixa(0, 1, 0.36, 0.64, '#eef0f0'); }
+      faixa(se ? 0.29 : 0.32, se ? 0.43 : 0.43, 0, 1, se ? '#e9b90c' : '#1c2f5c'); faixa(0, 1, se ? 0.4 : 0.43, se ? 0.6 : 0.57, se ? '#e9b90c' : '#1c2f5c');
     } else if (pose === 4) {         // bandeira aberta na frente do corpo
       const y = (t) => 44 + 5 * Math.sin(t * Math.PI), n = 12;
       ['#7fb2dc', '#eef1f3', '#7fb2dc'].forEach((cf, f) => {
@@ -1715,10 +1729,14 @@ export function texPublico(w = 64, h = 160, pais = 'ar') {
     // cabeça
     ctx.fillStyle = peles[k]; ctx.fillRect(cx - 3.2, 27, 6.4, 10);
     const f = ctx.createLinearGradient(cx - 7, 0, cx + 8, 0); f.addColorStop(0, peles[k]); f.addColorStop(1, '#6b4632');
-    ctx.fillStyle = f; ctx.beginPath(); ctx.ellipse(cx, 21, 7, 9, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = f; ctx.beginPath(); ctx.ellipse(cx, 21, 5.4, 9, 0, 0, 7); ctx.fill();      // (estreita: na tela a figura é esticada 1,8 vez na largura)
     ctx.fillStyle = k % 4 === 1 ? '#2d2219' : roupas[(k + 3) % 8 + (k === 8 ? 5 : 0)];
-    ctx.beginPath(); ctx.ellipse(cx, 17, 7.8, 8, 0, Math.PI, 0); ctx.fill();
-    if (k % 4 === 0) { ctx.beginPath(); ctx.ellipse(cx + lado * 5, 17, 7, 2, 0, 0, 7); ctx.fill(); }
+    ctx.beginPath(); ctx.ellipse(cx, 17, 6, 8, 0, Math.PI, 0); ctx.fill();
+    if (frio) {                      // gorro com dobra e pompom, cachecol
+      const g = roupas[(k * 5 + 3) % 12]; ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, 17, 6.1, 10, 0, Math.PI, 0); ctx.fill(); ctx.fillRect(cx - 6.3, 14, 12.6, 4.6);
+      ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(cx - 6.3, 14, 12.6, 1.4); if (k % 3 === 0) { ctx.fillStyle = '#e8e6e0'; ctx.beginPath(); ctx.ellipse(cx, 6.6, 2, 3, 0, 0, 7); ctx.fill(); }
+      ctx.fillStyle = roupas[(k * 7 + 1) % 12]; ctx.beginPath(); ctx.ellipse(cx, 33.5, 6.6, 4.2, 0, 0, 7); ctx.fill(); if (k % 2) ctx.fillRect(cx + lado * 2.4 - 1.4, 33, 2.8, 17);
+    } else if (k % 4 === 0) { ctx.beginPath(); ctx.ellipse(cx + lado * 4, 17, 5.4, 2, 0, 0, 7); ctx.fill(); }
     if (pose === 2) { ctx.fillStyle = '#111'; ctx.fillRect(cx - 5, 38, 10, 7); ctx.fillStyle = peles[k]; ctx.beginPath(); ctx.ellipse(cx - 5, 44, 3, 3, 0, 0, 7); ctx.ellipse(cx + 5, 44, 3, 3, 0, 0, 7); ctx.fill(); }
   }
   const t = textura(c, false);
@@ -1761,4 +1779,4 @@ export function texDivisa(tam = 128) {
 }
 
 // O que js/texturas_lugares.js usa para desenhar os seus
-export { rngDe, fbm, tela, pintar, circulo, borrar, textura, suave, corRGBA, atlas, tronco, folhosa, folhagem, moitaMontanha };
+export { rngDe, fbm, tela, pintar, circulo, borrar, textura, suave, corRGBA, atlas, tronco, folhosa, folhagem, moitaMontanha, conifera, espalharPedras, gravarCor, normaisDeAltura };

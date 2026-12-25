@@ -45,8 +45,11 @@ export function ruido2(x, y, s = 0) {
   return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
 }
 
-const SUP_ASFALTO = 0, SUP_CASCALHO = 1, SUP_SOLTO = 2;
-export const NOMES_SUP = ['asfalto', 'cascalho', 'cascalho_solto'];
+const SUP_ASFALTO = 0, SUP_CASCALHO = 1, SUP_SOLTO = 2, SUP_NEVE = 3;
+export const NOMES_SUP = ['asfalto', 'cascalho', 'cascalho_solto', 'neve'];
+// Estrada nevada: profundidade (m) da neve da mata ao lado da pista, quanto o carro afunda nela e que parte da altura
+// do banco a roda sente (o resto ela corta)
+const NEVE_FUNDA = 0.36, NEVE_AFUNDA = 0.17, NEVE_FIRME = 0.55;
 
 const LARG_PONTE = 3.4, ALT_GUIA = 0.25;   // m de piso nas pontes pênseis
 export const TEMAS = {
@@ -421,6 +424,9 @@ export class Estagio {
     this.muros = D.muros || []; this.eolicas = D.eolicas || []; this.lagos = D.lagos || []; this.marcos = D.marcos || {};
     this.chao = D.chao ? { ...D.chao, inv } : null;     // o que cobre o chão perto da estrada (ver `cobre`)
     this.rugas = this.visual === 'islandia' ? 1 : 0;    // campo de lava: o chão coberto de musgo é todo de calombos
+    this.nevado = D.piso === 'neve';                    // pista de neve batida, com banco de neve nas beiras
+    // até que altura vai a sombra da mata ao longo da estrada (ver `sombraEm`)
+    this.sombra = D.sombra ? { ...D.sombra, inv, m: D.sombra.dist.length, h: Uint8Array.from(D.sombra.d, (c) => parseInt(c, 36)) } : null;
     this.linhaArvores = D.linha_arvores ?? Infinity;    // altura (sobre a largada) onde a mata acaba
     this.nivelMar = D.nivel_mar; this.altitudeLargada = D.altitude_largada;
     const n = D.px.length;
@@ -434,7 +440,7 @@ export class Estagio {
     }
     // o mapa diz se é terra ou asfalto; no estágio fica tudo de terra, menos os trechos em que o
     // rali passa mesmo pelo asfalto: [começo, fim] em m do traçado
-    const sup = Uint8Array.from(ordem(D.sup), (c) => (+c === 2 ? SUP_SOLTO : SUP_CASCALHO));
+    const sup = Uint8Array.from(ordem(D.sup), (c) => (this.nevado ? SUP_NEVE : +c === 2 ? SUP_SOLTO : SUP_CASCALHO));
     this.asfalto = (D.asfalto || []).map(([a, b]) => (inv ? [n - 1 - b, n - 1 - a] : [a, b])).sort((a, b) => a[0] - b[0]);
     for (const [a, b] of this.asfalto) sup.fill(SUP_ASFALTO, Math.max(0, a), Math.min(n, b + 1));
     // direção (diferença central) e curvatura (variação do rumo, média de ±3 m)
@@ -506,7 +512,7 @@ export class Estagio {
     }
     this.mar = D.mar || null;                            // cor do mar aberto, tirada da foto
     const acost = new Float64Array(n);
-    for (let i = 0; i < n; i++) acost[i] = (T.vala ? 0.3 : this.laser ? 0.2 : 0.4) + (T.vala || this.laser ? 0.4 : 0.8) * (0.5 + 0.5 * ruido1(i / 60, 10));
+    for (let i = 0; i < n; i++) acost[i] = this.nevado ? 0.12 : (T.vala ? 0.3 : this.laser ? 0.2 : 0.4) + (T.vala || this.laser ? 0.4 : 0.8) * (0.5 + 0.5 * ruido1(i / 60, 10));
     const zeros = () => new Float64Array(n);
     const segX = new Float64Array(n), segZ = new Float64Array(n), segInvL2 = new Float64Array(n), segInvL = new Float64Array(n);
     for (let i = 0; i < n - 1; i++) {
@@ -528,7 +534,7 @@ export class Estagio {
     this.inicio = inv ? n - 1 - D.chegada : D.largada;
     this.fim = inv ? n - 1 - D.largada : D.chegada;
     // valeta de drenagem (0 a 1): some onde o terreno já cai para longe da pista
-    this.corte = this.laser ? 2.2 : T.corte ?? 1.35;
+    this.corte = this.nevado ? 1 : this.laser ? 2.2 : T.corte ?? 1.35;      // (a neve não para em pé no barranco)
     this.aterro = this.laser ? 1.5 : 0.8;
     if (T.vala) {
       // no relevo a laser a valeta é a medida: aqui só se marca onde ela está, para pintar o barro
@@ -557,6 +563,39 @@ export class Estagio {
       }
     }
     this.taludeD = taludeD; this.taludeE = taludeE;
+    if (this.nevado) {
+      this.bancoD = Float32Array.from({ length: n }, (_, i) => this._bancoDeNeve(i, 1));
+      this.bancoE = Float32Array.from({ length: n }, (_, i) => this._bancoDeNeve(i, -1));
+    }
+  }
+
+  // Altura do banco de neve acima da neve da mata: a máquina joga mais de um lado que do outro; por fora das curvas ele é
+  // alto e por dentro está gasto, porque os carros cortam
+  _bancoDeNeve(i, lado) {
+    const q = lado > 0 ? 71 : 72, s = this.invertido ? this.n - 1 - i : i, dentro = this.kap[i] * lado;
+    const h = 0.13 + 0.34 * smoothstep(-0.55, 0.6, ruido1(s / 43, q)) + 0.11 * ruido1(s / 7, q + 2) + 0.07 * ruido1(s / 2.3, q + 4);
+    return clamp(h * (1 - 0.62 * smoothstep(0.004, 0.02, dentro) + 0.4 * smoothstep(0.004, 0.02, -dentro)), 0.05, 0.72);
+  }
+
+  // O que a neve põe por cima do terreno a `e` m do acostamento: o banco e, atrás dele, a neve da mata. Para a roda
+  // (`firme`) ela cede: o banco vale pouco mais da metade e o carro afunda no campo.
+  _alturaNeve(i, u, d, lado, e, firme) {
+    const B = lado > 0 ? this.bancoD : this.bancoE, j = Math.min(i + 1, this.n - 1), h = B[i] + (B[j] - B[i]) * u;
+    const campo = (NEVE_FUNDA - (firme ? NEVE_AFUNDA : 0)) * smoothstep(0.04, 0.95, e);
+    const banco = h * (firme ? NEVE_FIRME : 1) * smoothstep(0.02, 0.62, e) * (1 - smoothstep(0.9, 3.1, e));
+    // neve de vento: ondas largas e baixas no campo
+    return campo + banco + 0.07 * smoothstep(2, 7, e) * ruido2((this.px[i] - this.tz[i] * d) / 5.2, (this.pz[i] + this.tx[i] * d) / 3.1, 74);
+  }
+
+  /** Até que altura do chão (m) vai a sombra das árvores em s, a d m do eixo; 0 onde bate sol. */
+  sombraEm(s, d) {
+    const S = this.sombra;
+    if (!S) return 0;
+    const q = clamp((S.inv ? this.n - 1 - s : s) / S.passo, 0, S.n - 1.001), k = Math.floor(q), t = q - k, e = clamp(S.inv ? -d : d, S.dist[0], S.dist[S.m - 1]);
+    let j = 0;
+    while (j < S.m - 2 && e > S.dist[j + 1]) j++;
+    const f = (e - S.dist[j]) / (S.dist[j + 1] - S.dist[j]), a = k * S.m + j, b = a + S.m;
+    return (S.h[a] * (1 - f) + S.h[a + 1] * f) * (1 - t) + (S.h[b] * (1 - f) + S.h[b + 1] * f) * t;
   }
 
   // Altura do terreno natural (relevo) no lado 'lado' a 'o' metros do eixo, em relação ao eixo
@@ -598,6 +637,7 @@ export class Estagio {
       if (f > 0) y += f * ((e2 < 0 ? yS - this.vala.fundo * Math.sin(Math.PI * ee / L) : Math.min(yS + this.corte * e2, Math.max(yS - this.aterro * e2, nat))) - y);
     }
     if (comRuido) y += 0.06 * ruido2(s / 1.5, d / 1.5, 13) * Math.min(1, ee);
+    if (this.nevado) y += this._alturaNeve(i, u, d, lado, ee, comRuido);
     if (this.rugas && ee > 0.5) y += this._lava(i, u, s, d, ee);
     if (!this.laser) y += 0.5 * ruido2(s / 25, d / 25, 17) * Math.min(1, ee / 8) * (1 - smoothstep(30, 90, ee));
     // o arroio debaixo da ponte: o relevo do mapa, de 30 m, não o mostra
@@ -946,6 +986,10 @@ export class Estagio {
       out.sup = nome;
       const det = nome === 'cascalho' && this.detritos !== null ? this.detritos : (this.superficies[nome].detritos_borda || 0);
       out.grip = 1 - det * smoothstep(w - 1.0, w, ad);
+    } else if (this.nevado) {
+      // rente à pista, neve solta; no banco e atrás dele, neve funda, que segura o carro
+      out.sup = ad <= w + 0.3 ? 'neve' : 'neve_funda';
+      out.grip = ad <= w + 0.3 ? 0.85 : 1;
     } else if (this.tema !== 'misto' && ad <= w + this.acost[i]) {
       out.sup = 'cascalho_solto';   // acostamento de pedra solta
       out.grip = 0.85;
@@ -979,13 +1023,15 @@ export class Estagio {
 function desempacotar(P, inv) {
   if (!P) return null;
   const b = atob(P.d), n = P.n, x = new Float32Array(n), z = new Float32Array(n), v = new Float32Array(n);
+  const bs = P.s ? atob(P.s) : null, s = bs && new Float32Array(n);      // até que altura cada árvore está na sombra das outras, em m
   for (let k = 0; k < n; k++) {
     const q = 5 * k, j = inv ? n - 1 - k : k;
     x[j] = P.x0 + (b.charCodeAt(q) | (b.charCodeAt(q + 1) << 8)) / 4;
     z[j] = P.z0 + (b.charCodeAt(q + 2) | (b.charCodeAt(q + 3) << 8)) / 4;
     v[j] = b.charCodeAt(q + 4) * P.v;
+    if (s) s[j] = bs.charCodeAt(k) / 6;
   }
-  return { n, x, z, v };
+  return { n, x, z, v, s };
 }
 
 Estagio.prototype._loc = { i: 0, u: 0, s: 0, d: 0 };

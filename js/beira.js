@@ -3,7 +3,7 @@
 // enfeite: nada disso entra na física. Tudo instanciado ou juntado numa malha por região.
 import * as THREE from 'three';
 import * as TX from './texturas.js';
-import { texRede, texCasaMinho } from './texturas_lugares.js';
+import { texRede, texCasaMinho, texCasaSueca } from './texturas_lugares.js';
 import { ruido2 } from './estagio.js';
 import { smoothstep } from './fisica/vetor.js';
 
@@ -13,11 +13,12 @@ const ALC = { casa: 1800, cerca: 260, publico: 260, placa: 420, festa: 420, mure
 // `multidao`: [de, até (m do traçado de ida), pessoas, distância da primeira fila e da última à beira, carros parados]
 const FESTA = {
   condor: { passo: 130, maior: 34, muretas: true },
+  vargasen: { passo: 420, maior: 14, pais: 'se', multidao: [[12690, 12960, 1500, 3.4, 24, 0], [13980, 14200, 260, 3.4, 14, 10], [6180, 6300, 90, 3.4, 11, 4], [3060, 3160, 70, 3.4, 10, 3]] },
   fafe: { passo: 190, maior: 20, pais: 'pt', rede: true, multidao: [[9090, 9350, 1900, 5, 46, 30], [10660, 10900, 1900, 5, 40, 40], [7520, 7670, 360, 5, 26, 14], [7090, 7200, 200, 5, 22, 8], [4440, 4560, 130, 4, 16, 6]] },
 };
-const SEM_DIVISAS = ['fafe', 'islandia'];     // estradas de terra sem placa de curva
+const SEM_DIVISAS = ['fafe', 'islandia', 'suecia'];     // estradas de terra sem placa de curva
 
-function sorteio(semente) {
+export function sorteio(semente) {
   let s = (Math.abs(Math.floor(semente)) % 2147483646) + 1;
   return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
 }
@@ -51,6 +52,26 @@ export function alturaDoChao(est, x, z, dica) {
   return (h(k) * (1 - u) + h(k + 1) * u) * (1 - v) + (h(k + R.nx) * (1 - u) + h(k + R.nx + 1) * u) * v;
 }
 
+// Percorre a beira dos dois lados de `passo` em `passo` m; `poe(lista, d, margem, ...resto)` acrescenta um ponto
+// [x, y, z, ...resto] a d m do eixo, se ali couber (nem noutro trecho da estrada, nem numa casa)
+export function naBeira(im, est, r, passo, fn) {
+  for (let s = 2; s < est.n - 4; s += passo) {
+    const i = Math.floor(s), hw = est.larg[i] / 2, k = est.kap[i], ac = est.acost[i];
+    for (const lado of [-1, 1]) {
+      const limite = Math.min(lado * k > 0 ? im.raioMin[i] * 0.8 : 1e9, est.folgaLado(i, lado) - 2), { enc, W } = est.taludeLado(i, lado);
+      const poe = (lista, d, margem, ...resto) => {
+        const ss = s + r() * passo;
+        if (d > limite) return;
+        const y = im._alturaEm(est, ss, lado * d); if (y === null) return;
+        const p = est.pontoCentral(ss, lado * d);
+        if (est.pertoDeOutroTrecho(p.x, p.z, i, d, margem) || im._pertoDeCasa(est, p.x, p.z, margem)) return;
+        lista.push([p.x, y, p.z, ...resto]);
+      };
+      fn(i, lado, hw + ac, hw + ac + 0.8 + (enc > 0 ? Math.min(W, 3) : 0), poe, enc, W);
+    }
+  }
+}
+
 // Junta caixas e planos com cor por vértice (e textura, se tiver)
 export class Malha {
   constructor() { this.pos = []; this.nor = []; this.cor = []; this.uv = []; }
@@ -78,6 +99,7 @@ export class Malha {
 
 // Cores de parede e telhado de cada lugar (multiplicam a textura clara)
 const CASAS = {
+  suecia: { par: [[1, 1, 1], [0.9, 0.92, 0.94], [1.08, 1.02, 0.98]], tel: [[1, 1, 1]], neve: 0.3, liso: [0.017, 0.74, 0.482, 0.82] },
   zelandia: { par: [[0.95, 0.94, 0.9], [0.82, 0.84, 0.8], [0.62, 0.68, 0.6], [0.8, 0.72, 0.6]], tel: [[0.42, 0.2, 0.17], [0.28, 0.36, 0.3], [0.5, 0.52, 0.53], [0.3, 0.32, 0.35]] },
   get whaanga() { return this.zelandia; },
   finlandia: { par: [[0.56, 0.2, 0.15], [0.6, 0.24, 0.17], [0.86, 0.76, 0.5], [0.92, 0.91, 0.87]], tel: [[0.3, 0.3, 0.31], [0.42, 0.22, 0.17], [0.24, 0.25, 0.26]] },
@@ -88,8 +110,9 @@ const CASAS = {
   islandia: { par: [[0.95, 0.95, 0.93], [0.86, 0.84, 0.78], [0.6, 0.62, 0.64]], tel: [[0.55, 0.17, 0.14], [0.24, 0.36, 0.3], [0.3, 0.32, 0.35]] },
 };
 
-function casas(est, visual, mat) {
-  const C = CASAS[visual] || CASAS.grecia, r = sorteio(est.semente % 4500 + 77), dica = { i: 0 };
+function casas(im, est, visual, mat) {
+  im.chamines = [];                                   // a boca de cada chaminé [x, y, z], para a fumaça do inverno
+  const C = CASAS[visual] || CASAS.grecia, r = sorteio(est.semente % 4500 + 77), dica = { i: 0 }, liso = C.liso || [0.004, 0.75, 0.04, 0.95];
   const regioes = new Map();
   for (const [x, z, rumo, comp, larg, alt] of est.casas) {
     dica.i = 0;
@@ -116,23 +139,30 @@ function casas(est, visual, mat) {
     const parede = (p0, p1, q0, q1) => {
       const comprim = Math.hypot(p1 - p0, q1 - q0), n = galpao || casinha ? 1 : Math.max(1, Math.round(comprim / 7));
       for (let j = 0; j < n; j++) {
-        const f = (t) => [p0 + (p1 - p0) * t, q0 + (q1 - q0) * t], [u0, v0] = f(j / n), [u1, v1] = f((j + 1) / n);
-        // porta só no primeiro pano; nos outros, metade da textura espelhada (janela)
-        const uv = galpao || casinha ? [0.004, 0.05, 0.04, 0.95] : j === 0 ? [0.002, 0, 0.498, 1] : [0.002, 0, 0.2, 1];
-        M.quad(P(u0, yb, v0), P(u1, yb, v1), P(u1, yt, v1), P(u0, yt, v0), cp, uv);
+        const f = (t) => [p0 + (p1 - p0) * t, q0 + (q1 - q0) * t], [u0, v0] = f(j / n), [u1, v1] = f((j + 1) / n), [um, vm] = f((j + 0.5) / n);
+        // porta só no primeiro pano; nos outros, duas vezes o pedaço da textura que tem a janela
+        const uv = galpao || casinha ? C.liso || [0.004, 0.05, 0.04, 0.95] : j === 0 ? [0.002, 0, 0.498, 1] : null, jan = [0.002, 0, 0.2, 1];
+        if (uv) M.quad(P(u0, yb, v0), P(u1, yb, v1), P(u1, yt, v1), P(u0, yt, v0), cp, uv);
+        else { M.quad(P(u0, yb, v0), P(um, yb, vm), P(um, yt, vm), P(u0, yt, v0), cp, jan); M.quad(P(um, yb, vm), P(u1, yb, v1), P(u1, yt, v1), P(um, yt, vm), cp, jan); }
         if (lo - 0.5 < yb) M.quad(P(u0, lo - 0.5, v0), P(u1, lo - 0.5, v1), P(u1, yb, v1), P(u0, yb, v0), base, [0.004, 0.75, 0.04, 0.95]);
       }
     };
     parede(-a, a, b, b); parede(a, -a, -b, -b); parede(a, a, b, -b); parede(-a, -a, -b, b);
-    for (const sx of [1, -1]) M.quad(P(sx * a, yt, sx * b), P(sx * a, yt, -sx * b), P(sx * a, yt + empena, 0), P(sx * a, yt + empena, 0), cp, [0.004, 0.75, 0.04, 0.95]);
+    for (const sx of [1, -1]) M.quad(P(sx * a, yt, sx * b), P(sx * a, yt, -sx * b), P(sx * a, yt + empena, 0), P(sx * a, yt + empena, 0), cp, liso);
     const cai = empena * bb / b, reps = 1;
     for (const sz of [1, -1]) {
-      M.quad(P(-sz * (a + bb), yt - cai, sz * (b + bb)), P(sz * (a + bb), yt - cai, sz * (b + bb)), P(sz * (a + bb), yt + empena, 0), P(-sz * (a + bb), yt + empena, 0), ct, [0.502, 0, 0.998, reps]);
+      const A = a + bb, B = sz * (b + bb), y0 = yt - cai, y1 = yt + empena, nv = C.neve || 0;       // nv: a camada de neve em cima do telhado
+      M.quad(P(-sz * A, y0 + nv, B), P(sz * A, y0 + nv, B), P(sz * A, y1 + nv, 0), P(-sz * A, y1 + nv, 0), ct, [0.502, 0, 0.998, reps]);
+      if (nv) {
+        const beira = [0.8, 0.85, 0.94], uv = [0.6, 0.4, 0.9, 0.45];
+        M.quad(P(-sz * A, y0, B), P(sz * A, y0, B), P(sz * A, y0 + nv, B), P(-sz * A, y0 + nv, B), beira, uv);
+        M.quad(P(sz * A, y0, B), P(sz * A, y1, 0), P(sz * A, y1 + nv, 0), P(sz * A, y0 + nv, B), beira, uv); M.quad(P(-sz * A, y1, 0), P(-sz * A, y0, B), P(-sz * A, y0 + nv, B), P(-sz * A, y1 + nv, 0), beira, uv);
+      }
       // beiral visto por baixo
       M.quad(P(sz * (a + bb), yt - cai - 0.05, sz * (b + bb)), P(-sz * (a + bb), yt - cai - 0.05, sz * (b + bb)), P(-sz * (a + bb), yt + empena - 0.05, 0), P(sz * (a + bb), yt + empena - 0.05, 0), [0.3, 0.28, 0.26], [0.004, 0.75, 0.04, 0.95]);
     }
     if (!galpao && !casinha && visual !== 'zelandia' && visual !== 'whaanga') {   // chaminé
-      const M2 = new Malha(), q = a * 0.45;
+      const M2 = new Malha(), q = a * 0.45; im.chamines.push(P(q, yt + empena + 0.8, -0.25));
       M2.caixa(q - 0.35, q + 0.35, yt + empena * 0.4, yt + empena + 0.8, -0.6, 0.1, [0.5, 0.4, 0.35]);
       for (let j = 0; j < M2.pos.length; j += 3) {
         M.pos.push(...P(M2.pos[j], M2.pos[j + 1], M2.pos[j + 2]));
@@ -191,23 +221,63 @@ function geoPlaca() {
   return M.geo();
 }
 
-// Bandeira (da Argentina ou de Portugal) num mastro fino, com o pano já ondulado (dos dois lados)
-function bandeira(M, [x, y, z], giro, alt, pais) {
-  const pt = pais === 'pt', c = Math.cos(giro), s = Math.sin(giro), N = pt ? 5 : 4, L = 1.5, F = 0.32;
+// Bandeiras: as divisas das colunas e das faixas (0 a 1) e a cor de cada quadro [coluna][faixa, de cima para baixo]
+const AZUL = [0.36, 0.6, 0.82], BRANCA = [0.93, 0.94, 0.95], cruz = (c, f, fundo, cor) => ({ c, f, cor: (k, q) => (k === 1 || q === 1 ? cor : fundo) });
+const BANDEIRAS = {
+  ar: [{ c: [0, 0.25, 0.5, 0.75, 1], f: [0, 1 / 3, 2 / 3, 1], cor: (k, q) => (q === 1 ? (k === 1 || k === 2 ? [0.93, 0.86, 0.66] : BRANCA) : AZUL) }],
+  pt: [{ c: [0, 0.2, 0.4, 0.6, 0.8, 1], f: [0, 1 / 3, 2 / 3, 1], cor: (k) => (k < 2 ? [0.02, 0.3, 0.13] : [0.72, 0.05, 0.06]) }],
+  // Suécia, Noruega (a cruz azul dentro da branca) e Finlândia
+  se: [cruz([0, 0.31, 0.43, 0.72, 1], [0, 0.4, 0.6, 1], [0.02, 0.13, 0.36], [0.95, 0.6, 0.02]), cruz([0, 0.31, 0.43, 0.72, 1], [0, 0.4, 0.6, 1], [0.02, 0.13, 0.36], [0.95, 0.6, 0.02]),
+    { c: [0, 0.27, 0.32, 0.41, 0.46, 0.73, 1], f: [0, 0.37, 0.43, 0.57, 0.63, 1], cor: (k, q) => (k === 2 || q === 2 ? [0.01, 0.03, 0.16] : (k > 0 && k < 4) || (q > 0 && q < 4) ? [0.9, 0.9, 0.92] : [0.55, 0.01, 0.03]) },
+    cruz([0, 0.28, 0.44, 0.72, 1], [0, 0.36, 0.64, 1], [0.92, 0.93, 0.95], [0.01, 0.08, 0.32])],
+};
+
+// Bandeira num mastro fino, com o pano já ondulado (dos dois lados)
+function bandeira(M, [x, y, z], giro, alt, pais = 'ar') {
+  const c = Math.cos(giro), s = Math.sin(giro), L = 1.5, H = 0.96, V = BANDEIRAS[pais], D = V[Math.floor((giro * 1.9 + 7) % V.length)];
   const P = (a, h, b) => [x + a * c + b * s, y + h, z - a * s + b * c], onda = (t) => 0.16 * Math.sin(t * 5 + x) * t;
   const mastro = [0.6, 0.58, 0.54];
   M.quad(P(-0.02, -0.3, 0), P(0.02, -0.3, 0), P(0.02, alt, 0), P(-0.02, alt, 0), mastro);
   M.quad(P(0.02, -0.3, 0), P(-0.02, -0.3, 0), P(-0.02, alt, 0), P(0.02, alt, 0), mastro);
-  for (let f = 0; f < 3; f++) for (let k = 0; k < N; k++) {
-    const cor = pt ? (k < 2 ? [0.02, 0.3, 0.13] : [0.72, 0.05, 0.06]) : f === 1 ? (k === 1 || k === 2 ? [0.93, 0.86, 0.66] : [0.93, 0.94, 0.95]) : [0.36, 0.6, 0.82];
-    const a = k / N, b = (k + 1) / N, h1 = alt - f * F, h0 = h1 - F, q = (t) => 0.12 * t * t;
+  for (let f = 0; f < D.f.length - 1; f++) for (let k = 0; k < D.c.length - 1; k++) {
+    const cor = D.cor(k, f), a = D.c[k], b = D.c[k + 1], h1 = alt - D.f[f] * H, h0 = alt - D.f[f + 1] * H, q = (t) => 0.12 * t * t;
     const v = [P(a * L, h0 - q(a), onda(a)), P(b * L, h0 - q(b), onda(b)), P(b * L, h1 - q(b), onda(b)), P(a * L, h1 - q(a), onda(a))];
     M.quad(...v, cor); M.quad(v[1], v[0], v[3], v[2], cor);
   }
-  if (pt) for (const l of [1, -1]) {              // a esfera armilar, na divisa das duas cores
-    const q = (a, h) => P(L * (0.4 + a), alt - 1.5 * F + h - 0.12 * 0.16, onda(0.4 + a) + l * 0.012), v = [q(-0.1, 0), q(0, -0.17), q(0.1, 0), q(0, 0.17)];
+  if (pais === 'pt') for (const l of [1, -1]) {              // a esfera armilar, na divisa das duas cores
+    const q = (a, h) => P(L * (0.4 + a), alt - H / 2 + h - 0.12 * 0.16, onda(0.4 + a) + l * 0.012), v = [q(-0.1, 0), q(0, -0.17), q(0.1, 0), q(0, 0.17)];
     M.quad(...(l > 0 ? v : [v[1], v[0], v[3], v[2]]), [0.93, 0.74, 0.1]);
   }
+}
+
+// Panos de propaganda baixos, dos dois lados: `trechos` [s0, s1, lado, d (m do eixo), desenho ou lista de desenhos]; cada
+// pano tem `passo` m e o desenho é uma das `total` linhas da textura
+export function faixasDePano(im, est, trechos, total, passo = 4) {
+  const M = new Malha(), W = 1 / total;
+  for (const [s0, s1, lado, d, qual] of trechos) naLinha(im, est, s0, s1, lado * d, passo).forEach(([x0, y0, z0, x1, y1, z1], k) => {
+    const q = typeof qual === 'number' ? qual : qual[k % qual.length], uv = [0, 1 - (q + 1) * W, 1, 1 - q * W], a = [x0, y0 + 0.12, z0], b = [x1, y1 + 0.12, z1], c = [x1, y1 + 0.98, z1], e = [x0, y0 + 0.98, z0], canto = [0.01, uv[1] + 0.01, 0.02, uv[1] + 0.02];
+    if (lado > 0) { M.quad(b, a, e, c, [1, 1, 1], uv); M.quad(a, b, c, e, [0.6, 0.6, 0.6], canto); } else { M.quad(a, b, c, e, [1, 1, 1], uv); M.quad(b, a, e, c, [0.6, 0.6, 0.6], canto); }
+  });
+  return M;
+}
+
+// Panos de `passo` m seguindo a estrada, a `d` m do eixo: [x0, y0, z0, x1, y1, z1]
+export function naLinha(im, est, s0, s1, d, passo = 4) {
+  const L = []; let ant = null;
+  for (let s = s0; s <= s1; s += passo) { const y = im._alturaEm(est, s, d), q = est.pontoCentral(s, d), p = y === null ? null : [q.x, y, q.z]; if (p && ant) L.push([...ant, ...p]); ant = p; }
+  return L;
+}
+
+// Plaquinhas de distância na beira da pista depois de um salto: 5, 10, ... 50 m a partir de `s0`, a `d` m do eixo
+export function placasDeMetros(im, est, s0, d, lados = [1]) {
+  const placa = new Malha();
+  for (const lado of lados) for (let k = 0; k < 10; k++) {
+    const s = s0 + 5 * (k + 1), y = im._alturaEm(est, s, lado * d), p = est.pontoCentral(s, lado * d), q = est.pontoCentral(s - 10, 0); if (y === null) continue;
+    const a = Math.atan2(q.x - p.x, q.z - p.z), dx = Math.cos(a) * 0.2, dz = -Math.sin(a) * 0.2, y0 = y + 0.45, y1 = y + 0.85;
+    placa.quad([p.x - dx, y0, p.z - dz], [p.x + dx, y0, p.z + dz], [p.x + dx, y1, p.z + dz], [p.x - dx, y1, p.z - dz], [1, 1, 1], [k / 10, 0, (k + 1) / 10, 1]);
+    placa.quad([p.x - dx * 0.12, y - 0.1, p.z - dz * 0.12], [p.x + dx * 0.12, y - 0.1, p.z + dz * 0.12], [p.x + dx * 0.12, y0, p.z + dz * 0.12], [p.x - dx * 0.12, y0, p.z - dz * 0.12], [0.6, 0.55, 0.45], [0.01, 0.2, 0.02, 0.3]);
+  }
+  return placa;
 }
 
 // Carro parado do público: um hatch de linhas simples, com a cor na instância; visto de 30 m para cima
@@ -380,9 +450,12 @@ export function montarBeira(im, est, visual) {
     M.publicoPt ||= new THREE.MeshBasicMaterial({ map: TX.texPublico(64, 160, 'pt'), alphaTest: 0.5, side: THREE.DoubleSide, color: 0xe6e0d6 });
     M.rede ||= new THREE.MeshLambertMaterial({ map: texRede(), transparent: true, side: THREE.DoubleSide, depthWrite: false });
   }
-  const matPublico = festa?.pais === 'pt' ? M.publicoPt : M.publico;
+  // no inverno a figura do público, que não recebe luz, vem com a da sombra da mata
+  if (festa?.pais === 'se') M.publicoSe ||= new THREE.MeshBasicMaterial({ map: TX.texPublico(64, 160, 'se'), alphaTest: 0.5, side: THREE.DoubleSide, color: 0xc4cad6 });
+  const matPublico = festa?.pais === 'pt' ? M.publicoPt : festa?.pais === 'se' ? M.publicoSe : M.publico;
   if (visual === 'fafe') M.casaMinho ||= new THREE.MeshLambertMaterial({ map: texCasaMinho(), vertexColors: true });
-  const malhas = casas(est, visual, visual === 'fafe' ? M.casaMinho : M.casa);
+  if (visual === 'suecia') M.casaSueca ||= new THREE.MeshLambertMaterial({ map: texCasaSueca(), vertexColors: true });
+  const malhas = casas(im, est, visual, visual === 'fafe' ? M.casaMinho : visual === 'suecia' ? M.casaSueca : M.casa);
   est.pontes.forEach((p, k) => malhas.push(...ponte(im, est, p, k, M)));
   const juntoDaPonte = (s, folga) => est.pontes.some(([a, b]) => s > a - folga && s < b + folga);
   const r = sorteio(est.semente * 17 + 3);
@@ -450,7 +523,7 @@ export function montarBeira(im, est, visual) {
       const b = emCima(ponto(s0 + (r() - 0.5) * comp, lado * (d0 + 2 + r() * 3)));
       if (b) mastros.push([b, r() * 6.28, 2.6 + r() * 1.4]);
       // barracas mais atrás, onde o chão é quase plano, e gente espalhada morro acima
-      for (let k = 0; k < 3; k++) {
+      if (festa.pais !== 'se') for (let k = 0; k < 3; k++) {
         const s = s0 + (r() - 0.5) * (comp + 14), d = lado * (d0 + 8 + r() * 16), p = ponto(s, d), q = ponto(s, d + lado * 1.2), w = ponto(s + 1.5, d);
         if (!p || !q || !w || naPena(p) || naPena(q) || naPena(w) || Math.abs(d) > est.folgaLado(i0, lado) - 4 || est.pertoDeOutroTrecho(p[0], p[2], i0, d, 4)) continue;
         if (Math.max(Math.abs(p[1] - q[1]), Math.abs(p[1] - w[1])) < 0.3) barracas.push([p[0], Math.min(p[1], q[1], w[1]) + 0.05, p[2], r() * 6.28, Math.floor(r() * 5)]);
@@ -479,7 +552,7 @@ export function montarBeira(im, est, visual) {
     }
     for (const lado of [1, -1]) {
       let ant = null;
-      for (let s = s0; s <= s1; s += 3) { const i = Math.floor(s), d = lado * (beira(i) + d0 - 1), p = ponto(s, d), ok = livre(p, i, d, 3); if (ok && ant && Math.abs(p[1] - ant[1]) < 1.4) redes.push([...ant, ...p]); ant = ok ? p : null; }
+      for (let s = s0; s <= s1; s += 3) { const i = Math.floor(s), d = lado * (beira(i) + d0 - 1), p = ponto(s, d), ok = livre(p, i, d, 3); if (ok && ant && Math.abs(p[1] - ant[1]) < 1.4) (festa.rede ? redes : fitas).push([...ant, ...p]); ant = ok ? p : null; }
     }
     for (let k = 0, postos = 0; k < 80 && postos < vagas; k++) {      // filas de carros lado a lado
       const s = s0 + (s1 - s0) * (r() * 1.6 - 0.3), i = Math.floor(s), lado = r() < 0.5 ? 1 : -1, d = lado * (beira(i) + d1 + 4 + r() * 42), giro = Math.atan2(est.tx[i], est.tz[i]) + (r() - 0.5) * 0.5;

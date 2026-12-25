@@ -1,38 +1,15 @@
-// O que é só de cada lugar: Fafe (o granito, as eólicas, o Confurco, a Casa do Penedo e o salto) e a Islândia
-// (lava com musgo, lagos, poças e os postes amarelos da estrada). Cada lugar diz ao desenho do estágio
-// (js/imagem.js) o céu e a luz, a cor do chão de perto e de longe, a cor da pista, as plantas e as peças.
+// O que é só de cada lugar: Fafe (o granito, as eólicas, o Confurco, a Casa do Penedo e o salto), a Islândia
+// (lava com musgo, lagos, poças e os postes amarelos da estrada) e a Suécia no inverno (js/suecia.js). Cada lugar diz ao
+// desenho do estágio (js/imagem.js) o céu e a luz, a cor do chão de perto e de longe, a cor da pista, as plantas e as peças.
 import * as THREE from 'three';
 import { clamp, smoothstep } from './fisica/vetor.js';
 import { ruido2 } from './estagio.js';
 import { texturasFafe, texturasIslandia, texMetros, texFaixas, FAIXAS } from './texturas_lugares.js';
 import { lagos, pocas } from './agua.js';
-import { Malha, geoMureta, pano, alturaDoChao } from './beira.js';
+import { Malha, geoMureta, pano, alturaDoChao, naBeira, sorteio, placasDeMetros, faixasDePano, naLinha } from './beira.js';
+import { SUECIA } from './suecia.js';
 
-function sorteio(semente) {
-  let s = (Math.abs(Math.floor(semente)) % 2147483646) + 1;
-  return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
-}
 const noSentido = (est, s) => (est.invertido ? est.n - 1 - s : s);      // m do traçado de ida -> estação deste sentido
-
-// Percorre a beira dos dois lados de `passo` em `passo` m; `poe(lista, d, margem, ...resto)` acrescenta um ponto
-// [x, y, z, ...resto] a d m do eixo, se ali couber (nem noutro trecho da estrada, nem numa casa)
-function naBeira(im, est, r, passo, fn) {
-  for (let s = 2; s < est.n - 4; s += passo) {
-    const i = Math.floor(s), hw = est.larg[i] / 2, k = est.kap[i], ac = est.acost[i];
-    for (const lado of [-1, 1]) {
-      const limite = Math.min(lado * k > 0 ? im.raioMin[i] * 0.8 : 1e9, est.folgaLado(i, lado) - 2), { enc, W } = est.taludeLado(i, lado);
-      const poe = (lista, d, margem, ...resto) => {
-        const ss = s + r() * passo;
-        if (d > limite) return;
-        const y = im._alturaEm(est, ss, lado * d); if (y === null) return;
-        const p = est.pontoCentral(ss, lado * d);
-        if (est.pertoDeOutroTrecho(p.x, p.z, i, d, margem) || im._pertoDeCasa(est, p.x, p.z, margem)) return;
-        lista.push([p.x, y, p.z, ...resto]);
-      };
-      fn(i, lado, hw + ac, hw + ac + 0.8 + (enc > 0 ? Math.min(W, 3) : 0), poe, enc, W);
-    }
-  }
-}
 
 // ---------- Fafe ----------
 
@@ -128,11 +105,6 @@ function geoGuarda() {
 function pecasFafe(im, est) {
   const malhas = [...eolicas(im, est)], M = im.matBeira, r = sorteio(est.semente * 3 + 5);
   if (est.marcos.casa_do_penedo) malhas.push(...casaDoPenedo(im, est, M));
-  const naLinha = (s0, s1, d, passo = 4) => {                   // panos de `passo` m seguindo a estrada, a d m do eixo
-    const L = []; let ant = null;
-    for (let s = s0; s <= s1; s += passo) { const y = im._alturaEm(est, s, d), q = est.pontoCentral(s, d), p = y === null ? null : [q.x, y, q.z]; if (p && ant) L.push([...ant, ...p]); ant = p; }
-    return L;
-  };
   // muros de pedra seca do mapa
   const muros = [];
   for (const L of est.muros) for (let k = 0; k + 3 < L.length; k += 2) {
@@ -141,30 +113,17 @@ function pecasFafe(im, est) {
   }
   if (!M.muretaClara) { M.muretaClara = M.mureta.clone(); M.muretaClara.color.setRGB(1.35, 1.36, 1.32); }        // granito cinza-claro
   if (muros.length) malhas.push(...im._instancias(geoMureta(r, 1.7), M.muretaClara, muros, 420, pano));
-  const faixas = new Malha(), W = 1 / FAIXAS;
-  const faixa = (s0, s1, lado, d, qual) => {                    // pano de propaganda baixo, dos dois lados
-    naLinha(s0, s1, lado * d).forEach(([x0, y0, z0, x1, y1, z1], k) => {
-      const q = typeof qual === 'number' ? qual : qual[k % qual.length], uv = [0, 1 - (q + 1) * W, 1, 1 - q * W], a = [x0, y0 + 0.12, z0], b = [x1, y1 + 0.12, z1], c = [x1, y1 + 0.98, z1], e = [x0, y0 + 0.98, z0];
-      if (lado > 0) { faixas.quad(b, a, e, c, [1, 1, 1], uv); faixas.quad(a, b, c, e, [0.6, 0.6, 0.6], [0.01, uv[1] + 0.01, 0.02, uv[1] + 0.02]); } else { faixas.quad(a, b, c, e, [1, 1, 1], uv); faixas.quad(b, a, e, c, [0.6, 0.6, 0.6], [0.01, uv[1] + 0.01, 0.02, uv[1] + 0.02]); }
-    });
-  };
   const S = (s) => noSentido(est, s), ld = est.invertido ? -1 : 1, entre = (a, b) => [Math.min(S(a), S(b)), Math.max(S(a), S(b))], i = (s) => Math.floor(clamp(s, 0, est.n - 1)), meia = (s) => est.larg[i(s)] / 2 + est.acost[i(s)];
   // Confurco: guarda-corpo por fora do asfalto (à direita de quem desce), faixas do outro lado
-  const [c0, c1] = entre(9184, 9258), guarda = naLinha(c0, c1, ld * (meia(S(9220)) + 0.6));
+  const [c0, c1] = entre(9184, 9258), guarda = naLinha(im, est, c0, c1, ld * (meia(S(9220)) + 0.6)), panos = [];
   malhas.push(...im._instancias(geoGuarda(), M.liso, guarda, 420, pano));
-  faixa(...entre(9196, 9240), -ld, meia(S(9220)) + 1.4, [0, 1]); faixa(...entre(9268, 9300), -ld, meia(S(9280)) + 1.6, [1, 2]);
+  panos.push([...entre(9196, 9240), -ld, meia(S(9220)) + 1.4, [0, 1]], [...entre(9268, 9300), -ld, meia(S(9280)) + 1.6, [1, 2]]);
   // salto da Pedra Sentada: pórtico na crista, faixas e as plaquinhas de distância na descida
   const jp = est.saltos[est.invertido ? 0 : est.saltos.length - 1], d0 = meia(jp) + 1.5;
   const arco = im._portico(est, jp - 6, 0x15181d, 'FAFE'); malhas.push(arco);
-  for (const l of [1, -1]) faixa(jp + 6, jp + 46, l, d0, l > 0 ? [2, 3] : [3, 0]);
-  const placa = new Malha();
-  for (let k = 0; k < 10; k++) {
-    const s = jp + 5 * (k + 1), y = im._alturaEm(est, s, d0 - 0.5), p = est.pontoCentral(s, d0 - 0.5), q = est.pontoCentral(s - 10, 0); if (y === null) continue;
-    const a = Math.atan2(q.x - p.x, q.z - p.z), dx = Math.cos(a) * 0.2, dz = -Math.sin(a) * 0.2, y0 = y + 0.45, y1 = y + 0.85;
-    placa.quad([p.x - dx, y0, p.z - dz], [p.x + dx, y0, p.z + dz], [p.x + dx, y1, p.z + dz], [p.x - dx, y1, p.z - dz], [1, 1, 1], [k / 10, 0, (k + 1) / 10, 1]);
-    placa.quad([p.x - dx * 0.12, y - 0.1, p.z - dz * 0.12], [p.x + dx * 0.12, y - 0.1, p.z + dz * 0.12], [p.x + dx * 0.12, y0, p.z + dz * 0.12], [p.x - dx * 0.12, y0, p.z - dz * 0.12], [0.6, 0.55, 0.45], [0.01, 0.2, 0.02, 0.3]);
-  }
-  const T = (im.texFafe ||= { metros: new THREE.MeshLambertMaterial({ map: texMetros(), vertexColors: true, side: THREE.DoubleSide }), faixas: new THREE.MeshLambertMaterial({ map: texFaixas(), vertexColors: true }) });
+  for (const l of [1, -1]) panos.push([jp + 6, jp + 46, l, d0, l > 0 ? [2, 3] : [3, 0]]);
+  const placa = placasDeMetros(im, est, jp, d0 - 0.5), faixas = faixasDePano(im, est, panos, FAIXAS.fafe.length);
+  const T = (im.texFafe ||= { metros: new THREE.MeshLambertMaterial({ map: texMetros(), vertexColors: true, side: THREE.DoubleSide }), faixas: new THREE.MeshLambertMaterial({ map: texFaixas(FAIXAS.fafe), vertexColors: true }) });
   for (const [m, mat] of [[placa, T.metros], [faixas, T.faixas]]) if (m.pos.length) { const g = m.geo(); g.computeBoundingSphere(); const h = new THREE.Mesh(g, mat); h.userData.alcance = 420; malhas.push(h); }
   return malhas;
 }
@@ -312,6 +271,7 @@ function plantasIslandia(im, est) {
 // Recebe em q.incl a inclinação do chão. Preenche q: m (0 capim, 1 terra; negativo: capim liso, sem as frestas do musgo), r, g, b (tinta) e sem (quanto a cor
 // da foto do satélite sai). longe(est, x, z, alt, incl, n1, n2, q): o mesmo para o relevo em volta, com q.foto.
 export const LUGARES = {
+  suecia: SUECIA,
   // Fafe em maio: sol entre cúmulos, serra verde e castanha, estrada de saibro bege
   fafe: {
     tema: { horizonte: 0xcddae6, zenite: 0x4a86c6, neblina: [90, 450], real: [400, 8500], ceu: 0xe6eef6, chao: 0x6a5c42, hemi: 1.3, sol: 0xfff1d8,

@@ -182,6 +182,22 @@ ESTAGIOS.update({
         vegetacao={'musgo': 1, 'capim': 1, 'pedras': 2.5},
         descricao='Estrada de escória vulcânica no meio da lava: o paredão de Sveifluháls, o lago Djúpavatn e a descida para o mar.',
         descricao_invertida='Do mar para dentro da lava: a subida de Núpshlíðarháls, o lago Djúpavatn e o paredão de Sveifluháls.'),
+    # Vargåsen, do Rali da Suécia, no traçado de 2017 a 2019 (14,27 km): de Vargåsvägen, a leste, até Lövstaholm. Não há
+    # laser aberto da Suécia: o chão sai de dois relevos de satélite menos a altura das árvores (modelo.mata), e o meio
+    # da pista, do corredor que o mapa de copa de 1 m mostra entre as árvores (eixo_copa: o mapa erra até 14 m aqui).
+    # A crista do Colin's Crest não aparece inteira por satélite: as rampas dela saem do recorde de lá, 45 m a 165 km/h,
+    # que pede uma quebra de 11% na inclinação.
+    'vargasen': dict(
+        nome='Vargåsen', local='Värmland, Suécia', area='vargasen', centro=(60.03, 13.34),
+        caixa=(13.10, 59.95, 13.56, 60.13), tiles=[(60, 13), (59, 13)], visual='suecia', largura=5.6, piso='neve', eixo_copa=True, lagos='gelo', mata_satelite=True,
+        marcos={'colins_crest': (60.00406, 13.29222)},
+        modelo=dict(mata=dict(artico=0.95, copernicus=0.55, geoide=32.3), afundado=(0.0, 0.25), liso=22, ondas=0.5, miudo=0.6, rampa=0.1,
+                    saltos=[dict(lugar=(60.00406, 13.29222), raio=75, barranco=0.0, perfil=[(-170, 0), (-62, -0.6), (0, 3.7), (92, 0)])]),
+        pontos=[(60.05745, 13.4315), (60.0592, 13.38781), (60.05188, 13.35093), (60.04006, 13.31351), (60.03236, 13.30913), (60.01905, 13.30179), (60.00526, 13.29316), (59.99328, 13.28788)],
+        inicio_no=0, recuo=-130, comprimento=14270, nome_invertido='Vargåsen (invertido)',
+        vegetacao={'mata': 1},
+        descricao="O clássico do Rali da Suécia: gelo e neve na mata fechada, bancos de neve dos dois lados e o salto Colin's Crest.",
+        descricao_invertida="Vargåsen de trás para frente: o Colin's Crest logo no começo e a subida pela mata até o alto da serra."),
 })
 
 def peso(e, so_terra=False, so_nome=None):
@@ -384,6 +400,31 @@ def eixo_na_foto(cfg, proj, X, Y):
         X, Y = limitar_curvatura(*suavizar_rumo(X + d * np.sin(psi), Y - d * np.cos(psi)))
     return X, Y
 
+def eixo_na_copa(cfg, proj, X, Y):
+    """Numa estrada de mata fechada, leva o traçado para o meio do corredor sem árvores que o mapa de altura de copa (1 m)
+    mostra: em cada estação procura a faixa de 5 m com a copa mais baixa, de preferência com árvore dos dois lados, por um
+    caminho sem saltos (programação dinâmica). Onde não há mata em volta, fica perto do mapa. Em Vargåsen o mapa errava
+    5,2 m em média; com isso a copa média em cima da pista cai de 3,9 m para 0,6 m."""
+    from scipy.ndimage import map_coordinates
+    from geo import baixar_copa
+    la, lo = proj.ll(X, Y); H, x0, y0, p = baixar_copa(cfg['area'] + '_larga', (float(lo.min()) - .05, float(la.min()) - .025, float(lo.max()) + .05, float(la.max()) + .025), GEO); Rm = 20037508.342789244
+    def copa(x, y):
+        la, lo = proj.ll(x, y); return map_coordinates(H, [(y0 - np.arcsinh(np.tan(np.radians(la))) / math.pi * Rm) / p - .5, (lo / 180 * Rm - x0) / p - .5], order=1, mode='nearest')
+    for ate, junta in ((14, 12), (8, 8), (4, 6)):      # procura larga e depois fina; `junta`: quantos metros de estrada entram em cada medida
+        psi = np.unwrap(np.arctan2(np.gradient(Y), np.gradient(X))); est = np.arange(0, len(X), 3); o = np.arange(-ate - 9, ate + 9.01, .5)
+        V = np.minimum(copa(X[est, None] + o * np.sin(psi[est])[:, None], Y[est, None] - o * np.cos(psi[est])[:, None]), 8) / 8
+        V = gaussian_filter1d(V, junta / 3, axis=0, mode='nearest'); c = np.arange(-ate, ate + .01, .5); custo = np.empty((len(est), len(c)))
+        for j, cj in enumerate(c):
+            i = int(round((cj - o[0]) / .5)); faixa = lambda a, b: V[:, i + int(a / .5):i + int(b / .5) + 1].mean(1)
+            custo[:, j] = faixa(-2.5, 2.5) - .35 * np.minimum((faixa(-7, -4.5) + faixa(4.5, 7)) / 2, .8) + .006 * abs(cj)
+        q = np.abs(c[:, None] - c[None, :]); pen = .1 * q + .25 * q ** 2; acc = custo[0]; volta = np.zeros(custo.shape, int)
+        for i in range(1, len(est)): t = acc[None, :] + pen; volta[i] = t.argmin(1); acc = t.min(1) + custo[i]
+        j = np.empty(len(est), int); j[-1] = acc.argmin()
+        for i in range(len(est) - 1, 0, -1): j[i - 1] = volta[i, j[i]]
+        d = gaussian_filter1d(np.interp(np.arange(len(X)), est, c[j]), 5, mode='nearest'); print(f'  eixo pela copa: desvio médio {np.abs(d).mean():.1f} m, máx {np.abs(d).max():.1f} m')
+        X, Y = limitar_curvatura(*suavizar_rumo(X + d * np.sin(psi), Y - d * np.cos(psi), sigma=3.0))
+    return X, Y
+
 def perfil_laser(laser, proj, X, Y, meia, alisar=2.5, encosta=None):
     """Altura no eixo e inclinação lateral (positiva = lado direito mais baixo), medidas em toda a
     largura da pista. Onde a estrada passa numa ponte ou bueiro o laser mostra o fundo: buraco
@@ -487,6 +528,7 @@ def main(ident):
         X, Y = suavizar_rumo(X, Y)
         X, Y = limitar_curvatura(X, Y)
     if 'eixo_foto' in cfg: X, Y = eixo_na_foto(cfg, proj, X, Y)
+    if cfg.get('eixo_copa'): X, Y = eixo_na_copa(cfg, proj, X, Y)
     if laser and not cfg.get('eixo_mapa'):
         for volta, ate in enumerate((5, 2, 1, 1) if laser.passo > 1 else (8, 6, 4, 4)):
             desv = achar_eixo(laser, proj, X, Y, cfg['largura'] / 2, ate)
@@ -545,7 +587,7 @@ def main(ident):
     PASSO_SEC = 4
     est = np.arange(0, n, PASSO_SEC)
     secD = np.zeros((len(est), len(OFS))); secE = np.zeros((len(est), len(OFS)))
-    lagos = Lagos(cfg['area'], cfg['caixa'], GEO, proj, laser) if cfg.get('lagos') else None
+    lagos = Lagos(cfg['area'], cfg['caixa'], GEO, proj, laser, gelo=cfg['lagos'] == 'gelo') if cfg.get('lagos') else None
     # direita no jogo = (-tz, tx) em (x, z); em (leste, norte) = (-tz, -tx)
     for col, o in enumerate(OFS):
         for lado, dest in ((1, secD), (-1, secE)):
@@ -598,7 +640,9 @@ def main(ident):
     dem2 = DEM(sorted(tiles_ok | set(cfg['tiles'])), GEO)
     H = dem2.alt(la3, lo3)
     H = np.where(np.isnan(H), 0, H)
-    if 'modelo' in cfg: H = laser.longe(la3, lo3, H)
+    if 'modelo' in cfg:
+        H = laser.longe(la3, lo3, H)
+        if lagos: H = lagos.ajustar(la3, lo3, H)
     elif laser: H = np.where(H > 0.5, H + np.median(zc - zraw), H)   # mesma referência de altura do laser
     grade = np.clip(np.round((H - y0) * 10), -32000, 32000).astype('<i2')
     nivel_mar = -y0
@@ -655,9 +699,10 @@ def main(ident):
     if 'marcos' in cfg: saida['marcos'] = {k: [round(float(E_ - X[int(PRE)]), 1), round(float(Y[int(PRE)] - N_), 1)] for k, (E_, N_) in ((k, proj.xy(*v)) for k, v in cfg['marcos'].items())}
     if 'visual' in cfg: saida['visual'] = cfg['visual']
     if 'pontes' in cfg: saida['pontes'] = cfg['pontes']
+    if 'piso' in cfg: saida['piso'] = cfg['piso']      # 'neve': a pista inteira é de neve batida, com banco de neve nas beiras
     if laser: saida['laser'] = 1; saida['banco'] = r2(banco, 3)
     if 'linha_arvores' in cfg: saida['linha_arvores'] = cfg['linha_arvores'] - y0
-    if lagos:
+    if lagos and not lagos.gelo:
         rua = KD(np.stack([px[::10], pz[::10]], 1)); saida['lagos'] = lagos.saida(X[int(PRE)], Y[int(PRE)], y0, lambda x, z: rua.query(np.stack([x, z], 1))[0].min() < 1500)
     saida['casas'] = casas_perto(cfg, proj, X[int(PRE)], Y[int(PRE)], px, pz, larg)
     if cfg.get('objetos'): saida['muros'], saida['eolicas'] = objetos_perto(cfg, proj, X[int(PRE)], Y[int(PRE)], y0, px, pz, larg, laser.alt)

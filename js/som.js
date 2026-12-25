@@ -144,18 +144,19 @@ export class Som {
     this.aceleradorAntes = acel;
 
     // Pneus: quanto passa do pico (rho > 1 = além do pico)
-    let chiado = 0, casc = 0, rola = 0;
+    let chiado = 0, casc = 0, rola = 0, neve = 0;
     const v = carro.velocidade;
     for (const r of carro.rodas) {
       if (!r.contato) continue;
       const alem = smoothstep(0.75, 1.35, r.e.rho) * clamp(r.Fz / 3000, 0, 1.5);
       if (r.sup === 'asfalto') { chiado += alem * clamp(v / 4, 0, 1); rola += clamp(v / 30, 0, 1); }
+      else if (r.sup === 'neve' || r.sup === 'neve_funda') { neve += 0.25; casc += clamp(v / 25, 0, 1.2) * (r.sup === 'neve' ? 0.36 + 0.6 * alem : 0.9); }   // a neve abafa: sem pedra batendo no fundo
       else { casc += clamp(v / 25, 0, 1.2) * (0.5 + alem); }
     }
     rp(this.gChiado.gain, 0.05 * chiado, 0.02);
     rp(this.fChiado.frequency, 750 + 350 * clamp(chiado / 2, 0, 1));
     rp(this.gCasc.gain, 0.06 * casc, 0.03);
-    rp(this.fCasc.frequency, 500 + 900 * clamp(casc / 3, 0, 1));
+    rp(this.fCasc.frequency, (500 + 900 * clamp(casc / 3, 0, 1)) * (1 - 0.42 * neve));
     rp(this.gRola.gain, 0.03 * rola);
     rp(this.gVento.gain, 0.12 * clamp(v / 50, 0, 1) ** 2);
     rp(this.fVento.frequency, 300 + v * 15);

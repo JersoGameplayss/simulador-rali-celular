@@ -3,7 +3,7 @@
 // gravações abrirem na mesma ferramenta de comparação depois.
 
 const RODAS = ['fl', 'fr', 'rl', 'rr'];
-const SUP = { asfalto: 0, cascalho: 1, cascalho_solto: 2, grama: 3 };
+const SUP = { asfalto: 0, cascalho: 1, cascalho_solto: 2, grama: 3, neve: 4, neve_funda: 5 };
 
 export const CAMPOS = [
   'time', 'stage_distance', 'gas', 'brake', 'clutch', 'handbrake', 'steer_angle', 'gear', 'rpm', 'speed_kmh', 'turbo_boost',

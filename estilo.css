@@ -226,6 +226,10 @@ body[data-rotacao="-90"] #app { --sa-t: env(safe-area-inset-left, 0px); --sa-r: 
 #giro-barra { height: 100%; width: 100%; background: linear-gradient(90deg, #7fd36b 0 70%, var(--amarelo) 70% 88%, var(--vermelho) 88%);
   transform-origin: left; transform: scaleX(0.13); }
 #giro-num { font-size: 12px; color: var(--suave); }
+/* na neve o fundo é branco: sombra mais forte atrás dos números */
+body.neve #topo-esq, body.neve #painel { text-shadow: 0 0 2px rgba(6, 14, 34, 0.95), 0 1px 4px rgba(6, 14, 34, 0.9), 0 0 12px rgba(6, 14, 34, 0.6); }
+body.neve #velocidade span, body.neve #giro-num { color: #fff; }
+body.neve #progresso { background: rgba(6, 14, 34, 0.45); }
 /* barras de escorregamento ao lado do conta-giros, fora da frente do carro */
 #escorregamento { position: absolute; bottom: calc(16px + var(--sa-b)); left: calc(50% + 128px);
   display: grid; grid-template-columns: 9px 9px; gap: 7px 13px; padding: 6px 8px; border-radius: 8px; background: rgba(5, 14, 38, 0.45); }

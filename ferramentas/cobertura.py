@@ -10,6 +10,7 @@ Acrescenta a dados/estagios/<id>.json (que já tem de existir):
   estágios que têm `rocha` na tabela abaixo (as de El Cóndor são do penas.py). A mancha é real (10 m); cada pedra é sorteada nela.
   Com `blocos` (Pikes Peak) as pedras saem do relevo a laser de 1 m: ver `pedras_do_laser`;
 - `relevo.mata`: onde a copa fecha;
+- `sombra` (só com sol baixo, Vargåsen): até que altura vai a sombra das árvores ao longo da estrada;
 - `satelite`: a foto do Sentinel-2 (10 m, dados Copernicus Sentinel) que dá a cor do chão,
   gravada em dados/estagios/<id>.jpg, já nos eixos do jogo.
 """
@@ -27,7 +28,9 @@ CENA = 'sentinel-s2-l2a-cogs/'
 # pasto e mata: quanto a cor do capim e a da mata mudam do que o satélite vê de cima para o que se vê da estrada
 # (ndvi: de quanto a quanto de verde a planta conta; claro: refletância do verde que separa a mata, escura, do capim);
 # copa: por quanto multiplicar a altura do mapa de copa, medido contra o laser; blocos: pedras do relevo a laser;
-# neve: separa a neve da foto num mapa da fração coberta
+# neve: separa a neve da foto num mapa da fração coberta; espaco: distância entre as árvores em cada faixa (de, até, m);
+# sombra: azimute e altura do sol, em graus, para a sombra da mata na pista; tom: ver o fim de `fazer`
+LADO = 125.0        # m para cada lado da estrada
 SATELITE = {
     'condor': dict(cena='20/J/LL/2024/4/S2A_20JLL_20240416_0_L2A/', epsg=32720),
     'ouninpohja': dict(cena='35/V/LJ/2024/6/S2B_35VLJ_20240625_0_L2A/', epsg=32635),
@@ -49,8 +52,11 @@ SATELITE = {
     # 19 de maio de 2023, na semana depois do rali daquele ano
     'fafe': dict(cena='29/T/NF/2023/5/S2B_29TNF_20230519_0_L2A/', epsg=32629, rocha=0.34, longe_de_casa=22, chao=('mato', 'pasto'),
                  pasto=[0.8, 1.05, 0.56], mata=[0.72, 0.9, 0.62], ndvi=(0.3, 0.6), claro=(0.04, 0.06)),
+    # 7 de março de 2024, sem nuvem e com neve em tudo. A mata é fechada: longe da pista só se veem as árvores mais altas.
+    # sombra: o sol de meio-dia em meados de fevereiro, a época do rali: a 17 graus de altura, a mata sombreia quase toda a pista
+    'vargasen': dict(cena='33/V/VG/2024/3/S2A_33VVG_20240307_0_L2A/', epsg=32633, chao=('conifera', 'aberto'), tom=(2.4, 1.9), qualidade=66,
+                     espaco=((0, 20, 2.6), (20, 45, 3.8), (45, 80, 5.5), (80, LADO, 8.0)), sombra=(190, 17.5)),
 }
-LADO = 125.0        # m para cada lado da estrada
 
 
 def empacotar(x, z, v, passo_v, ordem):
@@ -100,12 +106,34 @@ def pedras_do_laser(D, cfg, proj, rs, fartura, chao_nu):
 def coberturas(P):
     """Quanto de cada chão há em cada pixel, de 0 a 1, pela cor no visível e no infravermelho (medida em lugares que as
     fotos aéreas identificam). musgo: o tapete claro em cima da lava, verde no visível mas seco no infravermelho médio;
-    capim: planta viva e úmida; mato: urze, tojo e feto, mais escuros que o capim. O resto é terra, escória ou pedra."""
+    capim: planta viva e úmida; mato: urze, tojo e feto, mais escuros que o capim. O resto é terra, escória ou pedra.
+    Numa foto de inverno, conifera é a árvore que não perde a folha e aberto, a neve sem árvore em cima."""
     d = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
     ndvi = (P['nir'] - P['red']) / (P['nir'] + P['red'] + 1e-3); seco = P['swir16'] / (P['nir'] + 1e-3); verde = P['green'] / (P['red'] + 1e-3)
     capim = d(0.45, 0.65, ndvi) * (1 - d(0.82, 1.0, seco)); musgo = d(0.18, 0.33, ndvi) * d(0.86, 0.96, verde) * (1 - capim)
     vivo = d(0.4, 0.62, ndvi); claro = d(0.05, 0.075, P['green'])
-    return {'musgo': musgo, 'capim': capim, 'mato': vivo * (1 - claro), 'pasto': vivo * claro}
+    return {'musgo': musgo, 'capim': capim, 'mato': vivo * (1 - claro), 'pasto': vivo * claro,
+            'conifera': d(0.2, 0.5, ndvi), 'aberto': d(0.18, 0.45, P['green'])}
+
+
+def sombra_da_mata(D, azimute, altura, copa, relevo, arvores):
+    """Até que altura do chão vai a sombra das árvores (0: ali bate sol). Em D['sombra'], a cada 4 m de estrada e em `dist`
+    distâncias do eixo, à esquerda (negativas) e à direita, um algarismo de base 36 por metro; em D['arvores']['s'], um byte
+    por árvore (6 por metro), sem contar a sombra dela mesma. Anda de 1,5 em 1,5 m no rumo do sol e guarda a copa que mais
+    tapa (a ponta de uma conífera é fina: os 15% de cima não contam). copa e relevo: altura das árvores e do chão em
+    (x, z), nos eixos do jogo; arvores: x e z delas, na ordem em que foram gravadas."""
+    a, sobe = math.radians(azimute), math.tan(math.radians(altura)); dist = [-110, -60, -34, -20, -12, -7, -3.5, 0, 3.5, 7, 12, 20, 34, 60, 110]
+    def tapa(x, z, comeco):
+        chao = relevo(x, z); h = np.zeros(x.shape)
+        for t in np.arange(comeco, 45 / sobe, 1.5):
+            u, v = x + math.sin(a) * t, z - math.cos(a) * t; h = np.maximum(h, relevo(u, v) + 0.85 * copa(u, v) - chao - t * sobe)
+        return h
+    px, pz = np.array(D['px']), np.array(D['pz']); tx, tz = np.gradient(px), np.gradient(pz); l = np.hypot(tx, tz); k = np.arange(0, len(px), 4); o = np.array(dist, float)[None, :]
+    h = np.clip(gaussian_filter(tapa(px[k, None] - (tz / l)[k, None] * o, pz[k, None] + (tx / l)[k, None] * o, 1.5), (0.7, 0)), 0, 35)
+    print(f'  sombra da mata: sol em {np.mean(h[:, 7] < 0.6) * 100:.0f}% da pista, altura mediana {np.median(h[:, 7]):.0f} m')
+    D['sombra'] = {'passo': 4, 'dist': dist, 'n': len(k), 'azimute': azimute, 'altura': altura,
+                   'd': ''.join('0123456789abcdefghijklmnopqrstuvwxyz'[int(t)] for t in np.round(h).ravel())}
+    D['arvores']['s'] = base64.b64encode(np.clip(np.round(tapa(*arvores, 3.0) * 6), 0, 255).astype(np.uint8).tobytes()).decode('ascii')
 
 
 def chao_perto(D, nomes, P, xi, zi):
@@ -147,7 +175,7 @@ def fazer(ident):
         M, *_ = np.linalg.lstsq(np.stack([co, li, co * li, li * li, np.ones_like(li)], 1), np.stack([gx.ravel(), gz.ravel()], 1), rcond=None)
         solo = passo * math.cos(math.radians(D['origem_latlon'][0])); G = gaussian_filter(H, 0.7)
         X, Z, A, I = [], [], [], []
-        for d0, d1, esp in ((0, 30, 3.0), (30, 65, 4.6), (65, LADO, 7.0)):
+        for d0, d1, esp in S.get('espaco', ((0, 30, 3.0), (30, 65, 4.6), (65, LADO, 7.0))):
             t = 2 * max(1, int(round(esp / 2 / solo))) + 1
             l, c = np.nonzero((G == maximum_filter(G, t)) & (G > 1.3)); q = np.stack([c, l, c * l, l * l, np.ones(len(c))], 1).astype(float) @ M
             d, i = estrada.query(q, distance_upper_bound=LADO + 1); ok = (d >= d0) & (d < d1); ok[ok] &= (d[ok] > larg[i[ok]] / 2 + 1.4) & meio(i[ok])
@@ -157,6 +185,10 @@ def fazer(ident):
         cob = uniform_filter((H > 2.5).astype(np.float32), int(R['passo'] / solo)); li, co = para_mapa(GX, GZ)
         mata = map_coordinates(cob, [li, co], order=1, cval=0) > 0.33
         R['mata'] = base64.b64encode(np.packbits(mata.ravel(), bitorder='little').tobytes()).decode('ascii')
+        if 'sombra' in S:
+            alt = np.frombuffer(base64.b64decode(R['dm']), '<i2').reshape(R['nz'], R['nx']) / 10.0
+            ordem = np.argsort(I, kind='stable'); sombra_da_mata(D, *S['sombra'], lambda u, v: map_coordinates(G, para_mapa(u, v), order=1, cval=0) * 1.05 * S.get('copa', 1),
+                                         lambda u, v: map_coordinates(alt, [(v - R['z0']) / R['passo'], (u - R['x0']) / R['passo']], order=1, mode='nearest'), (X[ordem], Z[ordem]))
 
     # ---- satélite ----
     x1, z1 = x[-1], z[-1]; B, sx, sy, _ = baixar_satelite(ident, CENA + S['cena'], S['epsg'], caixa(x[0] - 50, x1 + 50, z[0] - 50, z1 + 50), GEO)
@@ -213,8 +245,15 @@ def fazer(ident):
     if S.get('chao'): D['chao'] = chao_perto(D, S['chao'], P, xi, zi)
     cinza = cor.mean(-1, keepdims=True)
     cor = np.clip((cinza + (cor - cinza) * 1.02) * 2.6 * np.array([1.06, 0.98, 0.94]), 0, 1)
+    if 'tom' in S:      # paisagem de neve: ela reflete vinte vezes mais que a mata, e o ganho reto dos outros estágios a estouraria
+        cor = np.stack([P['red'], P['green'], P['blue']], -1); d = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
+        # em março o sol já derreteu a neve de algumas lavouras, e o gelo dos lagos está à mostra: em fevereiro tudo é branco
+        campo = d(0.07, 0.13, P['green']) * (1 - d(0.3, 0.45, (P['nir'] - P['red']) / (P['nir'] + P['red'] + 1e-3)))
+        cor = cor + (np.maximum(cor, [0.7, 0.75, 0.82]) - cor) * campo[..., None] * 0.85; cor = np.clip(cor * S['tom'][0] / (1 + cor * S['tom'][1]), 0, 1)
+        vazio = P['red'] + P['blue'] <= 0; c0 = int(vazio.sum(1).max())          # a cena acaba a 4 km da estrada, a oeste: ali a foto se repete em espelho
+        cor = np.where(vazio[..., None], cor[:, np.where(np.arange(nc) < c0, 2 * c0 - np.arange(nc), np.arange(nc))], cor) if c0 else cor
     srgb = np.where(cor <= 0.0031308, cor * 12.92, 1.055 * cor ** (1 / 2.4) - 0.055)
-    jpg = os.path.join(AQUI, '..', 'dados', 'estagios', f'{ident}.jpg'); Image.fromarray((srgb * 255 + 0.5).astype(np.uint8)).save(jpg, quality=78)
+    jpg = os.path.join(AQUI, '..', 'dados', 'estagios', f'{ident}.jpg'); Image.fromarray((srgb * 255 + 0.5).astype(np.uint8)).save(jpg, quality=S.get('qualidade', 78))
     D['satelite'] = {'x0': round(float(x[0]), 1), 'z0': round(float(z[0]), 1), 'w': nc * 10, 'h': nl * 10}
 
     # ---- rocha à vista ----
