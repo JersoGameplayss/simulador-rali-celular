@@ -8,6 +8,7 @@ import { texturasFafe, texturasIslandia, texMetros, texFaixas, FAIXAS } from './
 import { lagos, pocas } from './agua.js';
 import { Malha, geoMureta, pano, alturaDoChao, naBeira, sorteio, placasDeMetros, faixasDePano, naLinha } from './beira.js';
 import { SUECIA } from './suecia.js';
+import { ORME } from './orme.js';
 
 const noSentido = (est, s) => (est.invertido ? est.n - 1 - s : s);      // m do traçado de ida -> estação deste sentido
 
@@ -272,6 +273,7 @@ function plantasIslandia(im, est) {
 // da foto do satélite sai). longe(est, x, z, alt, incl, n1, n2, q): o mesmo para o relevo em volta, com q.foto.
 export const LUGARES = {
   suecia: SUECIA,
+  orme: ORME,
   // Fafe em maio: sol entre cúmulos, serra verde e castanha, estrada de saibro bege
   fafe: {
     tema: { horizonte: 0xcddae6, zenite: 0x4a86c6, neblina: [90, 450], real: [400, 8500], ceu: 0xe6eef6, chao: 0x6a5c42, hemi: 1.3, sol: 0xfff1d8,

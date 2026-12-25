@@ -456,6 +456,7 @@ export function montarBeira(im, est, visual) {
   if (visual === 'fafe') M.casaMinho ||= new THREE.MeshLambertMaterial({ map: texCasaMinho(), vertexColors: true });
   if (visual === 'suecia') M.casaSueca ||= new THREE.MeshLambertMaterial({ map: texCasaSueca(), vertexColors: true });
   const malhas = casas(im, est, visual, visual === 'fafe' ? M.casaMinho : visual === 'suecia' ? M.casaSueca : M.casa);
+  if (im.lugar?.semBeira) return malhas;              // o lugar desenha tudo o que fica na beira
   est.pontes.forEach((p, k) => malhas.push(...ponte(im, est, p, k, M)));
   const juntoDaPonte = (s, folga) => est.pontes.some(([a, b]) => s > a - folga && s < b + folga);
   const r = sorteio(est.semente * 17 + 3);

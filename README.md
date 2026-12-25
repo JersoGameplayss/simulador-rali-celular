@@ -50,6 +50,9 @@ A cena da garagem está em `js/garagem.js` e o mapa em `js/mapa.js`.
   - **Só curvas 3:** raio de 39 a 50 m.
   - **Só curvas 4:** raio de 61 a 78 m.
   - **Alternando 3 e 4:** uma de cada; na metade repete uma, para a 3 passar para o outro lado.
+- **País de Gales (asfalto): Great Orme**, 8,0 km em volta do morro de calcário de Llandudno, o traçado do Rali da Grã-Bretanha
+  de 2018, de 5 a 129 m: a Marine Drive, com o paredão de um lado e o muro de pedra e o mar do outro, e o final nas ruas da
+  cidade, entre grades, blocos de concreto e público. É a única toda de asfalto.
 - **Suécia (neve): Vargåsen**, 14,2 km de estrada de floresta em Värmland, do Rali da Suécia, de 188 a 376 m, com o
   salto Colin's Crest a 1,5 km da chegada. É a única de neve: pista batida, com os pneus valendo como os de prego, e neve
   funda fora dela, que segura e afunda o carro.
@@ -107,6 +110,12 @@ que ele não mostra (os barrancos, a pista afundada, a rampa e o arredondado de 
 fotos e vídeos do trecho (`ferramentas/modelado.py`). O traçado do mapa cai em cima da estrada da foto aérea, com uns 2 m
 de diferença. O asfalto da largada, da aldeia e do Confurco está onde o mapa diz.
 
+**Great Orme** é a mais medida de todas. O laser de 1 m do governo de Gales tem o chão e o que está em cima dele, e a
+diferença entre os dois mostra o muro de pedra do lado do mar: é por ele que o traçado do mapa foi levado para o meio da pista (1,3 m na
+média, até 6 m; `ferramentas/orme.py`). Do laser também vêm o paredão, em seções a cada 2 m, a altura do muro, a dos prédios, as moitas e árvores, os
+postes e o píer. Não são medidos: a largura da pista (5,2 m na Marine Drive e 7 m na cidade), a do passeio, o arrimo baixo do pé das
+encostas e o lugar exato das grades e dos blocos, que seguem fotos e vídeos do rali. Quem bate no muro raspa nele e volta para a pista.
+
 **Vargåsen** também não tem laser aberto. O chão é a média de dois relevos de satélite (ArcticDEM de 2 m e Copernicus de
 30 m) menos a altura das copas, que os dois contam como chão; depois disso eles ainda diferem em 2,6 m. O traçado do mapa
 errava 5 m na média (até 14 m) e foi levado para o meio do corredor entre as árvores. A subida e a descida longas são as do
@@ -157,6 +166,13 @@ O que cobre o chão também é do lugar, posto por `ferramentas/cobertura.py`:
   estrada (terra batida clara de granito), do barranco, da tundra e do céu seguem a foto aérea e
   miniaturas de vídeos do trecho (as subidas de 1987 e 1988, ainda na terra, e gravações atuais) e foram
   acertadas a olho.
+- **Great Orme** (`js/orme.js`, `js/orme_detalhes.js`, `js/llandudno.js`, `js/llandudno_rua.js`): as 18 mil moitas e árvores são as que o
+  laser vê; a espécie (samambaia, tojo, espinheiro, sicômoro, azinheira) é escolhida pela altura, pela inclinação e por talhões. A cor do
+  chão vem do Sentinel-2 e do mapa de vegetação do País de Gales, com a rocha onde o laser mostra parede. Os prédios têm o contorno do
+  mapa e a altura do laser, com o desenho genérico das casas vitorianas da cidade (bay windows, platibanda, água-furtada, lojas embaixo); a
+  cor de cada um é sorteada. A portaria de pedra, o farol, o obelisco e o píer estão no lugar certo, redesenhados por fotos. As grades, as faixas (só
+  nomes de lugar), as balas de feno, o telão, o público, as cabras da Caxemira, os bancos, as placas e o ARAF/SLOW do chão seguem fotos e
+  vídeos do lugar e do rali, mas o ponto exato de cada um é inventado.
 - **Vargåsen** (`js/suecia.js`): as 33 mil árvores são as do mapa de altura de copa. O jogo calcula a sombra de cada uma com o
   sol do meio-dia de fevereiro (17,5° acima do horizonte, ao sul): ela tapa 85% da pista, e o sol só entra nas falhas da
   mata. A espécie (espruce, pinheiro, bétula) é sorteada em talhões, com mais bétula onde o satélite vê menos copa verde. A
@@ -199,7 +215,9 @@ Fontes e licenças:
   da ESA.
 - Relevo a laser de Ouninpohja: modelo de elevação de 2 m do Maanmittauslaitos (National Land Survey
   of Finland), pelo Paituli (CSC), CC BY 4.0.
-- Relevo a laser de Cwmbiga e Bidno: © Welsh Government, DataMapWales, Open Government Licence v3.0.
+- Relevo a laser de Cwmbiga, Bidno e Great Orme (este também com a superfície): © Welsh Government, DataMapWales, Open Government Licence v3.0.
+- Vegetação de Great Orme: mapa Phase 1, Open Government Licence v3.0. "Contains Natural Resources Wales information © Natural Resources Wales
+  and Database Right. All rights reserved. Contains Ordnance Survey Data. Ordnance Survey Licence number AC0000849444. Crown Copyright and Database Right."
 - Relevo a laser de Whaanga e Motu: LINZ (Toitū Te Whenua) e os conselhos regionais da Nova
   Zelândia, CC BY 4.0. Em Whaanga, também o relevo ao redor, a mata e as árvores (levantamento
   Waikato 2021, modelos de chão e de superfície de 1 m). De Pikes Peak: USGS 3DEP, domínio público
@@ -208,24 +226,25 @@ Fontes e licenças:
 - Relevo de Djúpavatn e, com o Copernicus, de Vargåsen: ArcticDEM v4.1, mosaico de 2 m, CC BY 4.0. "DEMs provided by the Polar Geospatial Center under
   NSF-OPP awards 1043681, 1559691, 1542736, 1810976, and 2129685" ([doi:10.7910/DVN/3VDC4W](https://doi.org/10.7910/DVN/3VDC4W)).
 - Mata em volta de Ouninpohja, Motu, Pikes Peak e Fafe: ESA WorldCover, via Overture Maps, CC BY 4.0.
-- Árvores (menos as de Whaanga): mapa de altura de copa v2, Meta e World Resources Institute, CC BY 4.0.
+- Árvores (menos as de Whaanga e Great Orme): mapa de altura de copa v2, Meta e World Resources Institute, CC BY 4.0.
 - Cor do chão, rocha à vista e neve: contém dados Copernicus Sentinel-2 modificados (2023 a 2025).
 - Granito de El Cóndor: contornos traçados sobre Esri World Imagery (Esri, Maxar, Earthstar Geographics e
   a comunidade GIS). A foto não faz parte do jogo. Em Whaanga a mesma foto serviu só de referência para
   conferir as cores e a posição das árvores, e quadros de vídeos do trecho no YouTube, para as cores do
   capim, da estrada e do céu. Em Pikes Peak, a foto aérea e miniaturas de vídeos do trecho serviram do
-  mesmo jeito, só de referência, e em Fafe, Djúpavatn e Vargåsen também. Nada desses vídeos faz parte do jogo.
+  mesmo jeito, só de referência, e em Fafe, Djúpavatn, Vargåsen e Great Orme também. Nada desses vídeos faz parte do jogo.
 - Construções, eólicas, muros e lagos: Overture Maps (temas buildings e base), com dados do OpenStreetMap, ODbL 1.0.
 
 Para montar de novo ou acrescentar outra estrada (Python com requests, numpy,
 scipy, pyarrow, shapely, tifffile, imagecodecs e pyproj):
 
 ```
-python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja condor whaanga motu pikes fafe djupavatn vargasen
+python ferramentas/estagio_real.py loutraki elatia cwmbiga bidno ouninpohja condor whaanga motu pikes fafe djupavatn vargasen orme
 python ferramentas/estagio_real.py --casas loutraki      # só refaz as construções
 python ferramentas/cobertura.py loutraki                  # árvores, pedras e foto do chão (depois do outro)
 python ferramentas/penas.py condor                        # granito da beira da estrada (por último)
 python ferramentas/relevo_laser.py whaanga pikes fafe djupavatn vargasen   # relevo ao redor mais fino (em Whaanga, também árvores e mar; depois do cobertura.py)
+python ferramentas/orme.py                               # Great Orme: muros, seções, prédios, plantas e fotos do chão (depois do estagio_real.py orme)
 ```
 
 Na primeira vez baixa as estradas da área (uns 4 MB) e os quadrados do relevo

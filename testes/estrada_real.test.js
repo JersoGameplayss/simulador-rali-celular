@@ -25,6 +25,8 @@ const ESPERADO = {
   djupavatn: { km: 23.4, min: 27, max: 230, degrau: 1.4, piloto: { muTerra: 0.34, vMax: 30 } },
   // neve: o banco da beira conta como degrau
   vargasen: { km: 14.2, min: 188, max: 376, degrau: 1.35 },
+  // paredão de calcário quase em pé e muros de arrimo
+  orme: { km: 7.98, min: 5, max: 129, degrau: 9 },
 };
 
 for (const [id, esp] of Object.entries(ESPERADO)) {
@@ -63,7 +65,7 @@ for (const [id, esp] of Object.entries(ESPERADO)) {
       // pista: cascalho no meio, altura igual à da linha central
       const p = est.pontoCentral(est.inicio + 300, 0), out = {};
       est.consulta(p.x, p.z, { i: est.inicio + 300 }, out);
-      assert.ok(est.nevado ? out.sup === 'neve' : out.sup === 'cascalho' || out.sup === 'cascalho_solto', out.sup);
+      assert.ok(est.piso ? out.sup === est.piso : out.sup === 'cascalho' || out.sup === 'cascalho_solto', out.sup);
       assert.ok(Math.abs(out.y - est.py[est.inicio + 300]) < 0.1);
     }
   });
@@ -321,6 +323,38 @@ test('Djúpavatn: os lagos no nível medido, com o chão do fundo abaixo da águ
     const R = est.relevo; let sul = 0, norte = 0;
     for (let gx = 0; gx < R.nx; gx++) { if (R.dm[(R.nz - 1) * R.nx + gx] / 10 <= est.nivelMar + 0.5) sul++; if (R.dm[gx] / 10 <= est.nivelMar + 0.5) norte++; }
     assert.ok(sul > R.nx * 0.5 && norte < R.nx * 0.1, `mar: ${sul} pontos ao sul, ${norte} ao norte`);
+  }
+});
+
+test('Great Orme: o muro, as grades e os blocos seguram o carro sem jogá-lo para o alto, e o mar fica do lado certo', async () => {
+  const sup = await ler('dados/superficies.json'), D = await ler('dados/estagios/orme.json');
+  assert.ok(/Welsh Government/.test(D.fonte) && /Natural Resources Wales/.test(D.fonte), D.fonte);
+  const ida = new Estagio(0, sup, { real: D }), volta = new Estagio(0, sup, { real: D, invertido: true });
+  assert.equal(ida.piso, 'asfalto');
+  // na Marine Drive o chão cai para o mar à esquerda e sobe no paredão à direita; na volta, o contrário
+  let certos = 0, total = 0;
+  for (let S = 1200; S < 6600; S += 50) for (const [est, i, l] of [[ida, S, 1], [volta, volta.n - 1 - S, -1]]) {
+    total++; if (est.alturaSD(i, 0, 30 * l, false) > est.alturaSD(i, 0, -30 * l, false) + 5) certos++;
+  }
+  assert.ok(certos / total > 0.95, `${certos} de ${total}`);
+  // os prédios ficam fora da pista e do muro
+  const dica = { i: 0 };
+  for (const q of ida.predios) for (let k = 4; k < q.length; k += 2) {
+    const L = ida._localizar(q[k], q[k + 1], dica); assert.ok(Math.abs(L.d) > ida.larg[L.i] / 2 + 0.1, `prédio a ${L.d} m do eixo em ${L.i}`);
+  }
+  // batidas de lado: Marine Drive, arrimo baixo, grade da praia, balas de feno e blocos de concreto
+  for (const [S, lado, v, ang] of [[2000, -1, 35, 12], [4600, -1, 30, 25], [2900, 1, 25, 8], [7350, -1, 35, 12], [7745, 1, 35, 12], [7850, 1, 35, 12], [8000, -1, 30, 25]]) {
+    const { carro: c } = await novoCarro(); c.colocar(ida, S, 0);
+    const h = lado * ang * Math.PI / 180, cy = Math.cos(-h / 2), sy = Math.sin(-h / 2), q = { ...c.q }, tx = ida.tx[S], tz = ida.tz[S], ch = Math.cos(h), sh = Math.sin(h);
+    Object.assign(c.q, { x: q.x * cy - q.z * sy, y: q.w * sy + q.y * cy, z: q.x * sy + q.z * cy, w: q.w * cy - q.y * sy });
+    c.vel.x = v * (tx * ch - tz * sh); c.vel.z = v * (tz * ch + tx * sh); for (const r of c.rodas) r.omega = v / 0.32;
+    const M = lado > 0 ? ida.muro.d : ida.muro.e, dc = { i: S }; let entrou = -9, alto = 0;
+    for (let k = 0; k < 2500; k++) {
+      c.passo(0.001, ida); const L = ida._localizar(c.pos.x, c.pos.z, dc);
+      if (M.h[L.i] > 0) entrou = Math.max(entrou, lado * L.d - M.o[L.i]);
+      alto = Math.max(alto, c.pos.y - ida.alturaSD(L.i, L.u, L.d, false));
+    }
+    assert.ok(entrou < -0.3 && alto < 2.6, `em ${S} (${lado}) o meio do carro chegou a ${entrou.toFixed(2)} m do muro e a ${alto.toFixed(1)} m de altura`);
   }
 });
 

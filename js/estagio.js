@@ -92,7 +92,7 @@ export class Estagio {
   constructor(semente, superficies, opcoes = {}) {
     this.superficies = superficies;
     if (opcoes.real) { this._carregarReal(opcoes.real, !!opcoes.invertido); return; }
-    this.real = false;
+    this.real = false; this.muro = null;
     this.treino = TREINOS[opcoes.treino] ? opcoes.treino : null;
     this.tema = opcoes.tema === 'grecia' || this.treino ? 'grecia' : 'misto';
     const T = TEMAS[this.tema];
@@ -424,9 +424,13 @@ export class Estagio {
     this.muros = D.muros || []; this.eolicas = D.eolicas || []; this.lagos = D.lagos || []; this.marcos = D.marcos || {};
     this.chao = D.chao ? { ...D.chao, inv } : null;     // o que cobre o chão perto da estrada (ver `cobre`)
     this.rugas = this.visual === 'islandia' ? 1 : 0;    // campo de lava: o chão coberto de musgo é todo de calombos
+    this.piso = D.piso || '';                           // de que é a pista, quando não é de terra ou cascalho
     this.nevado = D.piso === 'neve';                    // pista de neve batida, com banco de neve nas beiras
+    this.muro = D.muro ? abrirMuros(D.muro, D.px.length, inv) : null;       // muros de pedra na beira, com guia e passeio (Great Orme)
+    const inteiros = (T, k) => (T ? { ...T, [k]: new Int16Array(bytes(T[k]).buffer) } : null);
+    this.predios = D.predios || []; this.postes = D.postes || []; this.caixas = inteiros(D.caixas, 'b'); this.longe = inteiros(D.longe, 'h'); this.fotoPerto = D.foto_perto || null;
     // até que altura vai a sombra da mata ao longo da estrada (ver `sombraEm`)
-    this.sombra = D.sombra ? { ...D.sombra, inv, m: D.sombra.dist.length, h: Uint8Array.from(D.sombra.d, (c) => parseInt(c, 36)) } : null;
+    this.sombra = D.sombra ? { ...D.sombra, inv, m: D.sombra.dist.length, h: Float32Array.from(D.sombra.d, (c) => parseInt(c, 36) * (D.sombra.q || 1)) } : null;
     this.linhaArvores = D.linha_arvores ?? Infinity;    // altura (sobre a largada) onde a mata acaba
     this.nivelMar = D.nivel_mar; this.altitudeLargada = D.altitude_largada;
     const n = D.px.length;
@@ -470,7 +474,7 @@ export class Estagio {
       banco[i] = soma / c;
     }
     // seções: no sentido invertido, reamostra de trás para frente e troca os lados
-    const S = D.secoes, no = S.ofs.length, ne = S.dir.length, passo = S.passo;
+    const S = D.secoes.b ? abrirSecoes(D.secoes) : D.secoes, no = S.ofs.length, ne = S.dir.length, passo = S.passo;
     const nE = Math.floor((n - 1) / passo) + 1;
     const dir = new Float32Array(nE * no), esq = new Float32Array(nE * no);
     const folgaD = new Float32Array(nE), folgaE = new Float32Array(nE);
@@ -512,7 +516,7 @@ export class Estagio {
     }
     this.mar = D.mar || null;                            // cor do mar aberto, tirada da foto
     const acost = new Float64Array(n);
-    for (let i = 0; i < n; i++) acost[i] = this.nevado ? 0.12 : (T.vala ? 0.3 : this.laser ? 0.2 : 0.4) + (T.vala || this.laser ? 0.4 : 0.8) * (0.5 + 0.5 * ruido1(i / 60, 10));
+    for (let i = 0; i < n; i++) acost[i] = this.muro || this.nevado ? 0.12 : (T.vala ? 0.3 : this.laser ? 0.2 : 0.4) + (T.vala || this.laser ? 0.4 : 0.8) * (0.5 + 0.5 * ruido1(i / 60, 10));
     const zeros = () => new Float64Array(n);
     const segX = new Float64Array(n), segZ = new Float64Array(n), segInvL2 = new Float64Array(n), segInvL = new Float64Array(n);
     for (let i = 0; i < n - 1; i++) {
@@ -536,6 +540,7 @@ export class Estagio {
     // valeta de drenagem (0 a 1): some onde o terreno já cai para longe da pista
     this.corte = this.nevado ? 1 : this.laser ? 2.2 : T.corte ?? 1.35;      // (a neve não para em pé no barranco)
     this.aterro = this.laser ? 1.5 : 0.8;
+    if (this.muro) this.corte = this.aterro = 14;       // seções de 1 em 1 m: o paredão e o arrimo são os medidos
     if (T.vala) {
       // no relevo a laser a valeta é a medida: aqui só se marca onde ela está, para pintar o barro
       this.vala = this.laser ? { largura: 2.6, fundo: 0, medida: true } : T.vala;
@@ -623,15 +628,22 @@ export class Estagio {
     if (e <= ac) return yS;
     const ee = e - ac;
     const yc = this.py[i] + (this.py[j] - this.py[i]) * u;
+    if (this.muro) {
+      const p = this.passeio(i, u, lado, e);
+      if (p > 0) return yEdge + 0.09 * smoothstep(0, 0.12, e) + 0.012 * e;        // a guia e o passeio, até o muro
+    }
     let nat = yc + this._secao(s, lado, Math.abs(d));
-    if (this.relevo.fino && e > 22) {
+    const [f0, f1] = this.muro ? [70, 130] : [22, 50];
+    if (this.relevo.fino && e > f0) {
       // Longe da pista as seções têm um ponto a cada 15 a 25 m, e dois trechos vizinhos (ou a
       // seção e o relevo ao redor) davam alturas diferentes para o mesmo lugar: sobrava parede
       // na emenda. Ali passa a valer a grade de 20 m do laser, uma superfície só para todos.
       const hr = this.alturaFina(this.px[i] + (this.px[j] - this.px[i]) * u - this.tz[i] * d, this.pz[i] + (this.pz[j] - this.pz[i]) * u + this.tx[i] * d);
-      if (hr === hr) nat += (hr - nat) * smoothstep(22, 50, e);
+      if (hr === hr) nat += (hr - nat) * smoothstep(f0, f1, e);
     }
-    let y = Math.min(yS + this.corte * ee, Math.max(yS - this.aterro * ee, nat));
+    // (no Great Orme o paredão começa depois de uma beira estreita de capim, que a malha de 1 m do laser não separa dele)
+    const beira = this.muro ? (this.arrimo(i, lado) > 0 ? [0.08, 1.16] : [0.22, 0.75]) : null;
+    let y = Math.min(yS + (beira ? beira[0] * ee + this.corte * Math.max(0, ee - beira[1]) : this.corte * ee), Math.max(yS - this.aterro * ee, nat));
     if (this.vala && !this.vala.medida) {
       const V = lado > 0 ? this.valaD : this.valaE, f = V[i] + (V[j] - V[i]) * u, L = this.vala.largura, e2 = ee - L;
       if (f > 0) y += f * ((e2 < 0 ? yS - this.vala.fundo * Math.sin(Math.PI * ee / L) : Math.min(yS + this.corte * e2, Math.max(yS - this.aterro * e2, nat))) - y);
@@ -683,6 +695,25 @@ export class Estagio {
     const h = F.blocos[k].h, i = Math.min(L - 1, Math.floor(fx - bx * L)), j = Math.min(L - 1, Math.floor(fz - bz * L));
     const u = fx - bx * L - i, v = fz - bz * L - j, a = j * (L + 1) + i;
     return u + v <= 1 ? h[a] * (1 - u - v) + h[a + 1] * u + h[a + L + 1] * v : h[a + L + 2] * (u + v - 1) + h[a + L + 1] * (1 - u) + h[a + 1] * (1 - v);
+  }
+
+  /** Quanto falta, em m, para o fim do calçamento a e m da beira da pista: o passeio vai até trás do muro; sem muro, não há (0). */
+  passeio(i, u, lado, e) {
+    const M = lado > 0 ? this.muro.d : this.muro.e, j = Math.min(i + 1, this.n - 1);
+    if (!(M.h[i] > 0 && M.h[j] > 0 && M.g[i])) return 0;
+    return Math.max(0, M.o[i] + (M.o[j] - M.o[i]) * u + 0.27 - (this.larg[i] + (this.larg[j] - this.larg[i]) * u) / 2 - e);
+  }
+
+  // Altura do arrimo baixo de pedra seca que segura a encosta de capim, nesta estação e deste lado (0 onde não há)
+  arrimo(i, lado) { const h = (lado > 0 ? this.muro.d : this.muro.e).h[i]; return h > 0 && h < 0.65 ? h : 0; }
+
+  // O muro, para quem bate nele: uma cunha que sobe a partir da face de dentro. Assim o empurrão é sempre para o lado da
+  // pista, por mais que a lataria entre; um degrau de verdade jogaria o carro para cima ao passar da face.
+  _alturaMuro(L, e) {
+    const M = L.d > 0 ? this.muro.d : this.muro.e, i = L.i, j = Math.min(i + 1, this.n - 1);
+    if (!(M.h[i] > 0 && M.h[j] > 0)) return 0;
+    const f = Math.abs(L.d) - (M.o[i] + (M.o[j] - M.o[i]) * L.u) + 0.22;
+    return f > 0 && f < 1.5 ? Math.min(14 * f, 3.7 + f) : 0;       // (sobe sempre um pouco: num patamar, a lataria que entrou seria jogada para o alto)
   }
 
   naPonte(s) {
@@ -956,27 +987,30 @@ export class Estagio {
     return y;
   }
 
-  altura(x, z, dica) {
+  // `roda`: o chão que uma roda sente. O muro não conta: quem bate nele é a lataria; o pneu, que nem sobe
+  // por uma parede em pé, só seria jogado para o alto pela cunha
+  altura(x, z, dica, roda = false) {
     const L = this._localizar(x, z, dica);
     const y = this.alturaSD(L.i, L.u, L.d, true), e = Math.abs(L.d) - this.larg[L.i] / 2;
-    return e > 0 && this.real ? y + this._duro(L, e, x, z) : y;
+    return e > 0 && this.real ? y + this._duro(L, e, x, z, roda) : y;
   }
 
   // Preenche out = { y, nx, ny, nz, sup, grip }
   // o que fica em cima do chão e para o carro: o granito e as pontes
-  _duro(L, e, x, z) {
-    return (this.penas ? this.penas.altura(x, z) : 0) + (this.pontes.length ? this._alturaPonte(L.i + L.u, e) : 0);
+  _duro(L, e, x, z, roda) {
+    return (this.penas ? this.penas.altura(x, z) : 0) + (this.pontes.length ? this._alturaPonte(L.i + L.u, e) : 0) + (this.muro && !roda ? this._alturaMuro(L, e) : 0);
   }
 
-  consulta(x, z, dica, out) {
+  consulta(x, z, dica, out, roda = false) {
     const L = this._localizar(x, z, dica);
-    const i = L.i, u = L.u, d = L.d;
+    const i = L.i, u = L.u, d = L.d, L0 = _aqui; L0.i = i; L0.u = u; L0.d = d;       // (`_localizar` devolve sempre o mesmo objeto)
     out.y = this.alturaSD(i, u, d, true);
-    if (this.real && Math.abs(d) > this.larg[i] / 2) out.y += this._duro(L, Math.abs(d) - this.larg[i] / 2, x, z);
+    if (this.real && Math.abs(d) > this.larg[i] / 2) out.y += this._duro(L, Math.abs(d) - this.larg[i] / 2, x, z, roda);
     const e = 0.05;
-    const hx1 = this.altura(x + e, z, dica);
-    const hz1 = this.altura(x, z + e, dica);
-    const nx = -(hx1 - out.y) / e, nz = -(hz1 - out.y) / e, ny = 1;
+    const hx1 = this.altura(x + e, z, dica, roda);
+    const hz1 = this.altura(x, z + e, dica, roda);
+    const naPedra = !roda && this.muro !== null && this.real && this._alturaMuro(L0, Math.abs(d) - this.larg[i] / 2) > 0;
+    const nx = -(hx1 - out.y) / e, nz = -(hz1 - out.y) / e, ny = naPedra ? 0.1 : 1;       // (o muro empurra só de lado)
     const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
     out.nx = nx / l; out.ny = ny / l; out.nz = nz / l;
     const w = this.larg[i] / 2;
@@ -990,8 +1024,10 @@ export class Estagio {
       // rente à pista, neve solta; no banco e atrás dele, neve funda, que segura o carro
       out.sup = ad <= w + 0.3 ? 'neve' : 'neve_funda';
       out.grip = ad <= w + 0.3 ? 0.85 : 1;
+    } else if (this.muro && this.passeio(i, u, Math.sign(d), ad - w) > 0) {
+      out.sup = 'asfalto'; out.grip = naPedra ? 0.25 : 0.94;       // passeio; o flanco do pneu raspa na pedra sem subir por ela
     } else if (this.tema !== 'misto' && ad <= w + this.acost[i]) {
-      out.sup = 'cascalho_solto';   // acostamento de pedra solta
+      out.sup = this.muro ? 'grama' : 'cascalho_solto';   // acostamento de pedra solta
       out.grip = 0.85;
     } else {
       out.sup = 'grama';
@@ -1018,6 +1054,31 @@ export class Estagio {
   }
 }
 
+const bytes = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
+
+// Seções em centímetros, em inteiros de 16 bits (Great Orme, que tem uma a cada 2 m): todas as da direita e depois as da esquerda
+function abrirSecoes(S) {
+  const v = new Int16Array(bytes(S.b).buffer), no = S.ofs.length, linha = (k) => Float32Array.from(v.subarray(k * no, (k + 1) * no), (c) => c / 100);
+  return { ...S, dir: Array.from({ length: S.n }, (_, k) => linha(k)), esq: Array.from({ length: S.n }, (_, k) => linha(S.n + k)) };
+}
+
+// Muros ao longo da estrada: em cada metro dela a distância do eixo ao meio do muro e a altura dele (0 onde não há), à
+// direita (`d`) e à esquerda (`e`) de quem anda neste sentido
+function abrirMuros(M, n, inv) {
+  const lado = (o, h) => {
+    const O = bytes(M[o]), H = bytes(M[h]), S = { o: new Float32Array(n), h: new Float32Array(n), g: new Uint8Array(n).fill(1), c: new Uint8Array(n) };
+    for (let i = 0; i < n; i++) {
+      const q = Math.min((inv ? n - 1 - i : i) / M.passo, M.n - 1.001), k = Math.floor(q), t = q - k;
+      S.o[i] = (O[k] * (1 - t) + O[k + 1] * t) * 0.05; S.h[i] = H[k] && H[k + 1] ? (H[k] * (1 - t) + H[k + 1] * t) * 0.02 : 0; if (S.h[i] < 0.65) S.g[i] = 0;       // ao pé do arrimo baixo não há passeio
+    }
+    return S;
+  };
+  const e = lado('e', 'he'), d = lado('d', 'hd');
+  const marca = (lista, k, v) => { for (const [a, b, l] of lista || []) (l < 0 ? e : d)[k].fill(v, inv ? n - 1 - b : a, (inv ? n - 1 - a : b) + 1); };
+  marca(M.sem_guia, 'g', 0); marca(M.em_casa, 'c', 1);       // no meio do cruzamento não há guia nem passeio; rente a uma casa, quem para o carro é a parede dela
+  return inv ? { d: e, e: d } : { d, e };
+}
+
 // Pontos gravados por ferramentas/cobertura.py: x e z em quartos de metro e um valor (altura
 // da árvore ou tamanho da pedra), 5 bytes cada, na ordem da estrada
 function desempacotar(P, inv) {
@@ -1034,5 +1095,6 @@ function desempacotar(P, inv) {
   return { n, x, z, v, s };
 }
 
+const _aqui = { i: 0, u: 0, d: 0 };
 Estagio.prototype._loc = { i: 0, u: 0, s: 0, d: 0 };
 Estagio.prototype._cobre = [0, 0];

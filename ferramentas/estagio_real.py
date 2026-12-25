@@ -200,6 +200,26 @@ ESTAGIOS.update({
         descricao_invertida="Vargåsen de trás para frente: o Colin's Crest logo no começo e a subida pela mata até o alto da serra."),
 })
 
+ESTAGIOS.update({
+    # A volta do Great Orme pela Marine Drive, como no Rali de Gales de 2018: sai de West Shore, contorna o morro na encosta sobre o
+    # mar e termina nas ruas de Llandudno, com o gancho na segunda rotatória da Gloddaeth Street. A rua de mão dupla é larga: ida
+    # e volta correm em pistas separadas, a uns 6 m do meio dela, e o desenho da cidade é o do mapa, deslocado para isso.
+    'orme': dict(
+        nome='Great Orme', local='Llandudno, País de Gales', area='orme', centro=(53.330, -3.845),
+        caixa=(-3.905, 53.300, -3.795, 53.352), tiles=[(53, -4)], visual='orme', largura=5.2, eixo_muro=True, laser=('gales', ['2020-2023']), piso='asfalto',
+        pontos=[(53.32043, -3.84442), (53.32191, -3.84729), (53.32823, -3.85989), (53.33816, -3.84694), (53.32838, -3.82931), (53.32561, -3.82957), (53.3233, -3.82359)],
+        # as ruas da cidade: vértices e raio da concordância
+        ruas=[[(959.8, -237.2, 0), (937.2, -256.6, 22), (934.1, -279.2, 30), (918.6, -306.6, 45), (919.7, -341.5, 150), (926.8, -399.3, 110), (922.1, -428.9, 45), (894.6, -464.9, 50), (866.6, -479.3,
+              13), (856.3, -499.3, 15), (835.6, -515.0, 60), (808.9, -535.7, 200), (788.7, -551.8, 40), (762.0, -560.0, 9.6), (760.5, -580.6, 9.6), (781.9, -580.5, 9.6), (791.0, -563.3, 26), (821.1,
+              -539.6, 60), (855.3, -512.5, 60), (875.3, -506.0, 16), (884.3, -489.4, 18), (905.3, -471.1, 60), (921.3, -453.0, 60), (933.6, -430.2, 16), (959.1, -430.9, 45), (980.8, -443.3, 60),
+              (1024.5, -490.2, 200), (1044.9, -510.9, 0)]],
+        inicio_no=1, comprimento=8030, chegada_em=(53.32584, -3.82991), fim_em=(53.32447, -3.82733), nome_invertido='Great Orme (invertido)',
+        passo_sec=2, ofs=[3.2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17.5, 19, 21, 23, 25.5, 28, 31, 35, 40, 46, 53, 62, 73, 88, 108, 134, 165],
+        vegetacao={},
+        descricao='A volta do Great Orme no asfalto: paredão de calcário de um lado, muro de pedra e o mar do outro, e o final nas ruas de Llandudno.',
+        descricao_invertida='Das ruas de Llandudno para a encosta do Great Orme: o mar à direita, o paredão de calcário à esquerda.'),
+})
+
 def peso(e, so_terra=False, so_nome=None):
     s = e['seg']
     if so_nome: return 1.0 if s['nome'] == so_nome else 0
@@ -262,6 +282,20 @@ def suavizar_linha(xy, tol=1.6):
     L = dd[-1]
     s1 = np.arange(0, L, 1.0)
     return np.interp(s1, dd, xs), np.interp(s1, dd, ys)
+
+def arcos(vertices, sigma=3.0):
+    """Linha com um ponto por metro pelos vértices (x, y, raio), com cada canto arredondado por um arco do raio dado e o rumo
+    alisado (`sigma` em m), que faz a entrada e a saída da curva."""
+    V = [(np.array(v[:2], float), v[2]) for v in vertices]; Q = [V[0][0]]
+    for (A, _), (B, R), (C, _) in zip(V, V[1:], V[2:]):
+        u, w = (A - B) / np.linalg.norm(A - B), (C - B) / np.linalg.norm(C - B); meio = math.acos(float(np.clip(u @ w, -1, 1))) / 2
+        t = R / math.tan(meio); O = B + (u + w) / np.linalg.norm(u + w) * R / math.sin(meio)
+        if np.linalg.norm(Q[-1] - B) < t - 0.05: raise ValueError(f'o arco não cabe no vértice {B}')
+        a0, a1 = (math.atan2(*(B + v * t - O)[::-1]) for v in (u, w)); da = (a1 - a0 + math.pi) % (2 * math.pi) - math.pi
+        Q += [O + R * np.array([math.cos(a0 + da * k), math.sin(a0 + da * k)]) for k in np.linspace(0, 1, max(3, int(abs(da) * R) + 2))]
+    Q = np.array(Q + [V[-1][0]]); L = np.r_[0, np.cumsum(np.hypot(*np.diff(Q, axis=0).T))]; k = np.r_[True, np.diff(L) > 1e-6]
+    s = np.arange(0, L[-1], 1.0); x, y = np.interp(s, L[k], Q[k, 0]), np.interp(s, L[k], Q[k, 1])
+    return suavizar_rumo(x, y, sigma=sigma, sigma_corr=30.0)
 
 def curvatura(x, y):
     dx = np.gradient(x); dy = np.gradient(y)
@@ -540,6 +574,15 @@ def main(ident):
             X, Y = suavizar_rumo(X + desv * np.sin(psi_), Y - desv * np.cos(psi_), sigma=2.5)
             X, Y = limitar_curvatura(X, Y, kmax=1 / 7.5)
             print(f'  eixo pelo laser, volta {volta + 1}: desvio médio {np.abs(desv).mean():.2f} m, máx {np.abs(desv).max():.2f} m')
+    if cfg.get('eixo_muro'):
+        from orme import eixo_no_muro
+        X, Y = limitar_curvatura(*eixo_no_muro(proj, X, Y), kmax=1 / 9)
+    for V in cfg.get('ruas', []):   # trechos desenhados: entram no eixo sem alisar de novo, com 30 m de transição em cada ponta
+        qx, qy = arcos(V); i0, i1 = (int(np.hypot(X - qx[k], Y - qy[k]).argmin()) for k in (0, -1)); f = np.clip(1 - np.arange(len(qx)) / 30, 0, 1)
+        qx, qy = qx + (X[i0] - qx[0]) * f + (X[i1] - qx[-1]) * f[::-1], qy + (Y[i0] - qy[0]) * f + (Y[i1] - qy[-1]) * f[::-1]
+        X, Y = np.r_[X[:i0], qx, X[i1 + 1:]], np.r_[Y[:i0], qy, Y[i1 + 1:]]
+        L_ = np.r_[0, np.cumsum(np.hypot(np.diff(X), np.diff(Y)))]; q_ = np.arange(0, L_[-1], 1.0); X, Y = np.interp(q_, L_, X), np.interp(q_, L_, Y)
+    if 'fim_em' in cfg: c_ = proj.xy(*cfg['fim_em']); i_ = int(np.hypot(X - c_[0], Y - c_[1]).argmin()) + 1; X, Y = X[:i_], Y[:i_]
     if 'modelo' in cfg:
         from modelado import Modelado
         laser = Modelado(cfg['area'], cfg, proj, dem, GEO, X, Y)
@@ -583,8 +626,8 @@ def main(ident):
     px, pz = X - X[int(PRE)], -(Y - Y[int(PRE)])
     # seções transversais do relevo: altura do terreno natural em relação à pista
     OFS = np.array([5, 8, 12, 17, 23, 30, 38, 48, 60, 75, 95, 125, 160], float)
-    if laser: OFS = np.array([3.5, 4.5, 5.5, 6.5, 8, 10, 12.5, 16, 21, 28, 38, 50, 65, 85, 110, 135, 160], float)
-    PASSO_SEC = 4
+    if laser: OFS = np.array(cfg.get('ofs', [3.5, 4.5, 5.5, 6.5, 8, 10, 12.5, 16, 21, 28, 38, 50, 65, 85, 110, 135, 160]), float)
+    PASSO_SEC = cfg.get('passo_sec', 4)
     est = np.arange(0, n, PASSO_SEC)
     secD = np.zeros((len(est), len(OFS))); secE = np.zeros((len(est), len(OFS)))
     lagos = Lagos(cfg['area'], cfg['caixa'], GEO, proj, laser, gelo=cfg['lagos'] == 'gelo') if cfg.get('lagos') else None
@@ -648,6 +691,7 @@ def main(ident):
     nivel_mar = -y0
     largada = int(PRE)
     chegada = min(int(round(fr_cheg * (n - 1))), n - 60)
+    if 'chegada_em' in cfg: c_ = proj.xy(*cfg['chegada_em']); chegada = int(np.hypot(X - c_[0], Y - c_[1]).argmin())
     # folga lateral: até onde o terreno de cada lado pode ir sem cobrir outro trecho da
     # estrada (encontra o do outro trecho no meio do caminho)
     from scipy.spatial import cKDTree as KD

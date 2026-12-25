@@ -336,14 +336,14 @@ export class Carro {
       for (let k = 0; k < AMOSTRAS_RODA.length; k++) {
         const off = AMOSTRAS_RODA[k] * R;
         const sx = r.W.x + hx * off, sz = r.W.z + hz * off;
-        const g = estrada.altura(sx, sz, r.dica);
+        const g = estrada.altura(sx, sz, r.dica, true);
         const pen = g - (r.W.y - Math.sqrt(R * R - off * off));
         if (pen > melhor) { melhor = pen; bx = sx; bz = sz; }
       }
       r.pen = melhor;
       let N = 0;
       if (melhor > 0) {
-        estrada.consulta(bx, bz, r.dica, Q);
+        estrada.consulta(bx, bz, r.dica, Q, true);
         set(t.n, Q.nx, Q.ny, Q.nz);
         r.sup = Q.sup; r.grip = Q.grip;
         const taxa = clamp((melhor - r.penPrev) / dt, -6, 6);

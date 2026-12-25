@@ -537,6 +537,7 @@ export function texRede(tam = 64) {
 /** Faixas de pano na beira da estrada (4 x 0,86 m cada, uma por linha), só com nomes dos lugares: [texto, fundo, letra, tira]. */
 export const FAIXAS = {
   fafe: [['FAFE', '#f3f3ef', '#12693f', '#c0231d'], ['CONFURCO', '#12693f', '#ffffff', '#f0c419'], ['PEDRA SENTADA', '#c0231d', '#ffffff', '#f0c419'], ['FAFE', '#1b2a4a', '#ffffff', '#c0231d']],
+  orme: [['LLANDUDNO', '#f3f4f4', '#15478a', '#c22a26'], ['GREAT ORME', '#15478a', '#ffffff', '#f0bd1a'], ['Y GOGARTH', '#f3f4f4', '#1c6b3c', '#c22a26'], ['CYMRU', '#c0231d', '#ffffff', '#1c6b3c']],
   suecia: [["COLIN'S CREST", '#15478a', '#ffffff', '#f0bd1a'], ['VÄRMLAND', '#f0bd1a', '#15325e', '#15478a'], ['VARGÅSEN', '#f2f3f4', '#15478a', '#c22a26'], ['HAGFORS', '#22262c', '#ffffff', '#f0bd1a']],
 };
 export function texFaixas(lista, w = 512, h = 110) {

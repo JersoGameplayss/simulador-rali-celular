@@ -225,21 +225,22 @@ function trinca(ctx, w, h, r, x, y, ang, passos, desvio, largura) {
   }
 }
 
-export function texAsfalto(tam = 512) {
-  const w = tam, h = tam, r = rngDe(11);
+/** `claro`: quanto o asfalto velho já clareou; `faixas`: quais das duas bordas têm a linha branca; `beira`: quanto a borda está comida; `defeitos`: trincas e remendos; `brita`: tamanho e contraste dos grãos. */
+export function texAsfalto(tam = 512, { claro = 0, faixas = [1, 1], beira = 1, semente = 11, defeitos = 1, brita = 1 } = {}) {
+  const w = tam, h = tam, r = rngDe(semente);
   const n1 = fbm(w, h, r, 4, 5), n2 = fbm(w, h, r, 16, 3), polido = fbm(w, h, r, 8, 3, 6), gasto = fbm(w, h, r, 24, 2, 4);
   // brita exposta: grãos miúdos e algumas pedras maiores, mais gastas nas trilhas
   const trilhaDe = (u) => Math.exp(-(((u - 0.26) / 0.07) ** 2)) + Math.exp(-(((u - 0.74) / 0.07) ** 2));
   const Ag = new Float32Array(w * h), Tg = new Float32Array(w * h);
   espalharPedras(Ag, Tg, w, h, 3.2, r, 0.55, () => 0.72, 0.6);
-  espalharPedras(Ag, Tg, w, h, 7, r, 0.3, () => 0.55, 1);
+  espalharPedras(Ag, Tg, w, h, 7 * brita, r, 0.3, () => 0.55, 1);
   // máscaras: R trincas, G remendos, B piche nas trincas seladas
   const [cm, mx] = tela(w, h);
   mx.fillStyle = '#000'; mx.fillRect(0, 0, w, h);
   mx.globalCompositeOperation = 'lighter';
   mx.lineCap = 'round'; mx.lineJoin = 'round';
   mx.fillStyle = 'rgb(0,255,0)';
-  const remendos = [[0.18, 0.12, 0.32, 0.2], [0.55, 0.55, 0.4, 0.13], [0.03, 0.82, 0.97, 0.06]];
+  const remendos = defeitos < 1 ? [] : [[0.18, 0.12, 0.32, 0.2], [0.55, 0.55, 0.4, 0.13], [0.03, 0.82, 0.97, 0.06]];
   for (const [u0, v0, du, dv] of remendos) {
     mx.beginPath();
     const p = [[u0, v0], [u0 + du, v0 + (r() - 0.5) * 0.01], [u0 + du + (r() - 0.5) * 0.01, v0 + dv], [u0, v0 + dv + (r() - 0.5) * 0.01]];
@@ -247,12 +248,12 @@ export function texAsfalto(tam = 512) {
     mx.closePath(); mx.fill();
   }
   mx.strokeStyle = 'rgb(255,0,0)';
-  for (let i = 0; i < 6; i++) trinca(mx, w, h, r, (i % 3 === 0 ? 0.12 : i % 3 === 1 ? 0.88 : 0.5 + (r() - 0.5) * 0.1) * w, r() * h, Math.PI / 2, 40 + r() * 60, 0.5, 0.7 + r() * 0.5);
-  for (let i = 0; i < 4; i++) trinca(mx, w, h, r, r() * w * 0.3, r() * h, (r() - 0.5) * 0.4, 20 + r() * 30, 0.6, 0.6 + r() * 0.4);
+  for (let i = 0; i < 6 * defeitos; i++) trinca(mx, w, h, r, (i % 3 === 0 ? 0.12 : i % 3 === 1 ? 0.88 : 0.5 + (r() - 0.5) * 0.1) * w, r() * h, Math.PI / 2, 40 + r() * 60, 0.5, 0.7 + r() * 0.5);
+  for (let i = 0; i < 4 * defeitos; i++) trinca(mx, w, h, r, r() * w * 0.3, r() * h, (r() - 0.5) * 0.4, 20 + r() * 30, 0.6, 0.6 + r() * 0.4);
   mx.strokeStyle = 'rgb(0,0,255)';
-  for (let i = 0; i < 2; i++) trinca(mx, w, h, r, (0.3 + r() * 0.4) * w, r() * h, Math.PI / 2 + (r() - 0.5) * 0.6, 50 + r() * 40, 0.35, 2.2 + r() * 1.2);
+  for (let i = 0; i < Math.round(2 * defeitos); i++) trinca(mx, w, h, r, (0.3 + r() * 0.4) * w, r() * h, Math.PI / 2 + (r() - 0.5) * 0.6, 50 + r() * 40, 0.35, 2.2 + r() * 1.2);
   const [mTr, mRe, mPi] = lerMascara(mx, w, h);
-  couroDeJacare(mTr, w, h, r, 0.8 * w, 0.32 * h, 48, 80, 13);
+  if (defeitos === 1) couroDeJacare(mTr, w, h, r, 0.8 * w, 0.32 * h, 48, 80, 13);
 
   const rgb = new Float32Array(w * h * 3), alt = new Float32Array(w * h);
   for (let y = 0; y < h; y++) {
@@ -261,15 +262,15 @@ export function texAsfalto(tam = 512) {
       const borda = Math.min(u, 1 - u), pol = polido(x, y), b2 = n2(x, y), ga = gasto(x, y);
       const trilha = trilhaDe(u);
       const oleo = Math.exp(-(((u - 0.5) / 0.05) ** 2)) * (0.6 + 0.4 * pol);
-      let g = 0.35 + (n1(x, y) - 0.5) * 0.08 + (b2 - 0.5) * 0.045;
+      let g = 0.35 + claro + (n1(x, y) - 0.5) * 0.08 + (b2 - 0.5) * 0.045;
       g -= 0.028 * trilha * (0.7 + 0.6 * pol) + 0.03 * oleo;
       let R = g * 255, G = R, B = R * 1.02;
       let H = 0.5 + (b2 - 0.5) * 0.04;
       // grãos: uns claros (quartzo), a maioria cinza escuro/médio
       const hp = Ag[i];
       if (hp > 0) {
-        const tp = Tg[i], t = tp < 0.2 ? 0.48 + tp * 0.5 : 0.25 + (tp - 0.2) * 0.2;
-        const m = Math.min(1, hp * 1.6) * (1 - 0.35 * trilha);
+        const tp = Tg[i], t = (tp < 0.2 ? 0.48 + tp * 0.5 : 0.25 + (tp - 0.2) * 0.2) + claro;
+        const m = Math.min(1, hp * 1.6) * (1 - 0.35 * trilha) * brita;
         const v = 255 * t;
         R = R * (1 - m) + v * m; G = G * (1 - m) + v * m; B = B * (1 - m) + v * 1.01 * m;
         H += hp * 0.05 * (1 - 0.55 * trilha);
@@ -278,14 +279,14 @@ export function texAsfalto(tam = 512) {
       const re = mRe[i];
       if (re > 0) { const k = re * 0.32; R = R * (1 - k) + 60 * k; G = G * (1 - k) + 60 * k; B = B * (1 - k) + 64 * k; H += re * 0.05; }
       // borda quebrada: o asfalto acaba de forma irregular e aparece terra com pedrisco
-      const quebra = suave(0.045, 0.012, borda + (ga - 0.5) * 0.045);
+      const quebra = beira * suave(0.045, 0.012, borda + (ga - 0.5) * 0.045);
       if (quebra > 0) {
         R = R * (1 - quebra) + 118 * quebra; G = G * (1 - quebra) + 101 * quebra; B = B * (1 - quebra) + 78 * quebra;
         H -= 0.08 * quebra;
       }
       // faixas brancas das bordas, gastas
       const f = Math.min(Math.abs(u - 0.06), Math.abs(u - 0.94));
-      const faixa = suave(0.011, 0.007, f) * Math.max(0, Math.min(1, (ga - 0.3) * 2.2)) * (1 - quebra);
+      const faixa = faixas[u < 0.5 ? 0 : 1] * suave(0.011, 0.007, f) * Math.max(0, Math.min(1, (ga - 0.3) * 2.2)) * (1 - quebra);
       if (faixa > 0) { R = R * (1 - faixa) + 214 * faixa; G = G * (1 - faixa) + 210 * faixa; B = B * (1 - faixa) + 196 * faixa; H += 0.01 * faixa; }
       // trinca (sulco escuro) e piche (escuro, mais liso, por cima)
       const pi = mPi[i], tr = Math.min(1, mTr[i]) * (1 - pi);

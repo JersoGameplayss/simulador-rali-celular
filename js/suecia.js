@@ -16,7 +16,7 @@ const CHAO_VERTICE = `attribute float tapa; uniform vec2 rumoSol; varying float 
 const CHAO_PONTO = `uniform sampler2D mapaRisco; uniform float ganhoSol; varying float vTapa; varying vec2 vUvSol;
   float solNoChao() { return smoothstep( 0.42, 0.58, 1.0 - vTapa + ( texture2D( mapaRisco, vUvSol ).r - 0.5 ) * 0.84 ); }`;
 const CHAO_CONTA = `vTapa = tapa; vUvSol = vec2( dot( position.xz, vec2( -rumoSol.y, rumoSol.x ) ) / 26.0, dot( position.xz, rumoSol ) / 118.0 );`;
-const depois = (txt, chave, mais) => txt.replace(`#include <${chave}>`, `#include <${chave}>\n${mais}`);
+export const depois = (txt, chave, mais) => txt.replace(`#include <${chave}>`, `#include <${chave}>\n${mais}`);
 
 function materiaisDeInverno(im, base) {
   const U = { mapaRisco: { value: texRiscos() }, rumoSol: { value: new THREE.Vector2(SOL[0], SOL[2]).normalize() }, mapaMacro: { value: im.tex.macro }, ...im.uSol };
@@ -98,7 +98,7 @@ function naSombra(m) {
 }
 
 // O sol da cena escurece quando o carro entra na sombra (_luzNoCarro em js/imagem.js); as peças do cenário desfazem isso
-function luzDasPecas(im, grupo) {
+export function luzDasPecas(im, grupo) {
   const comuns = Object.values(im.matComum), daqui = new Set(Object.values(im.mat).filter((m) => !comuns.includes(m)));
   grupo.traverse((o) => {
     for (const m of o.material ? [o.material].flat() : []) {
