@@ -93,7 +93,8 @@ export function bandeiraGales(ctx, x, y, w, h, onda = 3) {
   ctx.fillStyle = '#c2202a'; ctx.beginPath(); for (const [a, b] of [[7, 37], [13, 29], [20, 27], [24, 33], [30, 43], [37, 42], [31, 13], [43, 23], [51, 9], [56, 23], [66, 15], [63, 30], [58, 42], [70, 45], [80, 47], [87, 40], [85, 30], [78, 31], [85, 19], [94, 26], [91, 31], [94, 42], [86, 55], [75, 59], [79, 72], [76, 88], [66, 88], [69, 80], [61, 67], [47, 66], [44, 78], [46, 89], [35, 89], [35, 67], [27, 59], [20, 66], [13, 74], [8, 70], [17, 58], [26, 50], [20, 40], [12, 43]]) ctx.lineTo(x + w * a / 100, Y(a / 100) + h * b / 100); ctx.fill();
 }
 
-export function texGente(semente = 2018) {
+/** `pano`: a bandeira que um deles segura aberta na frente do corpo. */
+export function texGente(semente = 2018, pano = bandeiraGales) {
   const cv = document.createElement('canvas'); cv.width = W * GENTE.colunas; cv.height = H * GENTE.linhas; const ctx = cv.getContext('2d'), r = sorteador(semente);
   const P = ['#dca888', '#e3b899', '#cf9a7a', '#e8c2a6', '#8a5c42', '#d8a283'], C = ['#2b1d14', '#4a3322', '#6d4a2c', '#1a1512', '#8d8a86', '#a8793f'];
   const baixo = (s, x = 27, fora = 34) => ({ p: [[64 + s * 18, 69], [64 + s * fora, 101], [64 + s * x, 131]] }), bolso = (s) => ({ p: [[64 + s * 18, 69], [64 + s * 35, 100], [64 + s * 24, 126]], bolso: true });
@@ -108,7 +109,7 @@ export function texGente(semente = 2018) {
     { casaco: '#d65a1c', colete: true, calca: '#23262c', bracos: [baixo(-1, 25), { p: [[82, 69], [99, 90], [108, 118]], my: 4 }], gorro: '#1d2024' },
     { casaco: '#23406f', gomos: true, calca: '#1f2226', mulher: true, longoCabelo: true, cabelo: C[5], longo: true, bracos: [bolso(-1), bolso(1)], cachecol: '#a82a30', cachecol2: '#e9e6de', sorri: true },
     { casaco: '#33363c', calca: '#33404f', bracos: [{ p: [[46, 68], [28, 42], [30, 14]], my: -6 }, { p: [[82, 68], [100, 42], [98, 14]], my: -6 }], sorri: true, cabelo: C[0], camisa: '#b7242b' },
-    { casaco: '#7c1f2b', calca: '#2b2e34', cabelo: C[3], bracos: [{ p: [[46, 69], [30, 88], [26, 82]], my: -2 }, { p: [[82, 69], [98, 88], [102, 82]], my: -2 }], sorri: true, depois: (x, c) => bandeiraGales(x, c - 44, 80, 88, 54) },
+    { casaco: '#7c1f2b', calca: '#2b2e34', cabelo: C[3], bracos: [{ p: [[46, 69], [30, 88], [26, 82]], my: -2 }, { p: [[82, 69], [98, 88], [102, 82]], my: -2 }], sorri: true, depois: (x, c) => pano(x, c - 44, 80, 88, 54) },
     { casaco: '#c9ccd0', pala: '#7d858d', calca: '#30353d', capuzCima: true, bracos: [bolso(-1), bolso(1)] },
     { casaco: '#2c4a3a', calca: '#5a4c3a', gordo: 1.08, bone: '#7a2027', barba: 0.9, cabelo: C[4], bracos: [{ p: [[46, 70], [37, 94], [53, 58]], my: -5 }, { p: [[82, 70], [91, 94], [75, 58]], my: -5 }], depois: (x, c) => { x.fillStyle = '#101114'; x.fillRect(c - 12, 26, 24, 15); x.beginPath(); x.arc(c, 34, 8.4, 0, 7); x.fill(); x.fillStyle = '#39465a'; x.beginPath(); x.arc(c, 34, 5.4, 0, 7); x.fill(); x.fillStyle = 'rgba(220,235,255,0.7)'; x.beginPath(); x.arc(c - 2, 32, 1.7, 0, 7); x.fill(); } },
     { casaco: '#e0a21a', calca: '#2d3a50', esc: 0.7, bracos: [{ p: [[46, 68], [30, 44], [34, 18]], my: -6 }, baixo(1)], gorro: '#23406f', pompom: '#e0a21a', sorri: true, cabelo: C[2] },

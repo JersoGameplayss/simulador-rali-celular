@@ -197,14 +197,17 @@ function muros(im, est) {
 
 // Snowdonia, Anglesey e a costa até 41 km, medidas no Copernicus DEM: um leque de pontos em volta do Orme, com a bruma na
 // cor dos vértices. Fica além do fim da câmera, então é desenhado antes de tudo, encolhido na direção dela.
-function serra(im, est) {
+// `pinta(c, y, luz, r, v)` dá a cor de um ponto a `y` m de altura, com `luz` do sol, a `r` m do centro
+export function serra(im, est, sol = SOL, pinta = null) {
   const { cx, cz, naz, r: R, h: H } = est.longe, m = R.length, pos = [], cor = [], idx = [], bruma = new THREE.Color(im.scene.fog.color), c = new THREE.Color(), K = 0.18;
   const h = (a, k) => H[k * naz + (a + naz) % naz];
   for (let a = 0; a < naz; a++) for (let k = 0; k < m; k++) {
     const t = a / naz * 2 * Math.PI, y = h(a, k), dr = (h(a, Math.min(m - 1, k + 1)) - h(a, Math.max(0, k - 1))) / (R[Math.min(m - 1, k + 1)] - R[Math.max(0, k - 1)]), da = (h(a + 1, k) - h(a - 1, k)) / (2 * R[k] * 2 * Math.PI / naz);
-    const sx = Math.cos(t), sz = Math.sin(t), n = new THREE.Vector3(da * sz - dr * sx, 1, -dr * sz - da * sx).normalize(), luz = 0.42 + 0.85 * Math.max(0, n.x * SOL[0] + n.y * SOL[1] + n.z * SOL[2]);
+    const sx = Math.cos(t), sz = Math.sin(t), n = new THREE.Vector3(da * sz - dr * sx, 1, -dr * sz - da * sx).normalize(), luz = 0.42 + 0.85 * Math.max(0, n.x * sol[0] + n.y * sol[1] + n.z * sol[2]);
     pos.push(cx + sx * R[k], y, cz + sz * R[k]);
-    const alt = smoothstep(120, 520, y), v = luz * (0.92 + 0.14 * ruido2(a / 3.1, k * 1.7, 151)); c.setRGB((0.2 + 0.05 * alt) * v, (0.235 - 0.015 * alt) * v, (0.12 + 0.035 * alt) * v).lerp(bruma, 1 - Math.exp(-Math.max(0, R[k] - 1500) / 15500)); cor.push(c.r, c.g, c.b);
+    const alt = smoothstep(120, 520, y), v = luz * (0.92 + 0.14 * ruido2(a / 3.1, k * 1.7, 151));
+    if (pinta) pinta(c, y, luz, R[k], ruido2(a / 3.1, k * 1.7, 151), n); else c.setRGB((0.2 + 0.05 * alt) * v, (0.235 - 0.015 * alt) * v, (0.12 + 0.035 * alt) * v);
+    c.lerp(bruma, 1 - Math.exp(-Math.max(0, R[k] - 1500) / 15500)); cor.push(c.r, c.g, c.b);
   }
   for (let a = 0; a < naz; a++) for (let k = 0; k < m - 1; k++) {
     const p = a * m + k, q = ((a + 1) % naz) * m + k; if (Math.max(h(a, k), h(a + 1, k), h(a, k + 1), h(a + 1, k + 1)) < est.nivelMar - 60) continue; idx.push(p, p + 1, q, q, p + 1, q + 1);

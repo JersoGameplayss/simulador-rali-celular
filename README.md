@@ -50,11 +50,14 @@ A cena da garagem está em `js/garagem.js` e o mapa em `js/mapa.js`.
   - **Só curvas 3:** raio de 39 a 50 m.
   - **Só curvas 4:** raio de 61 a 78 m.
   - **Alternando 3 e 4:** uma de cada; na metade repete uma, para a 3 passar para o outro lado.
+- **Monte Carlo (asfalto e neve): Col de Turini**, 15,5 km nos Alpes Marítimos franceses, de 535 a 1.607 m, no traçado do Rali de Monte
+  Carlo de 2023: caminhos estreitos de Camp de Millo a La Bollène-Vésubie, o túnel na rocha e os grampos da M70 até o passo. Em janeiro:
+  seco embaixo, molhado no meio e neve pisada em cima, e cada um segura de um jeito.
 - **País de Gales (asfalto): Great Orme**, 8,0 km em volta do morro de calcário de Llandudno, o traçado do Rali da Grã-Bretanha
   de 2018, de 5 a 129 m: a Marine Drive, com o paredão de um lado e o muro de pedra e o mar do outro, e o final nas ruas da
-  cidade, entre grades, blocos de concreto e público. É a única toda de asfalto.
+  cidade, entre grades, blocos de concreto e público. Toda de asfalto seco.
 - **Suécia (neve): Vargåsen**, 14,2 km de estrada de floresta em Värmland, do Rali da Suécia, de 188 a 376 m, com o
-  salto Colin's Crest a 1,5 km da chegada. É a única de neve: pista batida, com os pneus valendo como os de prego, e neve
+  salto Colin's Crest a 1,5 km da chegada. É a única toda de neve: pista batida, com os pneus valendo como os de prego, e neve
   funda fora dela, que segura e afunda o carro.
 - **Portugal (cascalho): Fafe**, 11,1 km de serra, de 462 a 740 m: as eólicas, a Casa do Penedo, o asfalto do
   Confurco e o salto da Pedra Sentada, do Rali de Portugal.
@@ -110,7 +113,17 @@ que ele não mostra (os barrancos, a pista afundada, a rampa e o arredondado de 
 fotos e vídeos do trecho (`ferramentas/modelado.py`). O traçado do mapa cai em cima da estrada da foto aérea, com uns 2 m
 de diferença. O asfalto da largada, da aldeia e do Confurco está onde o mapa diz.
 
-**Great Orme** é a mais medida de todas. O laser de 1 m do governo de Gales tem o chão e o que está em cima dele, e a
+**Col de Turini** vem quase todo do IGN, o instituto geográfico francês, que tem laser de 0,5 m do país (LiDAR HD). O eixo é o meio da pista que
+o laser mostra, e dele também saem a altura, a inclinação para os lados, a largura (de 3,2 a 8,8 m), os parapeitos e arrimos, as paredes de apoio, os
+arcos do viaduto, as bocas do túnel, o relevo de 10 m em volta, 32.699 árvores e a forma dos telhados de 172 casas; as outras 1.237 vêm do mapa, com a
+altura dele. O começo e o fim da especial são os do mapa oficial de 2023. O laser não mostra, e foi feito por vídeos ou escolhido: em que lances a
+beira tem metal ou madeira no lugar da pedra, o desenho dos arcos das pontes, o pilar e a janela da boca de baixo do túnel, a cor das fachadas, e onde a pista está
+molhada ou com neve, que segue a altitude, a sombra do morro e das árvores e os regatos. O quanto cada piso segura foi escolhido, não medido. No tabuleiro do Pont du Véséou a
+pista ocupa todo o vão entre as grades. Os dois grampos mais fechados dos caminhos de baixo não são exatos: em La Bollène os dois lados da curva ficam a menos
+de 6 m um do outro, e os carros viram usando o largo da rua. No jogo a curva é mais aberta, até uns 6 m para fora da de verdade ali e 3 m no outro grampo, e a casa
+da esquina perdeu o canto que cairia na pista (`ferramentas/turini.py`).
+
+**Great Orme** é a mais medida depois dele. O laser de 1 m do governo de Gales tem o chão e o que está em cima dele, e a
 diferença entre os dois mostra o muro de pedra do lado do mar: é por ele que o traçado do mapa foi levado para o meio da pista (1,3 m na
 média, até 6 m; `ferramentas/orme.py`). Do laser também vêm o paredão, em seções a cada 2 m, a altura do muro, a dos prédios, as moitas e árvores, os
 postes e o píer. Não são medidos: a largura da pista (5,2 m na Marine Drive e 7 m na cidade), a do passeio, o arrimo baixo do pé das
@@ -166,6 +179,12 @@ O que cobre o chão também é do lugar, posto por `ferramentas/cobertura.py`:
   estrada (terra batida clara de granito), do barranco, da tundra e do céu seguem a foto aérea e
   miniaturas de vídeos do trecho (as subidas de 1987 e 1988, ainda na terra, e gravações atuais) e foram
   acertadas a olho.
+- **Col de Turini** (`js/turini.js`, `js/turini_mata.js`, `js/turini_muros.js`, `js/turini_vila.js`, `js/turini_rua.js`): as árvores são as que o laser vê, com a
+  altura medida; a espécie (faia, carvalho, pinheiro-silvestre, abeto, pícea) vem do mapa florestal do IGN e da cor da foto aérea. A foto é de verão: a cor
+  dela foi levada para o inverno, com as folhosas sem folha, e a neve entra por cima conforme a altitude, a inclinação e a sombra. As casas têm o contorno do mapa e o telhado
+  do laser, com a cor de telha da foto; janelas, persianas, varandas e a cor das paredes são desenhos genéricos da região. Placas, marcos de quilômetro (na posição do
+  mapa), divisas, varas de neve, o monumento e as setas do passo seguem fotos e vídeos do lugar. O público fica nas zonas oficiais de 2023 e nos grampos; o ponto
+  exato de cada pessoa, bandeira e carro parado é inventado, e as faixas só têm nomes de lugar.
 - **Great Orme** (`js/orme.js`, `js/orme_detalhes.js`, `js/llandudno.js`, `js/llandudno_rua.js`): as 18 mil moitas e árvores são as que o
   laser vê; a espécie (samambaia, tojo, espinheiro, sicômoro, azinheira) é escolhida pela altura, pela inclinação e por talhões. A cor do
   chão vem do Sentinel-2 e do mapa de vegetação do País de Gales, com a rocha onde o laser mostra parede. Os prédios têm o contorno do
@@ -216,6 +235,8 @@ Fontes e licenças:
 - Relevo a laser de Ouninpohja: modelo de elevação de 2 m do Maanmittauslaitos (National Land Survey
   of Finland), pelo Paituli (CSC), CC BY 4.0.
 - Relevo a laser de Cwmbiga, Bidno e Great Orme (este também com a superfície): © Welsh Government, DataMapWales, Open Government Licence v3.0.
+- Col de Turini: © IGN, LiDAR HD, RGE ALTI, BD TOPO, BD ORTHO e BD Forêt, Licence Ouverte Etalab 2.0, adaptados (a foto aérea foi levada do verão para o
+  inverno). O trecho segue o mapa oficial do Rali de Monte Carlo de 2023.
 - Vegetação de Great Orme: mapa Phase 1, Open Government Licence v3.0. "Contains Natural Resources Wales information © Natural Resources Wales
   and Database Right. All rights reserved. Contains Ordnance Survey Data. Ordnance Survey Licence number AC0000849444. Crown Copyright and Database Right."
 - Relevo a laser de Whaanga e Motu: LINZ (Toitū Te Whenua) e os conselhos regionais da Nova
@@ -226,13 +247,13 @@ Fontes e licenças:
 - Relevo de Djúpavatn e, com o Copernicus, de Vargåsen: ArcticDEM v4.1, mosaico de 2 m, CC BY 4.0. "DEMs provided by the Polar Geospatial Center under
   NSF-OPP awards 1043681, 1559691, 1542736, 1810976, and 2129685" ([doi:10.7910/DVN/3VDC4W](https://doi.org/10.7910/DVN/3VDC4W)).
 - Mata em volta de Ouninpohja, Motu, Pikes Peak e Fafe: ESA WorldCover, via Overture Maps, CC BY 4.0.
-- Árvores (menos as de Whaanga e Great Orme): mapa de altura de copa v2, Meta e World Resources Institute, CC BY 4.0.
+- Árvores (menos as de Whaanga, Great Orme e Col de Turini): mapa de altura de copa v2, Meta e World Resources Institute, CC BY 4.0.
 - Cor do chão, rocha à vista e neve: contém dados Copernicus Sentinel-2 modificados (2023 a 2025).
 - Granito de El Cóndor: contornos traçados sobre Esri World Imagery (Esri, Maxar, Earthstar Geographics e
   a comunidade GIS). A foto não faz parte do jogo. Em Whaanga a mesma foto serviu só de referência para
   conferir as cores e a posição das árvores, e quadros de vídeos do trecho no YouTube, para as cores do
   capim, da estrada e do céu. Em Pikes Peak, a foto aérea e miniaturas de vídeos do trecho serviram do
-  mesmo jeito, só de referência, e em Fafe, Djúpavatn, Vargåsen e Great Orme também. Nada desses vídeos faz parte do jogo.
+  mesmo jeito, só de referência, e em Fafe, Djúpavatn, Vargåsen, Great Orme e Col de Turini também. Nada desses vídeos faz parte do jogo.
 - Construções, eólicas, muros e lagos: Overture Maps (temas buildings e base), com dados do OpenStreetMap, ODbL 1.0.
 
 Para montar de novo ou acrescentar outra estrada (Python com requests, numpy,
@@ -245,6 +266,7 @@ python ferramentas/cobertura.py loutraki                  # árvores, pedras e f
 python ferramentas/penas.py condor                        # granito da beira da estrada (por último)
 python ferramentas/relevo_laser.py whaanga pikes fafe djupavatn vargasen   # relevo ao redor mais fino (em Whaanga, também árvores e mar; depois do cobertura.py)
 python ferramentas/orme.py                               # Great Orme: muros, seções, prédios, plantas e fotos do chão (depois do estagio_real.py orme)
+python ferramentas/turini.py                             # Col de Turini: tudo (baixa uns 2 GB do IGN)
 ```
 
 Na primeira vez baixa as estradas da área (uns 4 MB) e os quadrados do relevo

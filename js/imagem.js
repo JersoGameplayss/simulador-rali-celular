@@ -161,6 +161,13 @@ function baixarLuz(idCarro) {
   return _luz.get(idCarro);
 }
 
+// De longe, a mesma malha com menos triângulos: os vértices continuam os mesmos, só a lista de triângulos muda
+function deLonge(malha, triangulos, troca) {
+  const inteira = malha.geometry, simples = new THREE.BufferGeometry();
+  for (const k of Object.keys(inteira.attributes)) simples.setAttribute(k, inteira.attributes[k]);
+  simples.setIndex(triangulos); simples.boundingSphere = inteira.boundingSphere; Object.assign(malha.userData, { inteira, simples, troca });
+}
+
 export class Imagem {
   constructor(canvas, qualidade = 1.5) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -437,7 +444,7 @@ export class Imagem {
   montarEstagio(est) {
     if (this.estagioGrupo) {
       this.scene.remove(this.estagioGrupo);
-      this.estagioGrupo.traverse((o) => { o.geometry?.dispose(); o.userData.textura?.dispose(); });
+      this.estagioGrupo.traverse((o) => { for (const g of [o.geometry, o.userData.inteira, o.userData.simples]) g?.dispose?.(); o.userData.textura?.dispose(); });
     }
     this.aplicarTema(est.visual || est.tema);
     this.est = est; this.marMesh = null;
@@ -509,16 +516,12 @@ export class Imagem {
     const pedaco = (geo, mat) => {
       const m = new THREE.Mesh(geo, mat);
       if (est.real) { geo.computeBoundingSphere(); m.userData.alcance = est.satelite ? 1500 : ALCANCE.faixa; }
+      if (geo.userData.rala) deLonge(m, geo.userData.rala, lugar.ralo);
       g.add(m);
     };
     const perto = [];  // vértices do terreno detalhado e da pista: o relevo fica abaixo deles
-    for (let c = 0; c < estacoes.length - 1; c += POR_PEDACO) {
-      const lista = estacoes.slice(c, Math.min(estacoes.length, c + POR_PEDACO + 1));
-      const ter = this._terreno(est, lista);
-      const faixa = ter.attributes.position.array.subarray(0, ter.userData.faixa);
-      perto.push(est.muro ? this._encorpa(faixa, ter.userData.porLinha) : faixa);
-      pedaco(ter, this.mat.terreno);
-      // pista: um pedaço para cada sequência do mesmo piso
+    // pista: um pedaço para cada sequência do mesmo piso
+    const pistas = (lista) => {
       for (let a = 0, b; a < lista.length - 1; a = b) {
         const piso = est.sup[lista[a]] === 0;
         for (b = a + 1; b < lista.length - 1 && (est.sup[lista[b]] === 0) === piso;) b++;
@@ -526,6 +529,15 @@ export class Imagem {
         perto.push(pis.attributes.position.array);
         pedaco(pis, piso ? this.mat.asfalto : this.mat.cascalho);
       }
+    };
+    for (let c = 0; c < estacoes.length - 1; c += POR_PEDACO) {
+      const lista = estacoes.slice(c, Math.min(estacoes.length, c + POR_PEDACO + 1));
+      const ter = this._terreno(est, lista);
+      const faixa = ter.attributes.position.array.subarray(0, ter.userData.faixa);
+      perto.push(est.muro ? this._encorpa(faixa, ter.userData.porLinha) : faixa);
+      pedaco(ter, this.mat.terreno);
+      if (!lugar?.ralo) pistas(lista);
+      else if (c % (3 * POR_PEDACO) === 0) pistas(estacoes.slice(c, c + 3 * POR_PEDACO + 1));      // a pista pesa pouco: em pedaços maiores, para dar menos chamadas de desenho
     }
     if (est.real) for (const m of this._relevo(est, perto)) g.add(m);
     this.chaoLonge.visible = !this.marMesh;    // o mar de verdade já vai até o horizonte
@@ -595,26 +607,31 @@ export class Imagem {
     return [-1, 1].map((lado, l) => {
       const O = new Float32Array(nE * N), E = new Float32Array(120), S = new Float32Array(120);
       for (let k = 0; k < nE; k++) {
-        const i = Math.min(k * PASSO, est.n - 2), hw = est.larg[i] / 2, P = est.passeio(i, 0, lado, 0), B = est.arrimo(i, lado) > 0, ini = P > 0 ? P : B ? 1.18 : 1, lim = Math.max(ini + 0.6, Math.min(128, this.limLado[l][i] - hw));
-        let m = 1, y = est.alturaSD(i, 0, lado * (hw + ini), false); E[0] = ini; S[0] = 0;
+        const i = Math.min(k * PASSO, est.n - 2), hw = est.larg[i] / 2, P = est.passeio(i, 0, lado, 0), B = est.arrimo(i, lado) > 0, G = this._noTunel(est, i) ? 0 : est.degrau(i, 0, lado), ini = G > 0 ? G + 0.02 : P > 0 ? P : B ? 1.18 : 1, lim = Math.max(ini + 0.6, Math.min(128, this.limLado[l][i] - hw));
+        let m = 1, y = est.alturaVista(i, 0, lado * (hw + ini)); E[0] = ini; S[0] = 0;
         for (let e = ini; e < lim - 0.01; m++) {
-          const b = Math.min(lim, e + (e < 12 ? 0.5 : e < 30 ? 1 : e < 70 ? 2 : 4)), h = est.alturaSD(i, 0, lado * (hw + b), false);
+          const b = Math.min(lim, e + (e < 12 ? 0.5 : e < 30 ? 1 : e < 70 ? 2 : 4)), h = est.alturaVista(i, 0, lado * (hw + b));
           S[m] = S[m - 1] + Math.hypot(b - e, 1.3 * (h - y)) / (1 + (e + b) / 18); E[m] = e = b; y = h;
         }
-        O[k * N + 1] = P > 0 ? 0.13 : B ? 0.7 : 0.4; O[k * N + 2] = ini;
+        O[k * N + 1] = G > 0 ? 0.6 * G : P > 0 ? 0.13 : B ? 0.7 : 0.4; O[k * N + 2] = G > 0 ? G - 0.01 : ini;
         for (let j = 1, q = 1; j <= livres; j++) {
-          const alvo = S[m - 1] * j / livres; while (q < m - 1 && S[q] < alvo) q++;
+          // (atrás da parede há dois pontos no mesmo lugar: o acostamento e o terreno)
+          const alvo = S[m - 1] * (G > 0 ? j - 1 : j) / (G > 0 ? livres - 1 : livres); while (q < m - 1 && S[q] < alvo) q++;
           O[k * N + 2 + j] = E[q - 1] + (E[q] - E[q - 1]) * Math.min(1, (alvo - S[q - 1]) / (S[q] - S[q - 1] || 1));
         }
       }
       const A = O.slice();
       for (let k = 0; k < nE; k++) for (let j = 3; j < N; j++) {
         let v = 0, p = 0; for (let q = Math.max(0, k - 3); q <= Math.min(nE - 1, k + 3); q++) { const w = 4 - Math.abs(q - k); v += w * A[q * N + j]; p += w; }
-        const i = Math.min(k * PASSO, est.n - 2); O[k * N + j] = Math.max(O[k * N + j - 1] + 0.02, Math.min(v / p, Math.max(this.limLado[l][i] - est.larg[i] / 2, 1.7)));
+        const i = Math.min(k * PASSO, est.n - 2); if (j === 3 && est.muro.tipos && !this._noTunel(est, i) && est.degrau(i, 0, lado) > 0) { O[k * N + 3] = O[k * N + 2] + 0.03; continue; }
+        O[k * N + j] = Math.max(O[k * N + j - 1] + 0.02, Math.min(v / p, Math.max(this.limLado[l][i] - est.larg[i] / 2, 1.7)));
       }
       return O;
     });
   }
+
+  // Estação em que a estrada vai por dentro do túnel: ali a faixa do terreno é o morro, inteira, por cima dela
+  _noTunel(est, i) { return !!est.tunel && i >= est.tunel.a && i <= est.tunel.b; }
 
   // Altura da malha visual numa estação (múltiplo de PASSO) e deslocamento d,
   // interpolando entre os pontos do perfil como a placa de vídeo faz.
@@ -624,9 +641,9 @@ export class Imagem {
     for (let j = 0; j < p.length - 1; j++) {
       const d0 = p[j][0], d1 = p[j + 1][0];
       if (d >= d0 && d <= d1) {
-        if (d1 - d0 < 1e-6) return est.alturaSD(i, 0, d0, false);
+        if (d1 - d0 < 1e-6) return est.alturaVista(i, 0, d0);
         const t = (d - d0) / (d1 - d0);
-        return est.alturaSD(i, 0, d0, false) * (1 - t) + est.alturaSD(i, 0, d1, false) * t;
+        return est.alturaVista(i, 0, d0) * (1 - t) + est.alturaVista(i, 0, d1) * t;
       }
     }
     return null;
@@ -648,7 +665,7 @@ export class Imagem {
       // desce para dentro do muro, senão sobra uma fresta entre os dois
       const noMuro = est.muro ? [-1, 1].map((l) => { const P = est.passeio(i, 0, l, 0), M = l > 0 ? est.muro.d : est.muro.e; return P > 0 ? [hw + P, est.alturaSD(i, 0, l * hw, false) + 0.6 * M.h[i]] : null; }) : null;
       for (const [d, tipo] of perfil) {
-        let y = est.alturaSD(i, 0, d, false);
+        let y = est.alturaVista(i, 0, d);
         const mu = noMuro && noMuro[d > 0 ? 1 : 0];
         if (mu && Math.abs(Math.abs(d) - mu[0]) < 0.01 && y > mu[1]) y = mu[1];
         const x = x0 - tz * d, z = z0 + tx * d;
@@ -782,7 +799,9 @@ export class Imagem {
     const L = (nPorLinha - 5) / 2;   // pontos de cada lado (os 5 do meio são a pista)
     for (let a = 0; a < lista.length - 1; a++) {
       for (let j = 0; j < nPorLinha - 1; j++) {
-        if (j >= L - 1 && j < L + 5) continue; // pista e emendas de largura zero
+        const dentro = this._noTunel(est, lista[a]), boca = dentro !== this._noTunel(est, lista[a + 1]);
+        if (boca ? j >= L - 3 && j < L + 7 : !dentro && j >= L - 1 && j < L + 5) continue;      // pista e emendas de largura zero; na boca do túnel, a rocha é outra malha
+        if ((j === L - 4 || j === L + 7) && est.arcos?.length && est.arcos.some((A) => A.lado > 0 === j > L && lista[a] >= A.a && lista[a + 1] <= A.b)) continue;       // nos vãos, a face da ponte é outra malha
         if (est.muro && j >= L - 3 && j < L + 7 && [a, a + 1].every((q) => est.passeio(Math.min(lista[q], est.n - 2), 0, j < L ? -1 : 1, 0) > 0)) continue;     // o passeio vai com a pista
         const p = a * nPorLinha + j, q = p + nPorLinha;
         idx.push(p, p + 1, q, p + 1, q + 1, q);
@@ -807,13 +826,46 @@ export class Imagem {
     }
     geo.setIndex(idx);
     geo.computeVertexNormals();
+    // em cima do arrimo o chão é plano: a borda dele não herda a inclinação da face da parede
+    if (est.muro?.tipos) { const N = geo.attributes.normal; for (let a = 0; a < lista.length; a++) for (const lado of [-1, 1]) if (est.degrau(Math.min(lista[a], est.n - 2), 0, lado) > 0) { const q = a * nPorLinha + (lado > 0 ? L + 9 : L - 5), o = q - lado; N.setXYZ(o, N.getX(q), N.getY(q), N.getZ(q)); } }
     geo.userData.faixa = pos.length; geo.userData.porLinha = nPorLinha;
     if (est.real) this._saia(geo, fora, nPorLinha, lista.length, !!est.neve || est.nevado || !!est.muro);
+    if (this.lugar?.ralo) geo.userData.rala = this._rala(est, lista, nPorLinha, fora);
     return geo;
   }
 
+  // Os triângulos do mesmo pedaço para quem está longe: uma linha sim e outra não, e metade das colunas (a beira
+  // da pista e a face das paredes ficam). O pedaço do túnel vai sempre inteiro.
+  _rala(est, lista, por, fora) {
+    if (lista.some((i) => this._noTunel(est, i))) return null;
+    const L = (por - 5) / 2, n = lista.length, topo = n * por, idx = [], K = [0, 2]; for (let k = 3; k < L; k += 2) K.push(k); if (K[K.length - 1] !== L - 1) K.push(L - 1);
+    for (let a = 0, b; a < n - 1; a = b) {
+      b = Math.min(n - 1, a + 2);
+      for (const lado of [-1, 1]) {
+        const j = (k) => (lado > 0 ? L + 5 + k : L - 1 - k);
+        for (let k = 0; k < K.length - 1; k++) {
+          if (K[k] === 2 && est.arcos?.some((A) => A.lado === lado && lista[a] >= A.a && lista[b] <= A.b)) continue;
+          const [e, d] = lado > 0 ? [j(K[k]), j(K[k + 1])] : [j(K[k + 1]), j(K[k])], p = a * por, q = b * por; idx.push(p + e, p + d, q + e, p + d, q + d, q + e);
+        }
+        const o = lado > 0 ? por - 1 : 0, p = a * por + o, q = b * por + o, u = topo + (lado > 0 ? n : 0); if (fora[p] > 118 && fora[q] > 118) continue;
+        if (lado < 0) idx.push(p, q, u + a, q, u + b, u + a); else idx.push(p, u + a, q, q, u + a, u + b);
+      }
+    }
+    return idx;
+  }
+
   // Quanto a mata tapa o sol no chão em s, a d m do eixo (0 a 1); longe da estrada a sombra é a que está na foto
-  _tapado(est, s, d) { return smoothstep(0, 4, est.sombraEm(s, d)) * (1 - smoothstep(70, 115, Math.abs(d))); }
+  _tapado(est, s, d) { return smoothstep(0, 4, est.sombraEm(s, d)) * (this.lugar?.sombraLonge ? 1 : 1 - smoothstep(70, 115, Math.abs(d))); }
+
+  // Até que altura vai a sombra que um morro joga no outro, na grade de 60 m do relevo: uma função de (x, z)
+  _sombraDoRelevo(est) {
+    if (est._sombraR) return est._sombraR;
+    const R = est.relevo, { nx, nz, passo: p, x0, z0, dm } = R, S = new Float32Array(nx * nz), [sx, sy, sz] = this.lugar.tema.dirSol, l = Math.hypot(sx, sz), ux = sx / l / p, uz = sz / l / p, sobe = sy / l;
+    const em = (G, fx, fz) => { fx = clamp(fx, 0, nx - 1.001); fz = clamp(fz, 0, nz - 1.001); const a = fx | 0, b = fz | 0, u = fx - a, v = fz - b, k = b * nx + a; return (G[k] * (1 - u) + G[k + 1] * u) * (1 - v) + (G[k + nx] * (1 - u) + G[k + nx + 1] * u) * v; };
+    const T = []; for (let t = p; t < 3600; t += clamp(t * 0.1, p, 2 * p)) T.push([ux * t, uz * t, sobe * t]);
+    for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { let m = -1e9; for (const [u, v, h] of T) m = Math.max(m, em(dm, a + u, b + v) / 10 - h); S[b * nx + a] = m; }
+    return (est._sombraR = (x, z) => em(S, (x - x0) / p, (z - z0) / p));
+  }
 
   // Entre dois trechos vizinhos (grampos, zigue-zagues) as duas faixas de terreno nem sempre
   // se encontram, e pela fresta aparecia o céu por baixo do morro. Onde a faixa acaba antes
@@ -845,7 +897,7 @@ export class Imagem {
 
   // Faixa de rolamento: u atravessa a pista (0 a 1), v segue a estrada (uma repetição a cada 7 m)
   _pista(est, lista) {
-    const pos = [], cor = [], uv = [], idx = [], tapa = [], gasto = [];
+    const pos = [], cor = [], uv = [], idx = [], tapa = [], gasto = [], inv = [];      // `inv`: água, neve e a distância até o meio dos sulcos e até o eixo (ver `inverno` no estágio)
     const N = 5;
     for (let a = 0; a < lista.length; a++) {
       const i = Math.min(lista[a], est.n - 2);
@@ -859,6 +911,7 @@ export class Imagem {
         const v = (0.9 + 0.07 * ruido2(lista[a] / 40, u * 2, 21) + 0.05 * ruido2(lista[a] / 9, u * 4, 22)) * (est.sup[i] === 2 ? 1.05 : 1);
         if (this.lugar) { this.lugar.pista(est, lista[a], u, _q); cor.push(v * _q.r, v * _q.g, v * _q.b); } else cor.push(v, v, v);
         if (est.sombra) { tapa.push(this._tapado(est, lista[a], d)); gasto.push(_q.gasto); uv[uv.length - 2] += _q.desvio; }     // desvio: as trilhas vão para dentro da curva
+        if (est.inverno) inv.push(est.inverno.umido[i], est.inverno.pista[i], d - clamp(est.kap[i] * 14, -0.5, 0.5), d);
       }
     }
     for (let a = 0; a < lista.length - 1; a++) {
@@ -873,6 +926,7 @@ export class Imagem {
     geo.setAttribute('color', new THREE.Float32BufferAttribute(cor, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     if (est.sombra) { geo.setAttribute('tapa', new THREE.Float32BufferAttribute(tapa, 1)); geo.setAttribute('gasto', new THREE.Float32BufferAttribute(gasto, 1)); }
+    if (est.inverno) geo.setAttribute('inverno', new THREE.Float32BufferAttribute(inv, 4));
     geo.setIndex(idx);
     geo.computeVertexNormals();
     return geo;
@@ -1321,8 +1375,8 @@ export class Imagem {
       const dentro = lado * est.kap[i] > 0;
       if (ad < est.larg[i] / 2 + margem || ad > Math.min(dentro ? this.raioMin[i] * 0.85 : 1e9, est.folgaLado(i, lado), 124)) continue;
       if (est.pertoDeOutroTrecho(x, z, i, d, margem) || this._pertoDeCasa(est, x, z, 0.5)) continue;
-      const h = (e) => est.alturaSD(i, u, d + e, false);
-      fn(x, h(0) - 0.004 * ad, z, P.v[q], Math.abs(h(0.7) - h(-0.7)) / 1.4, ad - est.larg[i] / 2, i, P.s ? P.s[q] : est.muro ? est.sombraEm(i, d) : 0, d);
+      const h = (e) => est.alturaVista(i, u, d + e);
+      fn(x, h(0) - 0.004 * ad, z, P.v[q], Math.abs(h(0.7) - h(-0.7)) / 1.4, ad - est.larg[i] / 2, i, P.s ? P.s[q] : est.muro ? est.sombraEm(i, d) : 0, d, q);
     }
   }
 
@@ -1330,8 +1384,8 @@ export class Imagem {
   // [coluna do atlas, escala, raio da sombra] pela altura (e, se quiser, pelo lugar e pela
   // distância à beira da estrada)
   _plantar(est, r, esp, especie, vizinhas = null) {
-    const poe = (x, y, z, h, incl, fora, i, sombra, d) => {
-      const E = especie(h, x, z, fora, y, i, d); if (!E) return;       // (clareira)
+    const poe = (x, y, z, h, incl, fora, i, sombra, d, q) => {
+      const E = especie(h, x, z, fora, y, i, d, q); if (!E) return;       // (clareira)
       const [e, escala, raio] = E;
       // perto da estrada os dois planos da árvore ficam a 45 graus dela: quem vem pela pista
       // nunca vê um deles de perfil, como uma tira em pé
@@ -1382,7 +1436,7 @@ export class Imagem {
         const yf = R.fino ? est.alturaFina(x, z) : NaN;      // onde há a grade fina, é nela que a árvore pisa
         const y = Number.isNaN(yf) ? (s + t <= 1 ? dm[c] * (1 - s - t) + dm[c + 1] * s + dm[c + nx] * t : dm[c + nx + 1] * (s + t - 1) + dm[c + nx] * (1 - s) + dm[c + 1] * (1 - t)) / 10 : yf;
         const [e, escala] = especie(media * (0.8 + r() * 0.5), x, z, 999, y);
-        esp[e].push([x, y - 0.8, z, escala * 1.35, r() * Math.PI, r(), 0, est.arvores.s ? escala * 0.7 : 0]);
+        esp[e].push([x, y - 0.8, z, escala * 1.35, r() * Math.PI, r(), 0, est.arvores.s ? escala * 0.7 : this.lugar?.sombraLonge ? Math.max(0, this._sombraDoRelevo(est)(x, z) - y) : 0]);
       }
     }
   }
@@ -1672,7 +1726,7 @@ export class Imagem {
 
   // As plantas de um estágio instanciadas: `esp`, uma lista por coluna do atlas (`colunas`), com a largura e o
   // recorte de cada uma (as `baixas` só aparecem de perto); a sombra no pé, o capim e as pedras soltas
-  _malhasPlantas(esp, capim, pedras, { larg, recorte = [], tom = [1, 1, 1], musgoso = false, colunas = 5, baixas = [4] }) {
+  _malhasPlantas(esp, capim, pedras, { larg, recorte = [], tom = [1, 1, 1], musgoso = false, colunas = 5, baixas = [4], celula = 400 }) {
     const malhas = [], o = new THREE.Object3D(), cor = new THREE.Color(), pes = [];
     const poe = (afunda) => (m, [x, y, z, e, giro, q], k) => {
       o.position.set(x, y - afunda, z); o.rotation.set(0, giro, 0); o.scale.set(e, e, e); o.updateMatrix();
@@ -1684,7 +1738,7 @@ export class Imagem {
       if (!lista.length) return;
       const baixa = baixas.includes(e);
       malhas.push(...this._instancias(planosCruzados(larg[e], 1, e / colunas + 0.001, (e + 1) / colunas - 0.001, true, ...(recorte[e] || [])), this.mat.arvore, lista,
-        baixa ? ALCANCE.samambaia : ALCANCE.arvoreGales, poe(baixa ? 0.05 : 0.25)));
+        baixa ? ALCANCE.samambaia : ALCANCE.arvoreGales, poe(baixa ? 0.05 : 0.25), 0, celula));
       for (const [x, y, z, , , q, raio] of lista) if (raio && (!baixa || q < 0.3)) pes.push([x, y, z, raio]);
     });
     const g = new THREE.PlaneGeometry(2, 2); g.rotateX(-Math.PI / 2);
@@ -1901,7 +1955,9 @@ export class Imagem {
       for (const T of [pos, nor, cor]) for (let c = 0; c < 3; c++) T[3 * o + c] = T[3 * k + c];
       pos[3 * o + 1] -= 22; uv[2 * o] = uv[2 * k]; uv[2 * o + 1] = uv[2 * k + 1] + 3; mis[o] = mis[k]; foto[o] = foto[k];
     }
-    const A = { position: [pos, 3], color: [cor, 3], uv: [uv, 2], mistura: [mis, 1], foto: [foto, 1], normal: [nor, 3] };
+    // a sombra de um morro no outro (só onde o sol é baixo e a foto não a traz)
+    const sombraR = this.lugar?.sombraLonge ? this._sombraDoRelevo(est) : null, tapado = (P) => Float32Array.from({ length: P.length / 3 }, (_, k) => smoothstep(-8, 12, sombraR(P[3 * k], P[3 * k + 2]) - P[3 * k + 1]));
+    const A = { position: [pos, 3], color: [cor, 3], uv: [uv, 2], mistura: [mis, 1], foto: [foto, 1], normal: [nor, 3], ...(sombraR ? { tapa: [tapado(pos), 1] } : {}) };
     for (const k of Object.keys(A)) A[k] = new THREE.BufferAttribute(...A[k]);
     const malhas = [];
     // malha de um retângulo de células da grade de 60 m (as que não são só mar), com a esfera
@@ -1962,12 +2018,15 @@ export class Imagem {
         lo = Math.min(lo, y); hi = Math.max(hi, y);
       }
       C.set(q.cor); M.set(q.mis); Ft.set(q.foto);
-      const idx = [];
-      for (let l = 0; l < L - 1; l++) for (let c = 0; c < L - 1; c++) {
-        const a = l * L + c, b = a + 1, c2 = a + L, d = c2 + 1;
-        if (P[3 * a + 1] < mar && P[3 * b + 1] < mar && P[3 * c2 + 1] < mar && P[3 * d + 1] < mar) continue;
-        idx.push(a, c2, b, b, c2, d);
-      }
+      const idx = [], indices = (t, I) => {
+        for (let l = 0; l < L - 1; l += t) for (let c = 0; c < L - 1; c += t) {
+          const a = l * L + c, b = a + t, c2 = a + t * L, d = c2 + t;
+          if (P[3 * a + 1] < mar && P[3 * b + 1] < mar && P[3 * c2 + 1] < mar && P[3 * d + 1] < mar) continue;
+          I.push(a, c2, b, b, c2, d);
+        }
+        return I;
+      };
+      indices(1, idx);
       if (!idx.length) continue;
       beira.forEach((k, e) => {
         const o = n + e;
@@ -1978,13 +2037,17 @@ export class Imagem {
         if (P[3 * k + 1] > mar || P[3 * k2 + 1] > mar) idx.push(k, k2, o, k2, o2, o);           // virada para fora
       });
       const geo = new THREE.BufferGeometry();
-      for (const [nome, arr, t] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3], ['mistura', M, 1], ['foto', Ft, 1]]) geo.setAttribute(nome, new THREE.BufferAttribute(arr, t));
+      for (const [nome, arr, t] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['color', C, 3], ['mistura', M, 1], ['foto', Ft, 1], ...(sombraR ? [['tapa', tapado(P), 1]] : [])]) geo.setAttribute(nome, new THREE.BufferAttribute(arr, t));
       geo.setIndex(idx);
       const lado = F.lado * pf;
       geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + i0 * pf + lado / 2, (lo + hi) / 2, z0 + j0 * pf + lado / 2), Math.hypot(lado, hi - lo, lado) / 2 + 1);
       const m = new THREE.Mesh(geo, this.mat.terreno);
       m.name = 'relevo'; m.layers.set(1); m.renderOrder = 1;
       m.userData.alcance = ALCANCE.relevoFino;
+      if (this.lugar?.ralo) {        // de longe, a grade de 10 m vira de 20, com a mesma saia
+        const I = indices(2, []); for (let e = 0; e < nb; e += 2) { const f = (e + 2) % nb; I.push(beira[e], beira[f], n + e, beira[f], n + f, n + e); }
+        deLonge(m, I, this.lugar.ralo);
+      }
       m.userData.gemeo = pedaco(q.bx * Q, q.bz * Q, Math.min(nx - 1, (q.bx + 1) * Q), Math.min(nz - 1, (q.bz + 1) * Q));
       if (m.userData.gemeo) m.userData.gemeo.visible = false;
       malhas.push(m);
@@ -2301,7 +2364,7 @@ export class Imagem {
     const v = carro.velocidade;
     for (const r of [carro.rodas[2], carro.rodas[3], carro.rodas[0], carro.rodas[1]]) {
       if (!r.contato || r.sup === 'asfalto') continue;
-      const taxa = (v * 0.6 + Math.abs(r.e.sx) * 40 + Math.abs(r.e.sy) * 30) * dt;
+      const taxa = (v * 0.6 + Math.abs(r.e.sx) * 40 + Math.abs(r.e.sy) * 30) * dt * (r.sup === 'asfalto_molhado' ? 0.35 : 1);      // no molhado, só o borrifo
       let n = Math.floor(taxa + Math.random());
       while (n-- > 0) {
         const k = this.pProx; this.pProx = (this.pProx + 1) % N;
@@ -2407,7 +2470,7 @@ export class Imagem {
         const longe = cam.position.distanceTo(b.center) - b.radius;
         m.visible = longe < m.userData.alcance;
         if (m.userData.gemeo) m.userData.gemeo.visible = !m.visible;   // de longe, o quadro na grade de 60 m
-        if (m.userData.simples) m.geometry = longe < 15 ? m.userData.inteira : m.userData.simples;
+        if (m.userData.simples) m.geometry = longe < (m.userData.troca || 15) ? m.userData.inteira : m.userData.simples;
       }
     }
     if (this._penas) this._penasPerto(cam.position, 1);

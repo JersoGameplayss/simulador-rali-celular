@@ -165,7 +165,7 @@ function plantas(im, est) {
 // ---------- a arena do salto e as casas ----------
 
 // Fumaça: rolos que sobem no vento, crescem e somem, sempre de frente para a câmera; `focos` [x, y, z, tamanho]
-function fumaca(im, focos) {
+export function fumaca(im, focos) {
   const N = 12, pos = [], canto = [], fase = [], idx = [];
   focos.forEach(([x, y, z, t], f) => { for (let k = 0; k < N; k++) {
     const b = pos.length / 3; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { pos.push(x, y, z); canto.push(u, v); fase.push((k + ((f * 0.37) % 1)) / N, f * 1.7 + k * 2.4, t); }
@@ -175,7 +175,7 @@ function fumaca(im, focos) {
   for (const [n, a, t] of [['position', pos, 3], ['canto', canto, 2], ['fase', fase, 3]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, t));
   g.setIndex(idx); g.computeBoundingSphere(); g.boundingSphere.radius += 14;
   const tempo = { value: 0 }; im.animado.push((dt) => { tempo.value += dt; });
-  const m = new THREE.Mesh(g, im.texSuecia.matFumaca ||= new THREE.ShaderMaterial({
+  const m = new THREE.Mesh(g, im.matFumaca ||= new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms: { mapa: { value: texFumaca() }, tempo },
     vertexShader: `attribute vec2 canto; attribute vec3 fase; uniform float tempo; varying vec3 vC;
       void main() {
@@ -190,7 +190,7 @@ function fumaca(im, focos) {
         #include <colorspace_fragment>
       }`,
   }));
-  im.texSuecia.matFumaca.uniforms.tempo = tempo; m.renderOrder = 5; m.layers.set(1); m.userData.alcance = 700;
+  im.matFumaca.uniforms.tempo = tempo; m.renderOrder = 5; m.layers.set(1); m.userData.alcance = 700;
   return m;
 }
 

@@ -26,7 +26,8 @@ export function criarPiloto(est, opc = {}) {
     const i0 = Math.floor(p.s);
     for (let j = 0; j < 150; j += 3) {
       const ii = Math.min(est.n - 1, i0 + j);
-      const mu = est.sup[ii] === 0 ? muAsf : muTerra;
+      // no asfalto de inverno, conforme o que há em cima dele ali: neve, água ou nada
+      const mu = est.sup[ii] !== 0 ? muTerra : !est.inverno ? muAsf : muAsf * (est.inverno.pista[ii] > 0.3 ? 0.5 : est.inverno.umido[ii] > 0.35 ? 0.72 : 0.92);
       const k = Math.abs(est.kap[ii]);
       const vj = Math.sqrt(mu * 9.81 / Math.max(k, 1e-4));
       vMax = Math.min(vMax, Math.sqrt(vj * vj + 2 * aFreio * j));

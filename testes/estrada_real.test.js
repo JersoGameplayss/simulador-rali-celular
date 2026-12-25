@@ -1,4 +1,4 @@
-// Estágios da Grécia, do País de Gales, da Finlândia, da Argentina, da Nova Zelândia, do Colorado, de Portugal, da Islândia e da Suécia. Os das estradas de verdade (dados/estagios/*.json) carregam rápido, têm o
+// Estágios da Grécia, do País de Gales, da Finlândia, da Argentina, da Nova Zelândia, do Colorado, de Portugal, da Islândia, da Suécia e da França. Os das estradas de verdade (dados/estagios/*.json) carregam rápido, têm o
 // comprimento e a altitude da estrada real, terreno contínuo, e o piloto automático
 // completa os dois sentidos; os gerados são só de terra. Rode com `node --test testes/*.test.js`
 import test from 'node:test';
@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { novoCarro, ler } from './util.js';
 import { criarPiloto } from './piloto.js';
 import { Estagio } from '../js/estagio.js';
+import { gerarNotas } from '../js/copiloto.js';
 
 const ESPERADO = {
   // comprimento (km) e faixa de altitude (m) das estradas reais
@@ -27,6 +28,8 @@ const ESPERADO = {
   vargasen: { km: 14.2, min: 188, max: 376, degrau: 1.35 },
   // paredão de calcário quase em pé e muros de arrimo
   orme: { km: 7.98, min: 5, max: 129, degrau: 9 },
+  // garganta com viaduto, pontes de 25 m de altura e túnel; os grampos mais fechados são os de La Bollène e de Camp de Millo
+  turini: { km: 15.5, min: 535, max: 1607, degrau: 60, raio: 5.4, piloto: { aFreio: 2 } },
 };
 
 for (const [id, esp] of Object.entries(ESPERADO)) {
@@ -49,7 +52,7 @@ for (const [id, esp] of Object.entries(ESPERADO)) {
       assert.ok(Math.abs(est.altitudeLargada + lo - esp.min) < 8, `mínima ${est.altitudeLargada + lo}`);
       assert.ok(Math.abs(est.altitudeLargada + hi - esp.max) < 8, `máxima ${est.altitudeLargada + hi}`);
       assert.ok(rampa < 0.19, `rampa ${rampa}`);
-      assert.ok(1 / kmax > 6.5, `raio ${1 / kmax}`);
+      assert.ok(1 / kmax > (esp.raio || 6.5), `raio ${1 / kmax}`);
       // terreno sem degraus: de 0,5 em 0,5 m para fora, dos dois lados
       let salto = 0;
       for (let i = est.inicio; i < est.fim; i += 37) {
@@ -65,7 +68,7 @@ for (const [id, esp] of Object.entries(ESPERADO)) {
       // pista: cascalho no meio, altura igual à da linha central
       const p = est.pontoCentral(est.inicio + 300, 0), out = {};
       est.consulta(p.x, p.z, { i: est.inicio + 300 }, out);
-      assert.ok(est.piso ? out.sup === est.piso : out.sup === 'cascalho' || out.sup === 'cascalho_solto', out.sup);
+      assert.ok(est.inverno ? /^(asfalto|neve_pisada)/.test(out.sup) : est.piso ? out.sup === est.piso : out.sup === 'cascalho' || out.sup === 'cascalho_solto', out.sup);
       assert.ok(Math.abs(out.y - est.py[est.inicio + 300]) < 0.1);
     }
   });
@@ -326,6 +329,21 @@ test('Djúpavatn: os lagos no nível medido, com o chão do fundo abaixo da águ
   }
 });
 
+// Joga o carro contra a parede de um lado: até onde o meio dele passa da face (negativo: ficou do lado da pista) e a que altura chega
+async function bate(est, S, lado, v, ang) {
+  const { carro: c } = await novoCarro(); c.colocar(est, S, 0);
+  const h = lado * ang * Math.PI / 180, cy = Math.cos(-h / 2), sy = Math.sin(-h / 2), q = { ...c.q }, tx = est.tx[S], tz = est.tz[S], ch = Math.cos(h), sh = Math.sin(h);
+  Object.assign(c.q, { x: q.x * cy - q.z * sy, y: q.w * sy + q.y * cy, z: q.x * sy + q.z * cy, w: q.w * cy - q.y * sy });
+  c.vel.x = v * (tx * ch - tz * sh); c.vel.z = v * (tz * ch + tx * sh); for (const r of c.rodas) r.omega = v / 0.32;
+  const M = lado > 0 ? est.muro.d : est.muro.e, dc = { i: S }; let entrou = -9, alto = 0;
+  for (let k = 0; k < 2500; k++) {
+    c.passo(0.001, est); const L = est._localizar(c.pos.x, c.pos.z, dc);
+    if (M.h[L.i] > 0) entrou = Math.max(entrou, lado * L.d - M.o[L.i]);
+    alto = Math.max(alto, c.pos.y - est.alturaSD(L.i, L.u, L.d, false));
+  }
+  return { entrou, alto };
+}
+
 test('Great Orme: o muro, as grades e os blocos seguram o carro sem jogá-lo para o alto, e o mar fica do lado certo', async () => {
   const sup = await ler('dados/superficies.json'), D = await ler('dados/estagios/orme.json');
   assert.ok(/Welsh Government/.test(D.fonte) && /Natural Resources Wales/.test(D.fonte), D.fonte);
@@ -344,17 +362,33 @@ test('Great Orme: o muro, as grades e os blocos seguram o carro sem jogá-lo par
   }
   // batidas de lado: Marine Drive, arrimo baixo, grade da praia, balas de feno e blocos de concreto
   for (const [S, lado, v, ang] of [[2000, -1, 35, 12], [4600, -1, 30, 25], [2900, 1, 25, 8], [7350, -1, 35, 12], [7745, 1, 35, 12], [7850, 1, 35, 12], [8000, -1, 30, 25]]) {
-    const { carro: c } = await novoCarro(); c.colocar(ida, S, 0);
-    const h = lado * ang * Math.PI / 180, cy = Math.cos(-h / 2), sy = Math.sin(-h / 2), q = { ...c.q }, tx = ida.tx[S], tz = ida.tz[S], ch = Math.cos(h), sh = Math.sin(h);
-    Object.assign(c.q, { x: q.x * cy - q.z * sy, y: q.w * sy + q.y * cy, z: q.x * sy + q.z * cy, w: q.w * cy - q.y * sy });
-    c.vel.x = v * (tx * ch - tz * sh); c.vel.z = v * (tz * ch + tx * sh); for (const r of c.rodas) r.omega = v / 0.32;
-    const M = lado > 0 ? ida.muro.d : ida.muro.e, dc = { i: S }; let entrou = -9, alto = 0;
-    for (let k = 0; k < 2500; k++) {
-      c.passo(0.001, ida); const L = ida._localizar(c.pos.x, c.pos.z, dc);
-      if (M.h[L.i] > 0) entrou = Math.max(entrou, lado * L.d - M.o[L.i]);
-      alto = Math.max(alto, c.pos.y - ida.alturaSD(L.i, L.u, L.d, false));
-    }
+    const { entrou, alto } = await bate(ida, S, lado, v, ang);
     assert.ok(entrou < -0.3 && alto < 2.6, `em ${S} (${lado}) o meio do carro chegou a ${entrou.toFixed(2)} m do muro e a ${alto.toFixed(1)} m de altura`);
+  }
+});
+
+test('Col de Turini: seco embaixo, neve em cima, túnel por dentro do morro, casas fora da pista, e as paredes seguram o carro', async () => {
+  const sup = await ler('dados/superficies.json'), D = await ler('dados/estagios/turini.json');
+  assert.ok(/IGN/.test(D.fonte) && /Licence Ouverte/.test(D.fonte), D.fonte);
+  const ida = new Estagio(0, sup, { real: D }), volta = new Estagio(0, sup, { real: D, invertido: true });
+  // o piso muda com a altitude e é o mesmo nos dois sentidos
+  const conta = (est, a, b, espelho) => { const C = {}; let n = 0; for (let S = a; S < b; S += 5) for (const d of [-1.5, 0, 1.5]) { const i = espelho ? est.n - 1 - S : S, p = est.pontoCentral(i, espelho ? -d : d), o = {}; est.consulta(p.x, p.z, { i }, o); C[o.sup] = (C[o.sup] || 0) + 1; n++; } return Object.fromEntries(Object.entries(C).map(([k, v]) => [k, v / n])); };
+  for (const [est, espelho] of [[ida, false], [volta, true]]) {
+    const baixo = conta(est, 200, 2500, espelho), meio = conta(est, 10200, 12800, espelho), alto = conta(est, 14600, 15600, espelho);
+    assert.ok(baixo.asfalto > 0.9, JSON.stringify(baixo)); assert.ok(meio.asfalto_molhado > 0.7, JSON.stringify(meio)); assert.ok(alto.neve_pisada > 0.8, JSON.stringify(alto));
+  }
+  const avisos = gerarNotas(ida).filter((n) => n.tipoNota === 'superficie').map((n) => n.texto), naVolta = gerarNotas(volta).filter((n) => n.tipoNota === 'superficie').map((n) => n.texto);
+  assert.ok(avisos[0] === 'WET' && avisos[avisos.length - 1] === 'SNOW' && naVolta[0] === 'SNOW' && naVolta[naVolta.length - 1] === 'DRY', `${avisos} / ${naVolta}`);
+  // no túnel a roda anda na pista e o morro passa por cima
+  for (const est of [ida, volta]) { const i = Math.round((est.tunel.a + est.tunel.b) / 2); assert.ok(Math.abs(est.alturaSD(i, 0, 0, false) - est.py[i]) < 0.1 && est.alturaVista(i, 0, 0) > est.py[i] + 8, 'túnel'); }
+  assert.ok(ida.predios.length > 150 && ida.telhados.length === 8 * ida.predios.length);
+  for (const q of ida.predios) for (let k = 4; k < q.length; k += 2) {
+    let perto = 1e9, onde = 0; for (let i = 0; i < ida.n; i++) { const d = Math.hypot(ida.px[i] - q[k], ida.pz[i] - q[k + 1]); if (d < perto) { perto = d; onde = i; } }
+    assert.ok(perto > ida.larg[onde] / 2 + 0.1, `casa a ${perto.toFixed(1)} m do eixo em ${onde}`);
+  }
+  // batidas de lado: parapeito, defensas de metal e de madeira, arrimo, túnel e a grade do Pont du Véséou
+  for (const [S, lado, v, ang] of [[5700, 1, 30, 25], [6500, 1, 35, 12], [7900, -1, 30, 25], [11100, -1, 30, 25], [5420, -1, 30, 25], [5285, 1, 25, 8], [5285, -1, 30, 25], [2225, 1, 12, 30]]) {
+    const r = await bate(ida, S, lado, v, ang); assert.ok(r.entrou < -0.3 && r.alto < 2.6, `em ${S} (${lado}) o meio do carro chegou a ${r.entrou.toFixed(2)} m da parede e a ${r.alto.toFixed(1)} m de altura`);
   }
 });
 

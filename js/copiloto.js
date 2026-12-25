@@ -41,6 +41,7 @@ export function gerarNotas(est) {
   if (est.sSalto > 0) notas.push({ s0: est.sSalto - 12, s1: est.sSalto + 20, tipoNota: 'jump' });
   if (est.sT > est.inicio && est.sT < est.fim) notas.push({ s0: est.sT, s1: est.sT + 1, tipoNota: 'superficie' });
   for (const [a, b] of est.asfalto || []) for (const [s, asfalto] of [[a, true], [b, false]]) if (s > est.inicio + 5 && s < est.fim) notas.push({ s0: s, s1: s + 1, tipoNota: 'superficie', asfalto });
+  if (est.inverno) for (const [s, como] of trechosDeInverno(est)) notas.push({ s0: s, s1: s + 1, tipoNota: 'superficie', como });
   notas.push({ s0: est.fim, s1: est.fim + 1, tipoNota: 'chegada' });
   notas.sort((a, b) => a.s0 - b.s0);
 
@@ -59,12 +60,23 @@ export function gerarNotas(est) {
   return notas;
 }
 
+// Estrada de montanha no inverno: [estação, 'seco' | 'molhado' | 'neve'] onde a pista muda. Vale o que predomina em 160 m, e só o que dura
+function trechosDeInverno(est) {
+  const P = 10, m = Math.floor((est.fim - est.inicio) / P), S = Array.from({ length: m }, (_, k) => est.inicio + k * P);
+  const neve = S.map((i) => ([-1.4, 0, 1.4].filter((d) => est.neveNaPista(i, d) > 0.5).length > 1 ? 1 : 0)), agua = S.map((i) => (est.inverno.umido[i] > 0.5 ? 1 : 0));
+  const media = (V, k) => { let v = 0, n = 0; for (let j = Math.max(0, k - 8); j <= Math.min(m - 1, k + 8); j++) { v += V[j]; n++; } return v / n; };
+  const como = S.map((_, k) => { const n = media(neve, k), a = media(agua, k); return n > 0.45 ? 'neve' : a + n > 0.5 ? 'molhado' : 'seco'; }), trechos = [];
+  for (let a = 0, b; a < m; a = b) { for (b = a + 1; b < m && como[b] === como[a];) b++; trechos.push([S[a], como[a], (b - a) * P]); }
+  const out = []; for (const [s, c, dura] of trechos) if ((dura >= 250 || !out.length) && out[out.length - 1]?.[1] !== c) out.push([s, c]);
+  return out.slice(out[0][1] === 'seco' ? 1 : 0).map(([s, c]) => [Math.max(s, est.inicio + 6), c]);
+}
+
 const NUM_FALA = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
 
 function textoNota(n) {
   if (n.tipoNota === 'crest') return 'CREST';
   if (n.tipoNota === 'jump') return 'JUMP!';
-  if (n.tipoNota === 'superficie') return n.asfalto ? 'TARMAC' : 'GRAVEL';
+  if (n.tipoNota === 'superficie') return n.como ? { seco: 'DRY', molhado: 'WET', neve: 'SNOW' }[n.como] : n.asfalto ? 'TARMAC' : 'GRAVEL';
   if (n.tipoNota === 'chegada') return 'FINISH';
   const L = n.lado === 'left' ? 'L' : 'R';
   if (n.tipo === 'hairpin') return `HAIRPIN ${L}`;
@@ -76,7 +88,7 @@ function falaNota(n) {
   let t;
   if (n.tipoNota === 'crest') t = 'over crest';
   else if (n.tipoNota === 'jump') t = 'caution, jump';
-  else if (n.tipoNota === 'superficie') t = n.asfalto ? 'onto tarmac' : 'onto gravel';
+  else if (n.tipoNota === 'superficie') t = n.como ? { seco: 'dry tarmac', molhado: 'wet tarmac', neve: 'onto snow' }[n.como] : n.asfalto ? 'onto tarmac' : 'onto gravel';
   else if (n.tipoNota === 'chegada') t = 'flying finish';
   else if (n.tipo === 'hairpin') t = `hairpin ${n.lado}`;
   else if (n.tipo === 'square') t = `square ${n.lado}`;

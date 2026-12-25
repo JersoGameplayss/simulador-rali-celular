@@ -5,5 +5,7 @@
   "cascalho_solto": { "nome": "Cascalho solto", "rolamento": 0.035, "arado": 0.10, "arado_long": 0.10, "irregularidade_m": 0.035, "detritos_borda": 0.0 },
   "grama": { "nome": "Grama", "rolamento": 0.05, "arado": 0.04, "arado_long": 0.04, "irregularidade_m": 0.04, "detritos_borda": 0.0 },
   "neve": { "nome": "Neve batida e gelo", "rolamento": 0.022, "arado": 0.04, "arado_long": 0.04, "irregularidade_m": 0.022, "detritos_borda": 0.10 },
-  "neve_funda": { "nome": "Neve funda", "rolamento": 0.20, "arado": 0.24, "arado_long": 0.24, "irregularidade_m": 0.05, "detritos_borda": 0.0, "maciez": 0.07 }
+  "neve_funda": { "nome": "Neve funda", "rolamento": 0.20, "arado": 0.24, "arado_long": 0.24, "irregularidade_m": 0.05, "detritos_borda": 0.0, "maciez": 0.07 },
+  "asfalto_molhado": { "nome": "Asfalto molhado", "rolamento": 0.017, "arado": 0.0, "arado_long": 0.0, "irregularidade_m": 0.006, "detritos_borda": 0.10 },
+  "neve_pisada": { "nome": "Neve pisada no asfalto", "rolamento": 0.026, "arado": 0.02, "arado_long": 0.02, "irregularidade_m": 0.016, "detritos_borda": 0.0 }
 }

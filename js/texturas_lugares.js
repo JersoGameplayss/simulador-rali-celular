@@ -341,7 +341,7 @@ function texPistaNeve(w = 512, h = 1024) {
 
 // Neve em cima de um galho, em flocos: `pontos` [x, y, raio]; azulada por baixo, branca por cima, com a beira esfiapada
 // e, às vezes, a agulha escura que fura a almofada
-function almofada(ctx, pontos, r, agulha = null) {
+export function almofada(ctx, pontos, r, agulha = null) {
   for (const [fundo, n] of [[1, 3], [0, 5]]) for (const [x, y, q] of pontos) for (let k = 0; k < n; k++) {
     const dx = (r() - 0.5) * 2.3 * q, h = fundo ? 0.15 + r() * 0.5 : -0.75 + r() * 0.85, s = Math.min(1, Math.max(0, 0.5 - h * 0.62)) * (0.86 + 0.2 * r()), t = q * (0.34 + 0.34 * r());
     ctx.fillStyle = corRGBA(136 + 112 * s, 154 + 95 * s, 186 + 66 * s, 0.94);
@@ -355,7 +355,7 @@ function almofada(ctx, pontos, r, agulha = null) {
 
 // Espruce carregado: a conífera de agulha escura por baixo; por cima, a geada nas agulhas e a neve que verga os galhos.
 // `gros`: espessura da almofada (px); `neve`: fração dos galhos com neve; `geada`: fartura dos salpicos
-function espruceNevado(ctx, x0, w, h, r, { larg = 0.35, pot = 0.82, queda = 0.38, camadas = 34, neve = 0.72, gros = 3.6, geada = 1, cor = [40, 58, 47] } = {}) {
+export function espruceNevado(ctx, x0, w, h, r, { larg = 0.35, pot = 0.82, queda = 0.38, camadas = 34, neve = 0.72, gros = 3.6, geada = 1, cor = [40, 58, 47] } = {}) {
   conifera(ctx, x0, w, h, r, { cor, larg, pot, queda, camadas });
   const cx = x0 + w / 2, topo = h * 0.012, base = h * 0.955, meia = w * larg, L = (t) => meia * (0.035 + 0.965 * Math.pow(t, pot)) * (1 - 0.2 * suave(0.86, 1, t));
   const salpico = (x, y, q) => { const s = 0.55 + 0.45 * r(); ctx.fillStyle = corRGBA(120 + 124 * s, 140 + 106 * s, 172 + 78 * s, 0.9); ctx.beginPath(); ctx.ellipse(x, y, q * (0.9 + r() * 0.8), q * (0.5 + r() * 0.4), (r() - 0.5) * 0.9, 0, Math.PI * 2); ctx.fill(); };
@@ -538,6 +538,7 @@ export function texRede(tam = 64) {
 export const FAIXAS = {
   fafe: [['FAFE', '#f3f3ef', '#12693f', '#c0231d'], ['CONFURCO', '#12693f', '#ffffff', '#f0c419'], ['PEDRA SENTADA', '#c0231d', '#ffffff', '#f0c419'], ['FAFE', '#1b2a4a', '#ffffff', '#c0231d']],
   orme: [['LLANDUDNO', '#f3f4f4', '#15478a', '#c22a26'], ['GREAT ORME', '#15478a', '#ffffff', '#f0bd1a'], ['Y GOGARTH', '#f3f4f4', '#1c6b3c', '#c22a26'], ['CYMRU', '#c0231d', '#ffffff', '#1c6b3c']],
+  turini: [['COL DE TURINI', '#f3f4f4', '#15356e', '#c22a26'], ['LA BOLLÈNE-VÉSUBIE', '#c0231d', '#ffffff', '#f3f4f4'], ['ALPES-MARITIMES', '#15356e', '#ffffff', '#f0bd1a'], ['1607 m', '#1d2126', '#ffffff', '#c22a26']],
   suecia: [["COLIN'S CREST", '#15478a', '#ffffff', '#f0bd1a'], ['VÄRMLAND', '#f0bd1a', '#15325e', '#15478a'], ['VARGÅSEN', '#f2f3f4', '#15478a', '#c22a26'], ['HAGFORS', '#22262c', '#ffffff', '#f0bd1a']],
 };
 export function texFaixas(lista, w = 512, h = 110) {

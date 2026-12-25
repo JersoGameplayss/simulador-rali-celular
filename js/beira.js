@@ -226,6 +226,8 @@ const AZUL = [0.36, 0.6, 0.82], BRANCA = [0.93, 0.94, 0.95], cruz = (c, f, fundo
 const BANDEIRAS = {
   ar: [{ c: [0, 0.25, 0.5, 0.75, 1], f: [0, 1 / 3, 2 / 3, 1], cor: (k, q) => (q === 1 ? (k === 1 || k === 2 ? [0.93, 0.86, 0.66] : BRANCA) : AZUL) }],
   pt: [{ c: [0, 0.2, 0.4, 0.6, 0.8, 1], f: [0, 1 / 3, 2 / 3, 1], cor: (k) => (k < 2 ? [0.02, 0.3, 0.13] : [0.72, 0.05, 0.06]) }],
+  // França, Itália e Mônaco
+  mc: [{ c: [0, 1 / 3, 2 / 3, 1], f: [0, 1], cor: (k) => [[0.01, 0.05, 0.27], [0.9, 0.9, 0.88], [0.72, 0.03, 0.05]][k] }, { c: [0, 1 / 3, 2 / 3, 1], f: [0, 1], cor: (k) => [[0.01, 0.27, 0.08], [0.9, 0.9, 0.88], [0.62, 0.03, 0.05]][k] }, { c: [0, 0.5, 1], f: [0, 0.5, 1], cor: (k, q) => (q ? [0.9, 0.9, 0.88] : [0.66, 0.02, 0.05]) }],
   // Suécia, Noruega (a cruz azul dentro da branca) e Finlândia
   se: [cruz([0, 0.31, 0.43, 0.72, 1], [0, 0.4, 0.6, 1], [0.02, 0.13, 0.36], [0.95, 0.6, 0.02]), cruz([0, 0.31, 0.43, 0.72, 1], [0, 0.4, 0.6, 1], [0.02, 0.13, 0.36], [0.95, 0.6, 0.02]),
     { c: [0, 0.27, 0.32, 0.41, 0.46, 0.73, 1], f: [0, 0.37, 0.43, 0.57, 0.63, 1], cor: (k, q) => (k === 2 || q === 2 ? [0.01, 0.03, 0.16] : (k > 0 && k < 4) || (q > 0 && q < 4) ? [0.9, 0.9, 0.92] : [0.55, 0.01, 0.03]) },
@@ -233,7 +235,7 @@ const BANDEIRAS = {
 };
 
 // Bandeira num mastro fino, com o pano já ondulado (dos dois lados)
-function bandeira(M, [x, y, z], giro, alt, pais = 'ar') {
+export function bandeira(M, [x, y, z], giro, alt, pais = 'ar') {
   const c = Math.cos(giro), s = Math.sin(giro), L = 1.5, H = 0.96, V = BANDEIRAS[pais], D = V[Math.floor((giro * 1.9 + 7) % V.length)];
   const P = (a, h, b) => [x + a * c + b * s, y + h, z - a * s + b * c], onda = (t) => 0.16 * Math.sin(t * 5 + x) * t;
   const mastro = [0.6, 0.58, 0.54];
@@ -281,7 +283,7 @@ export function placasDeMetros(im, est, s0, d, lados = [1]) {
 }
 
 // Carro parado do público: um hatch de linhas simples, com a cor na instância; visto de 30 m para cima
-function geoCarro() {
+export function geoCarro() {
   const M = new Malha(), lata = [1, 1, 1], vidro = [0.07, 0.08, 0.1], preto = [0.035, 0.035, 0.04], plastico = [0.2, 0.2, 0.21];
   const Q = (a, b, c, d, cor) => { M.quad(a, b, c, d, cor); };
   // perfil: [x (frente positiva), altura, meia largura]

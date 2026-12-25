@@ -150,7 +150,8 @@ export class Som {
       if (!r.contato) continue;
       const alem = smoothstep(0.75, 1.35, r.e.rho) * clamp(r.Fz / 3000, 0, 1.5);
       if (r.sup === 'asfalto') { chiado += alem * clamp(v / 4, 0, 1); rola += clamp(v / 30, 0, 1); }
-      else if (r.sup === 'neve' || r.sup === 'neve_funda') { neve += 0.25; casc += clamp(v / 25, 0, 1.2) * (r.sup === 'neve' ? 0.36 + 0.6 * alem : 0.9); }   // a neve abafa: sem pedra batendo no fundo
+      else if (r.sup === 'asfalto_molhado') { chiado += 0.3 * alem * clamp(v / 4, 0, 1); rola += 1.7 * clamp(v / 30, 0, 1); }        // no molhado o pneu quase não canta e a água chia
+      else if (r.sup.startsWith('neve')) { neve += 0.25; casc += clamp(v / 25, 0, 1.2) * (r.sup === 'neve_funda' ? 0.9 : 0.36 + 0.6 * alem); }   // a neve abafa: sem pedra batendo no fundo
       else { casc += clamp(v / 25, 0, 1.2) * (0.5 + alem); }
     }
     rp(this.gChiado.gain, 0.05 * chiado, 0.02);
